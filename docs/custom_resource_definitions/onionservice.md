@@ -90,6 +90,7 @@ The Tor Operator will create an OnionService registered with an OnionBalance usi
 ### Torrc
 
 The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.
+Use `spec.torrc.hiddenServiceTemplate` for options that apply to the onion service. The Tor Operator will append this template after the generated `HiddenServiceDir` and `HiddenServicePort` lines.
 
 ```
 # configmap.yaml

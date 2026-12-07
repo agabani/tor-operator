@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Error, Result,
     kubernetes::{
-        self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
+        self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object, OnionServiceTorrc,
         Resource as KubernetesResource, ResourceName, Torrc as KubernetesTorrc, error_policy,
         pod_security_context,
     },
@@ -277,7 +277,7 @@ pub struct TorIngressSpecOnionService {
     pub replicas: i32,
 
     /// Tor torrc settings.
-    pub torrc: Option<KubernetesTorrc>,
+    pub torrc: Option<OnionServiceTorrc>,
 }
 
 fn default_onion_service_replicas() -> i32 {
@@ -942,7 +942,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_torrc(&self) -> Option<KubernetesTorrc> {
+    pub fn onion_service_torrc(&self) -> Option<OnionServiceTorrc> {
         self.spec.onion_service.torrc.clone()
     }
 

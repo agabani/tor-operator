@@ -2,6 +2,10 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- Added `hiddenServiceTemplate` to configure per-onion-service Tor options in OnionService and TorIngress.
+
 ## [1.0.22] - 2026-11-22
 
 ### Changed

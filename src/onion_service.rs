@@ -26,9 +26,9 @@ use crate::{
     Error, Result,
     collections::vec_get_or_insert,
     kubernetes::{
-        self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
-        Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
-        Torrc as KubernetesTorrc, error_policy, pod_security_context,
+        self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object, OnionServiceTorrc,
+        Resource as KubernetesResource, ResourceName, SelectorLabels, Subset, error_policy,
+        pod_security_context,
     },
     metrics::Metrics,
     onion_key::OnionKey,
@@ -82,7 +82,7 @@ pub struct OnionServiceSpec {
     pub ports: Vec<OnionServiceSpecHiddenServicePort>,
 
     /// Tor torrc settings.
-    pub torrc: Option<KubernetesTorrc>,
+    pub torrc: Option<OnionServiceTorrc>,
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -394,6 +394,14 @@ impl OnionService {
             .as_ref()
             .and_then(|f| f.template.as_ref())
             .map(String::as_str)
+    }
+
+    #[must_use]
+    pub fn torrc_hidden_service_template(&self) -> Option<&str> {
+        self.spec
+            .torrc
+            .as_ref()
+            .and_then(|f| f.hidden_service_template.as_deref())
     }
 
     #[must_use]
@@ -754,6 +762,9 @@ fn generate_torrc(object: &OnionService) -> Torrc {
     torrc = object.ports().iter().fold(torrc, |torrc, port| {
         torrc.hidden_service_port(port.virtport, &port.target)
     });
+    if let Some(template) = object.torrc_hidden_service_template() {
+        torrc = torrc.template(template);
+    }
     torrc.build()
 }
 
@@ -1075,6 +1086,65 @@ HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 HiddenServicePort 443 example:443",
             torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn config_hidden_service_template_order() {
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance::default()),
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(OnionServiceTorrc {
+                    template: Some("SocksPort 0\nControlPort 0".into()),
+                    hidden_service_template: Some(
+                        "HiddenServiceMaxStreams 32\nHiddenServiceMaxStreamsCloseCircuit 1".into(),
+                    ),
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        assert_eq!(
+            r"SocksPort 0
+ControlPort 0
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServiceOnionbalanceInstance 1
+HiddenServicePort 80 example:80
+HiddenServiceMaxStreams 32
+HiddenServiceMaxStreamsCloseCircuit 1",
+            generate_torrc(object).to_string()
+        );
+    }
+
+    #[test]
+    fn config_hidden_service_template_unset() {
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(OnionServiceTorrc {
+                    template: Some("SocksPort 0".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        assert_eq!(
+            r"SocksPort 0
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80",
+            generate_torrc(object).to_string()
         );
     }
 
