@@ -2,6 +2,23 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- Torrc template engine configuration: `Prepend` (default), `Placeholder`.
+- `Torrc` condition. (OnionBalance, OnionService, TorProxy)
+
+### Changed
+
+- `Initialized` condition reports `False` with the cause as its reason. (OnionBalance, OnionService, TorIngress, TorProxy)
+- TorProxy `Service` condition renamed to `Port`, and its `PortsNotFound` reason to `NotFound`.
+- TorIngress `OnionKey` condition split into `OnionBalanceOnionKey` and `OnionServiceOnionKey`.
+- TorIngress status hostname is populated once the OnionBalance OnionKey is ready.
+
+### Fixed
+
+- Condition `lastTransitionTime` changing without a status change and `observedGeneration` not advancing.
+- Conditions that are no longer reported not being removed.
+
 ## [1.0.22] - 2026-11-22
 
 ### Changed

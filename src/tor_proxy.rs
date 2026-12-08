@@ -40,10 +40,10 @@ use crate::{
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
         Resource as KubernetesResource, ResourceName, SelectorLabels, Torrc as KubernetesTorrc,
-        error_policy, pod_security_context,
+        TorrcTemplateEngine, error_policy, pod_security_context,
     },
     metrics::Metrics,
-    tor::Torrc,
+    tor::{Torrc, TorrcTemplateError},
 };
 
 /*
@@ -224,14 +224,21 @@ pub struct TorProxyStatus {
     ///
     /// ### Initialized
     ///
-    /// `Initialized`
+    /// `PortNotFound`, `TorrcTemplateInvalid`, `Initialized`
     ///
-    /// ### Service
-    /// `PortsNotFound`, `Ready`
+    /// ### Port
+    ///
+    /// `NotFound`, `Ready`
+    ///
+    /// ### Torrc
+    ///
+    /// `TemplateInvalid`, `Ready`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
     /// Hostname.
+    ///
+    /// The hostname is only populated once a port is defined.
     pub hostname: Option<String>,
 
     /// Label selector the Horizontal Pod Autoscaler will use to collect metrics.
@@ -484,6 +491,14 @@ impl TorProxy {
     }
 
     #[must_use]
+    pub fn torrc_template_engine(&self) -> TorrcTemplateEngine {
+        self.spec
+            .torrc
+            .as_ref()
+            .map_or_default(|f| f.template_engine)
+    }
+
+    #[must_use]
     pub fn status_conditions(&self) -> Option<&Vec<Condition>> {
         self.status.as_ref().map(|f| f.conditions.as_ref())
     }
@@ -598,41 +613,91 @@ impl kubernetes::Context for Context {
  * State
  * ============================================================================
  */
-enum State {
-    PortsNotFound,
-    Initialized(String),
+struct State {
+    port: Result<(), PortError>,
+    torrc: Result<Torrc, TorrcTemplateError>,
+}
+
+enum PortError {
+    NotFound,
 }
 
 impl State {
+    #[allow(clippy::unused_self)]
+    fn action(&self) -> Action {
+        Action::requeue(Duration::from_hours(1))
+    }
+
     fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        match self {
-            State::PortsNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The TorProxy service port was not found.".into(),
-                observed_generation: generation,
-                reason: "PortsNotFound".into(),
-                status: "False".into(),
-                type_: "Service".into(),
-            }],
-            State::Initialized(_) => vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
-                    message: "The TorProxy service is ready.".into(),
+        let mut conditions = vec![];
+        let now = Timestamp::now();
+
+        match &self.port {
+            Err(PortError::NotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The port was not found.".into(),
+                    observed_generation: generation,
+                    reason: "NotFound".into(),
+                    status: "False".into(),
+                    type_: "Port".into(),
+                });
+            }
+            Ok(()) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The port is ready.".into(),
                     observed_generation: generation,
                     reason: "Ready".into(),
                     status: "True".into(),
-                    type_: "Service".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
-                    message: "The TorProxy is initialized.".into(),
-                    observed_generation: generation,
-                    reason: "Initialized".into(),
-                    status: "True".into(),
-                    type_: "Initialized".into(),
-                },
-            ],
+                    type_: "Port".into(),
+                });
+            }
         }
+
+        match &self.torrc {
+            Err(error) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: format!("The torrc template is invalid: {error}."),
+                    observed_generation: generation,
+                    reason: "TemplateInvalid".into(),
+                    status: "False".into(),
+                    type_: "Torrc".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The torrc is ready.".into(),
+                    observed_generation: generation,
+                    reason: "Ready".into(),
+                    status: "True".into(),
+                    type_: "Torrc".into(),
+                });
+            }
+        }
+
+        conditions.push(match conditions.iter().find(|f| f.status == "False") {
+            Some(condition) => Condition {
+                last_transition_time: Time(now),
+                message: condition.message.clone(),
+                observed_generation: generation,
+                reason: format!("{}{}", condition.type_, condition.reason),
+                status: "False".into(),
+                type_: "Initialized".into(),
+            },
+            None => Condition {
+                last_transition_time: Time(now),
+                message: "The TorProxy is initialized.".into(),
+                observed_generation: generation,
+                reason: "Initialized".into(),
+                status: "True".into(),
+                type_: "Initialized".into(),
+            },
+        });
+
+        conditions
     }
 }
 
@@ -652,19 +717,22 @@ async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> 
 
     let torrc = generate_torrc(&object);
 
-    let annotations = Annotations::new().add(&torrc);
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
 
-    let state = if object.service_ports_http_tunnel().is_empty()
+    let port = if object.service_ports_http_tunnel().is_empty()
         && object.service_ports_socks().is_empty()
     {
-        State::PortsNotFound
+        Err(PortError::NotFound)
     } else {
-        State::Initialized(object.service_name().into())
+        Ok(())
     };
 
-    if let State::Initialized(_) = state {
+    if port.is_ok()
+        && let Ok(torrc) = &torrc
+    {
+        let annotations = Annotations::new().add(torrc);
+
         // ConfigMap
         reconcile_config_map(
             &Api::new(
@@ -674,7 +742,7 @@ async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> 
             &object,
             &annotations,
             &labels,
-            &torrc,
+            torrc,
         )
         .await?;
 
@@ -719,6 +787,8 @@ async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> 
     }
 
     // TorProxy
+    let state = State { port, torrc };
+
     reconcile_tor_proxy(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
@@ -733,11 +803,7 @@ async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> 
 
     tracing::info!("reconciled");
 
-    match state {
-        State::Initialized(_) | State::PortsNotFound => {
-            Ok(Action::requeue(Duration::from_hours(1)))
-        }
-    }
+    Ok(state.action())
 }
 
 async fn reconcile_config_map(
@@ -830,8 +896,8 @@ async fn reconcile_tor_proxy(api: &Api<TorProxy>, object: &TorProxy, state: &Sta
         object,
         TorProxyStatus {
             conditions,
-            hostname: if let State::Initialized(hostname) = state {
-                Some(hostname.clone())
+            hostname: if state.port.is_ok() {
+                Some(object.service_name().into())
             } else {
                 None
             },
@@ -843,19 +909,15 @@ async fn reconcile_tor_proxy(api: &Api<TorProxy>, object: &TorProxy, state: &Sta
     .await
 }
 
-fn generate_torrc(object: &TorProxy) -> Torrc {
-    let mut torrc = Torrc::builder();
-    if let Some(template) = object.torrc_template() {
-        torrc = torrc.template(template);
-    }
-    torrc = torrc.data_dir("${TOR_TMP_DIR}/home/.tor");
+fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateError> {
+    let mut torrc = Torrc::builder().data_dir("${TOR_TMP_DIR}/home/.tor");
     if !object.service_ports_http_tunnel().is_empty() {
         torrc = torrc.http_tunnel_port("0.0.0.0:1080");
     }
     if !object.service_ports_socks().is_empty() {
         torrc = torrc.socks_port("0.0.0.0:9050");
     }
-    torrc.build()
+    torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
 fn generate_config_map(
@@ -1215,7 +1277,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn config() {
+    fn config_default() {
         let object = &TorProxy {
             spec: TorProxySpec {
                 service: TorProxySpecService {
@@ -1226,7 +1288,7 @@ mod tests {
             ..Default::default()
         };
 
-        let torrc = generate_torrc(object);
+        let torrc = generate_torrc(object).unwrap();
 
         assert_eq!(r"DataDirectory ${TOR_TMP_DIR}/home/.tor", torrc.to_string());
     }
@@ -1248,7 +1310,7 @@ mod tests {
             ..Default::default()
         };
 
-        let torrc = generate_torrc(object);
+        let torrc = generate_torrc(object).unwrap();
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
@@ -1274,7 +1336,7 @@ HTTPTunnelPort 0.0.0.0:1080",
             ..Default::default()
         };
 
-        let torrc = generate_torrc(object);
+        let torrc = generate_torrc(object).unwrap();
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
@@ -1307,12 +1369,88 @@ SocksPort 0.0.0.0:9050",
             ..Default::default()
         };
 
-        let torrc = generate_torrc(object);
+        let torrc = generate_torrc(object).unwrap();
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
 HTTPTunnelPort 0.0.0.0:1080
 SocksPort 0.0.0.0:9050",
+            torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn config_template_prepend() {
+        let object = |template_engine| TorProxy {
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![TorProxySpecServicePort {
+                        name: "socks".to_string(),
+                        port: 9050,
+                        protocol: "SOCKS".to_string(),
+                    }],
+                    ..Default::default()
+                },
+                torrc: Some(KubernetesTorrc {
+                    template: Some("MetricsPort ${TOR_METRIC_PORT}".into()),
+                    template_engine,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let expected = r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+SocksPort 0.0.0.0:9050";
+
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::default()))
+                .unwrap()
+                .to_string()
+        );
+
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::Prepend))
+                .unwrap()
+                .to_string()
+        );
+    }
+
+    #[test]
+    fn config_template_placeholder() {
+        let object = &TorProxy {
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![TorProxySpecServicePort {
+                        name: "socks".to_string(),
+                        port: 9050,
+                        protocol: "SOCKS".to_string(),
+                    }],
+                    ..Default::default()
+                },
+                torrc: Some(KubernetesTorrc {
+                    template: Some(
+                        "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSocksPolicy accept *\n"
+                            .into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let torrc = generate_torrc(object).unwrap();
+
+        assert_eq!(
+            r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+SocksPort 0.0.0.0:9050
+SocksPolicy accept *
+",
             torrc.to_string()
         );
     }

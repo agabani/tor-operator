@@ -183,6 +183,9 @@ spec:
       template: |
         MetricsPort ${TOR_METRIC_PORT}
         MetricsPortPolicy ${TOR_METRIC_PORT_POLICY}
+        %{generated}
+        HiddenServiceNumIntroductionPoints 3
+      templateEngine: Placeholder
 
 ---
 apiVersion: tor.agabani.co.uk/v1

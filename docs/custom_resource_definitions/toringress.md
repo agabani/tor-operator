@@ -123,6 +123,7 @@ The Tor Operator will create a load balanced OnionService using an auto generate
 ### Torrc
 
 The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.
+See [Torrc](../templating/torrc.md) for the rules of the template engines.
 
 ```
 # configmap.yaml
@@ -137,6 +138,26 @@ The Tor Operator will prepend the template to the torrc file and substitute in t
 ```
 # toringress.yaml
 {% include "../../example/templates/toringress_torrc/toringress.yaml" %}
+```
+
+### Torrc (Placeholder)
+
+The Tor Operator will replace the `%{generated}` line of the template with the torrc file and substitute in the environment variables during container runtime.
+See [Torrc](../templating/torrc.md) for the rules of the template engines.
+
+```
+# configmap.yaml
+{% include "../../example/templates/toringress_torrc_placeholder/configmap.yaml" %}
+```
+
+```
+# onionkey.yaml
+{% include "../../example/templates/toringress_torrc_placeholder/onionkey.yaml" %}
+```
+
+```
+# toringress.yaml
+{% include "../../example/templates/toringress_torrc_placeholder/toringress.yaml" %}
 ```
 
 ## Conditions

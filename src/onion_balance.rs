@@ -28,11 +28,11 @@ use crate::{
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
         Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
-        Torrc as KubernetesTorrc, error_policy, pod_security_context,
+        Torrc as KubernetesTorrc, TorrcTemplateEngine, error_policy, pod_security_context,
     },
     metrics::Metrics,
     onion_key::OnionKey,
-    tor::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, Torrc},
+    tor::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, Torrc, TorrcTemplateError},
 };
 
 /*
@@ -174,17 +174,21 @@ pub struct OnionBalanceStatus {
     ///
     /// ### Initialized
     ///
-    /// `Initialized`
+    /// `OnionKeyNotFound`, `OnionKeyHostnameNotFound`, `TorrcTemplateInvalid`, `Initialized`
     ///
     /// ### `OnionKey`
     ///
     /// `NotFound`, `HostnameNotFound`, `Ready`
+    ///
+    /// ### Torrc
+    ///
+    /// `TemplateInvalid`, `Ready`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
     /// `OnionKey` hostname.
     ///
-    /// The hostname is only populated once `state` is "running".
+    /// The hostname is only populated once the `OnionKey` is ready.
     pub hostname: Option<String>,
 
     /// Number of `OnionServices`.
@@ -362,6 +366,14 @@ impl OnionBalance {
     }
 
     #[must_use]
+    pub fn torrc_template_engine(&self) -> TorrcTemplateEngine {
+        self.spec
+            .torrc
+            .as_ref()
+            .map_or_default(|f| f.template_engine)
+    }
+
+    #[must_use]
     pub fn status_conditions(&self) -> Option<&Vec<Condition>> {
         self.status.as_ref().map(|f| f.conditions.as_ref())
     }
@@ -474,50 +486,104 @@ impl kubernetes::Context for Context {
  * State
  * ============================================================================
  */
-enum State {
-    OnionKeyNotFound,
-    OnionKeyHostnameNotFound,
-    Initialized(Box<OnionKey>),
+struct State {
+    onion_key: Result<Box<OnionKey>, OnionKeyError>,
+    torrc: Result<Torrc, TorrcTemplateError>,
+}
+
+enum OnionKeyError {
+    HostnameNotFound,
+    NotFound,
 }
 
 impl State {
+    fn action(&self) -> Action {
+        match self.onion_key {
+            Err(_) => Action::requeue(Duration::from_secs(5)),
+            Ok(_) => Action::requeue(Duration::from_hours(1)),
+        }
+    }
+
     fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        match self {
-            State::OnionKeyNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionKey was not found.".into(),
-                observed_generation: generation,
-                reason: "NotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::OnionKeyHostnameNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionKey does not have a hostname.".into(),
-                observed_generation: generation,
-                reason: "HostnameNotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::Initialized(_) => vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
+        let mut conditions = vec![];
+        let now = Timestamp::now();
+
+        match &self.onion_key {
+            Err(OnionKeyError::HostnameNotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionKey does not have a hostname.".into(),
+                    observed_generation: generation,
+                    reason: "HostnameNotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionKey".into(),
+                });
+            }
+            Err(OnionKeyError::NotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionKey was not found.".into(),
+                    observed_generation: generation,
+                    reason: "NotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionKey".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
                     message: "The OnionKey is ready.".into(),
                     observed_generation: generation,
                     reason: "Ready".into(),
                     status: "True".into(),
                     type_: "OnionKey".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
-                    message: "The OnionBalance is initialized.".into(),
-                    observed_generation: generation,
-                    reason: "Initialized".into(),
-                    status: "True".into(),
-                    type_: "Initialized".into(),
-                },
-            ],
+                });
+            }
         }
+
+        match &self.torrc {
+            Err(error) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: format!("The torrc template is invalid: {error}."),
+                    observed_generation: generation,
+                    reason: "TemplateInvalid".into(),
+                    status: "False".into(),
+                    type_: "Torrc".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The torrc is ready.".into(),
+                    observed_generation: generation,
+                    reason: "Ready".into(),
+                    status: "True".into(),
+                    type_: "Torrc".into(),
+                });
+            }
+        }
+
+        conditions.push(match conditions.iter().find(|f| f.status == "False") {
+            Some(condition) => Condition {
+                last_transition_time: Time(now),
+                message: condition.message.clone(),
+                observed_generation: generation,
+                reason: format!("{}{}", condition.type_, condition.reason),
+                status: "False".into(),
+                type_: "Initialized".into(),
+            },
+            None => Condition {
+                last_transition_time: Time(now),
+                message: "The OnionBalance is initialized.".into(),
+                observed_generation: generation,
+                reason: "Initialized".into(),
+                status: "True".into(),
+                type_: "Initialized".into(),
+            },
+        });
+
+        conditions
     }
 }
 
@@ -542,7 +608,7 @@ async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> Result<Acti
     let selector_labels = object.try_selector_labels()?;
 
     // OnionKey
-    let state = reconcile_onion_key(
+    let onion_key = reconcile_onion_key(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
             ctx.metrics.clone(),
@@ -551,11 +617,13 @@ async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> Result<Acti
     )
     .await?;
 
-    if let State::Initialized(onion_key) = &state {
+    if let Ok(onion_key) = &onion_key
+        && let Ok(torrc) = &torrc
+    {
         let annotations = Annotations::new()
             .add(&config_yaml)
             .add_opt(onion_key.hostname().as_ref())
-            .add(&torrc);
+            .add(torrc);
 
         // ConfigMap
         reconcile_config_map(
@@ -566,7 +634,7 @@ async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> Result<Acti
             &object,
             &annotations,
             &labels,
-            &torrc,
+            torrc,
             &config_yaml,
         )
         .await?;
@@ -588,6 +656,8 @@ async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> Result<Acti
     }
 
     // OnionBalance
+    let state = State { onion_key, torrc };
+
     reconcile_onion_balance(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
@@ -602,22 +672,22 @@ async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> Result<Acti
 
     tracing::info!("reconciled");
 
-    match state {
-        State::Initialized(_) => Ok(Action::requeue(Duration::from_hours(1))),
-        _ => Ok(Action::requeue(Duration::from_secs(5))),
-    }
+    Ok(state.action())
 }
 
-async fn reconcile_onion_key(api: &Api<OnionKey>, object: &OnionBalance) -> Result<State> {
+async fn reconcile_onion_key(
+    api: &Api<OnionKey>,
+    object: &OnionBalance,
+) -> Result<Result<Box<OnionKey>, OnionKeyError>> {
     let Some(onion_key) = api.get_opt(&object.onion_key_name()).await? else {
-        return Ok(State::OnionKeyNotFound);
+        return Ok(Err(OnionKeyError::NotFound));
     };
 
     if onion_key.hostname().is_none() {
-        return Ok(State::OnionKeyHostnameNotFound);
+        return Ok(Err(OnionKeyError::HostnameNotFound));
     }
 
-    Ok(State::Initialized(Box::new(onion_key)))
+    Ok(Ok(Box::new(onion_key)))
 }
 
 async fn reconcile_config_map(
@@ -689,7 +759,7 @@ async fn reconcile_onion_balance(
         object,
         OnionBalanceStatus {
             conditions,
-            hostname: if let State::Initialized(onion_key) = state {
+            hostname: if let Ok(onion_key) = &state.onion_key {
                 onion_key.hostname().as_ref().map(ToString::to_string)
             } else {
                 None
@@ -702,16 +772,11 @@ async fn reconcile_onion_balance(
     .await
 }
 
-#[allow(unused_variables)]
-fn generate_torrc(object: &OnionBalance) -> Torrc {
-    let mut torrc = Torrc::builder();
-    if let Some(template) = object.torrc_template() {
-        torrc = torrc.template(template);
-    }
-    torrc
+fn generate_torrc(object: &OnionBalance) -> Result<Torrc, TorrcTemplateError> {
+    Torrc::builder()
         .data_dir("${TOR_TMP_DIR}/home/.tor")
         .control_port("127.0.0.1:6666")
-        .build()
+        .render(object.torrc_template_engine(), object.torrc_template())
 }
 
 fn generate_config_yaml(object: &OnionBalance) -> ConfigYaml {
@@ -1051,7 +1116,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn config() {
+    fn config_default() {
         let object = OnionBalance {
             spec: OnionBalanceSpec {
                 onion_services: vec![
@@ -1092,11 +1157,70 @@ mod tests {
             config_yaml.to_string()
         );
 
-        let torrc = generate_torrc(&object);
+        let torrc = generate_torrc(&object).unwrap();
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlPort 127.0.0.1:6666",
+            torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn config_template_prepend() {
+        let object = |template_engine| OnionBalance {
+            spec: OnionBalanceSpec {
+                torrc: Some(KubernetesTorrc {
+                    template: Some("MetricsPort ${TOR_METRIC_PORT}".into()),
+                    template_engine,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let expected = r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlPort 127.0.0.1:6666";
+
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::default()))
+                .unwrap()
+                .to_string(),
+        );
+
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::Prepend))
+                .unwrap()
+                .to_string(),
+        );
+    }
+
+    #[test]
+    fn config_template_placeholder() {
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                torrc: Some(KubernetesTorrc {
+                    template: Some(
+                        "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSafeLogging 1\n".into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let torrc = generate_torrc(&object).unwrap();
+
+        assert_eq!(
+            r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlPort 127.0.0.1:6666
+SafeLogging 1
+",
             torrc.to_string()
         );
     }
