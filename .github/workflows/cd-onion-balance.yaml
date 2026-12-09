@@ -37,6 +37,8 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=onion-balance-${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.licenses=GPL-3.0-or-later
         # - name: Set up QEMU
         #   uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx

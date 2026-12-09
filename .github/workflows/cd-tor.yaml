@@ -37,6 +37,8 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=tor-${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.licenses=BSD-3-Clause AND LGPL-3.0-or-later AND Apache-2.0 AND Zlib
         # - name: Set up QEMU
         #   uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx
