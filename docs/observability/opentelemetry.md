@@ -1,6 +1,6 @@
 # OpenTelemetry
 
-OpenTelemetry is configured through the [`--otel-*` CLI options](../cli.md#options), [`OTEL_* environment variables`](../cli.md#options) or the [`env` helm chart values](../helm.md#values).
+OpenTelemetry is configured through the [`--otel-*` CLI options](../installation/cli.md#options), [`OTEL_* environment variables`](../installation/cli.md#options) or the [`env` helm chart values](../installation/helm.md#values).
 
 ## Examples
 

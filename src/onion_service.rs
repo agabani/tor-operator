@@ -28,11 +28,11 @@ use crate::{
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
         Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
-        Torrc as KubernetesTorrc, error_policy, pod_security_context,
+        Torrc as KubernetesTorrc, TorrcTemplateEngine, error_policy, pod_security_context,
     },
     metrics::Metrics,
     onion_key::OnionKey,
-    tor::{Hostname, OBConfig, Torrc},
+    tor::{Hostname, OBConfig, Torrc, TorrcTemplateError},
 };
 
 /*
@@ -193,17 +193,21 @@ pub struct OnionServiceStatus {
     ///
     /// ### Initialized
     ///
-    /// `Initialized`
+    /// `OnionKeyNotFound`, `OnionKeyHostnameNotFound`, `TorrcTemplateInvalid`, `Initialized`
     ///
     /// ### `OnionKey`
     ///
     /// `NotFound`, `HostnameNotFound`, `Ready`
+    ///
+    /// ### Torrc
+    ///
+    /// `TemplateInvalid`, `Ready`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
     /// `OnionKey` hostname.
     ///
-    /// The hostname is only populated once `state` is "running".
+    /// The hostname is only populated once the `OnionKey` is ready.
     pub hostname: Option<String>,
 
     /// Represents the latest available observations of a deployment's current state.
@@ -397,6 +401,14 @@ impl OnionService {
     }
 
     #[must_use]
+    pub fn torrc_template_engine(&self) -> TorrcTemplateEngine {
+        self.spec
+            .torrc
+            .as_ref()
+            .map_or_default(|f| f.template_engine)
+    }
+
+    #[must_use]
     pub fn status_conditions(&self) -> Option<&Vec<Condition>> {
         self.status.as_ref().map(|f| f.conditions.as_ref())
     }
@@ -508,50 +520,104 @@ impl kubernetes::Context for Context {
  * State
  * ============================================================================
  */
-enum State {
-    OnionKeyNotFound,
-    OnionKeyHostnameNotFound,
-    Initialized(Box<OnionKey>),
+struct State {
+    onion_key: Result<Box<OnionKey>, OnionKeyError>,
+    torrc: Result<Torrc, TorrcTemplateError>,
+}
+
+enum OnionKeyError {
+    HostnameNotFound,
+    NotFound,
 }
 
 impl State {
+    fn action(&self) -> Action {
+        match self.onion_key {
+            Err(_) => Action::requeue(Duration::from_secs(5)),
+            Ok(_) => Action::requeue(Duration::from_hours(1)),
+        }
+    }
+
     fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        match self {
-            State::OnionKeyNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionKey was not found.".into(),
-                observed_generation: generation,
-                reason: "NotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::OnionKeyHostnameNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionKey does not have a hostname.".into(),
-                observed_generation: generation,
-                reason: "HostnameNotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::Initialized(_) => vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
+        let mut conditions = vec![];
+        let now = Timestamp::now();
+
+        match &self.onion_key {
+            Err(OnionKeyError::HostnameNotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionKey does not have a hostname.".into(),
+                    observed_generation: generation,
+                    reason: "HostnameNotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionKey".into(),
+                });
+            }
+            Err(OnionKeyError::NotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionKey was not found.".into(),
+                    observed_generation: generation,
+                    reason: "NotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionKey".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
                     message: "The OnionKey is ready.".into(),
                     observed_generation: generation,
                     reason: "Ready".into(),
                     status: "True".into(),
                     type_: "OnionKey".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
-                    message: "The OnionService is initialized.".into(),
-                    observed_generation: generation,
-                    reason: "Initialized".into(),
-                    status: "True".into(),
-                    type_: "Initialized".into(),
-                },
-            ],
+                });
+            }
         }
+
+        match &self.torrc {
+            Err(error) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: format!("The torrc template is invalid: {error}."),
+                    observed_generation: generation,
+                    reason: "TemplateInvalid".into(),
+                    status: "False".into(),
+                    type_: "Torrc".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The torrc is ready.".into(),
+                    observed_generation: generation,
+                    reason: "Ready".into(),
+                    status: "True".into(),
+                    type_: "Torrc".into(),
+                });
+            }
+        }
+
+        conditions.push(match conditions.iter().find(|f| f.status == "False") {
+            Some(condition) => Condition {
+                last_transition_time: Time(now),
+                message: condition.message.clone(),
+                observed_generation: generation,
+                reason: format!("{}{}", condition.type_, condition.reason),
+                status: "False".into(),
+                type_: "Initialized".into(),
+            },
+            None => Condition {
+                last_transition_time: Time(now),
+                message: "The OnionService is initialized.".into(),
+                observed_generation: generation,
+                reason: "Initialized".into(),
+                status: "True".into(),
+                type_: "Initialized".into(),
+            },
+        });
+
+        conditions
     }
 }
 
@@ -576,7 +642,7 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
     let selector_labels = object.try_selector_labels()?;
 
     // OnionKey
-    let state = reconcile_onion_key(
+    let onion_key = reconcile_onion_key(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
             ctx.metrics.clone(),
@@ -585,11 +651,13 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
     )
     .await?;
 
-    if let State::Initialized(onion_key) = &state {
+    if let Ok(onion_key) = &onion_key
+        && let Ok(torrc) = &torrc
+    {
         let annotations = Annotations::new()
             .add_opt(onion_key.hostname().as_ref())
             .add_opt(ob_config.as_ref())
-            .add(&torrc);
+            .add(torrc);
 
         // ConfigMap
         reconcile_config_map(
@@ -600,7 +668,7 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
             &object,
             &annotations,
             &labels,
-            &torrc,
+            torrc,
             ob_config.as_ref(),
         )
         .await?;
@@ -622,6 +690,8 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
     }
 
     // OnionService
+    let state = State { onion_key, torrc };
+
     reconcile_onion_service(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
@@ -636,22 +706,22 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
 
     tracing::info!("reconciled");
 
-    match state {
-        State::Initialized(_) => Ok(Action::requeue(Duration::from_hours(1))),
-        _ => Ok(Action::requeue(Duration::from_secs(5))),
-    }
+    Ok(state.action())
 }
 
-async fn reconcile_onion_key(api: &Api<OnionKey>, object: &OnionService) -> Result<State> {
+async fn reconcile_onion_key(
+    api: &Api<OnionKey>,
+    object: &OnionService,
+) -> Result<Result<Box<OnionKey>, OnionKeyError>> {
     let Some(onion_key) = api.get_opt(&object.onion_key_name()).await? else {
-        return Ok(State::OnionKeyNotFound);
+        return Ok(Err(OnionKeyError::NotFound));
     };
 
     if onion_key.hostname().is_none() {
-        return Ok(State::OnionKeyHostnameNotFound);
+        return Ok(Err(OnionKeyError::HostnameNotFound));
     }
 
-    Ok(State::Initialized(Box::new(onion_key)))
+    Ok(Ok(Box::new(onion_key)))
 }
 
 async fn reconcile_config_map(
@@ -723,7 +793,7 @@ async fn reconcile_onion_service(
         object,
         OnionServiceStatus {
             conditions,
-            hostname: if let State::Initialized(onion_key) = state {
+            hostname: if let Ok(onion_key) = &state.onion_key {
                 onion_key.hostname().as_ref().map(ToString::to_string)
             } else {
                 None
@@ -740,12 +810,8 @@ fn generate_ob_config(object: &OnionService) -> Option<OBConfig> {
         .map(|hostname| OBConfig::builder().master_onion_address(&hostname).build())
 }
 
-fn generate_torrc(object: &OnionService) -> Torrc {
-    let mut torrc = Torrc::builder();
-    if let Some(template) = object.torrc_template() {
-        torrc = torrc.template(template);
-    }
-    torrc = torrc
+fn generate_torrc(object: &OnionService) -> Result<Torrc, TorrcTemplateError> {
+    let mut torrc = Torrc::builder()
         .data_dir("${TOR_TMP_DIR}/home/.tor")
         .hidden_service_dir("${TOR_TMP_DIR}/var/lib/tor/hidden_service");
     if object.onion_balanced() {
@@ -754,7 +820,7 @@ fn generate_torrc(object: &OnionService) -> Torrc {
     torrc = object.ports().iter().fold(torrc, |torrc, port| {
         torrc.hidden_service_port(port.virtport, &port.target)
     });
-    torrc.build()
+    torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
 fn generate_config_map(
@@ -1045,7 +1111,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn config() {
+    fn config_default() {
         let object = &OnionService {
             spec: OnionServiceSpec {
                 ports: vec![
@@ -1067,13 +1133,83 @@ mod tests {
 
         assert!(ob_config.is_none());
 
-        let torrc = generate_torrc(object);
+        let torrc = generate_torrc(object).unwrap();
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 HiddenServicePort 443 example:443",
+            torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn config_template_prepend() {
+        let object = |template_engine| OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(KubernetesTorrc {
+                    template: Some("SafeLogging 1\nMetricsPort ${TOR_METRIC_PORT}".into()),
+                    template_engine,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let expected = r"SafeLogging 1
+MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80";
+
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::default()))
+                .unwrap()
+                .to_string()
+        );
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::Prepend))
+                .unwrap()
+                .to_string()
+        );
+    }
+
+    #[test]
+    fn config_template_placeholder() {
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(KubernetesTorrc {
+                    template: Some(
+                        "SafeLogging 1\n%{generated}\nHiddenServiceExportCircuitID haproxy\n"
+                            .into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let torrc = generate_torrc(object).unwrap();
+
+        assert_eq!(
+            r"SafeLogging 1
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80
+HiddenServiceExportCircuitID haproxy
+",
             torrc.to_string()
         );
     }
@@ -1106,7 +1242,7 @@ HiddenServicePort 443 example:443",
 
         assert_eq!("MasterOnionAddress hostname.onion", ob_config.to_string());
 
-        let torrc = generate_torrc(object);
+        let torrc = generate_torrc(object).unwrap();
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
@@ -1114,6 +1250,94 @@ HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServiceOnionbalanceInstance 1
 HiddenServicePort 80 example:80
 HiddenServicePort 443 example:443",
+            torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn config_onion_balance_template_prepend() {
+        let object = |template_engine| OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: "hostname.onion".into(),
+                    },
+                }),
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(KubernetesTorrc {
+                    template: Some("SafeLogging 1\nMetricsPort ${TOR_METRIC_PORT}".into()),
+                    template_engine,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let expected = r"SafeLogging 1
+MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServiceOnionbalanceInstance 1
+HiddenServicePort 80 example:80";
+
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::default()))
+                .unwrap()
+                .to_string()
+        );
+        assert_eq!(
+            expected,
+            generate_torrc(&object(TorrcTemplateEngine::Prepend))
+                .unwrap()
+                .to_string()
+        );
+    }
+
+    #[test]
+    fn config_onion_balance_template_placeholder() {
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: "hostname.onion".into(),
+                    },
+                }),
+                ports: vec![
+                    OnionServiceSpecHiddenServicePort {
+                        target: "example:80".into(),
+                        virtport: 80,
+                    },
+                    OnionServiceSpecHiddenServicePort {
+                        target: "example:443".into(),
+                        virtport: 443,
+                    },
+                ],
+                torrc: Some(KubernetesTorrc {
+                    template: Some(
+                        "MetricsPort ${TOR_METRIC_PORT}\n  %{generated}\nHiddenServiceMaxStreams 32"
+                            .into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let torrc = generate_torrc(object).unwrap();
+
+        assert_eq!(
+            r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServiceOnionbalanceInstance 1
+HiddenServicePort 80 example:80
+HiddenServicePort 443 example:443
+HiddenServiceMaxStreams 32",
             torrc.to_string()
         );
     }

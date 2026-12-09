@@ -84,6 +84,7 @@ The Tor Operator will create a load balanced TorProxy instance with a custom num
 ### Torrc
 
 The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.
+See [Torrc](../templating/torrc.md) for the rules of the template engines.
 
 ```
 # configmap.yaml
@@ -93,6 +94,21 @@ The Tor Operator will prepend the template to the torrc file and substitute in t
 ```
 # torproxy.yaml
 {% include "../../example/templates/torproxy_torrc/torproxy.yaml" %}
+```
+
+### Torrc (Placeholder)
+
+The Tor Operator will replace the `%{generated}` line of the template with the torrc file and substitute in the environment variables during container runtime.
+See [Torrc](../templating/torrc.md) for the rules of the template engines.
+
+```
+# configmap.yaml
+{% include "../../example/templates/torproxy_torrc_placeholder/configmap.yaml" %}
+```
+
+```
+# torproxy.yaml
+{% include "../../example/templates/torproxy_torrc_placeholder/torproxy.yaml" %}
 ```
 
 ## Conditions

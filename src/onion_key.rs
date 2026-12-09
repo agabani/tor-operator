@@ -279,54 +279,80 @@ impl kubernetes::Context for Context {
  * State
  * ============================================================================
  */
-enum State {
-    SecretNotFound,
-    SecretKeyNotFound,
-    SecretKeyMalformed(tor::Error),
-    PublicKeyNotFound,
-    PublicKeyMalformed(tor::Error),
-    PublicKeyMismatch,
+struct State {
+    hostname: Result<Hostname, SecretError>,
+}
+
+enum SecretError {
     HostnameNotFound,
     HostnameMalformed(tor::Error),
     HostnameMismatch,
-    Ready(Hostname),
+    NotFound,
+    PublicKeyNotFound,
+    PublicKeyMalformed(tor::Error),
+    PublicKeyMismatch,
+    SecretKeyNotFound,
+    SecretKeyMalformed(tor::Error),
 }
 
 impl State {
+    fn action(&self) -> Action {
+        match self.hostname {
+            Err(_) => Action::requeue(Duration::from_secs(5)),
+            Ok(_) => Action::requeue(Duration::from_hours(1)),
+        }
+    }
+
     fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        vec![Condition {
-            last_transition_time: Time(Timestamp::now()),
-            message: match self {
-                State::SecretNotFound => "The secret was not found.".into(),
-                State::SecretKeyNotFound => "The secret key was not found.".into(),
-                State::SecretKeyMalformed(e) => format!("The secret key is malformed: {e}."),
-                State::PublicKeyNotFound => "The public key was not found.".into(),
-                State::PublicKeyMalformed(e) => format!("The public key is malformed: {e}."),
-                State::PublicKeyMismatch => "The public key does not match the secret key.".into(),
-                State::HostnameNotFound => "The hostname was not found.".into(),
-                State::HostnameMalformed(e) => format!("The hostname is malformed: {e}."),
-                State::HostnameMismatch => "The hostname does not much the public key.".into(),
-                State::Ready(_) => "The OnionKey is ready.".into(),
+        let now = Timestamp::now();
+
+        vec![match &self.hostname {
+            Err(error) => Condition {
+                last_transition_time: Time(now),
+                message: match error {
+                    SecretError::NotFound => "The secret was not found.".into(),
+                    SecretError::SecretKeyNotFound => "The secret key was not found.".into(),
+                    SecretError::SecretKeyMalformed(e) => {
+                        format!("The secret key is malformed: {e}.")
+                    }
+                    SecretError::PublicKeyNotFound => "The public key was not found.".into(),
+                    SecretError::PublicKeyMalformed(e) => {
+                        format!("The public key is malformed: {e}.")
+                    }
+                    SecretError::PublicKeyMismatch => {
+                        "The public key does not match the secret key.".into()
+                    }
+                    SecretError::HostnameNotFound => "The hostname was not found.".into(),
+                    SecretError::HostnameMalformed(e) => {
+                        format!("The hostname is malformed: {e}.")
+                    }
+                    SecretError::HostnameMismatch => {
+                        "The hostname does not match the public key.".into()
+                    }
+                },
+                observed_generation: generation,
+                reason: match error {
+                    SecretError::NotFound => "SecretNotFound".into(),
+                    SecretError::SecretKeyNotFound => "SecretKeyNotFound".into(),
+                    SecretError::SecretKeyMalformed(_) => "SecretKeyMalformed".into(),
+                    SecretError::PublicKeyNotFound => "PublicKeyNotFound".into(),
+                    SecretError::PublicKeyMalformed(_) => "PublicKeyMalformed".into(),
+                    SecretError::PublicKeyMismatch => "PublicKeyMismatch".into(),
+                    SecretError::HostnameNotFound => "HostnameNotFound".into(),
+                    SecretError::HostnameMalformed(_) => "HostnameMalformed".into(),
+                    SecretError::HostnameMismatch => "HostnameMismatch".into(),
+                },
+                status: "False".into(),
+                type_: "Ready".into(),
             },
-            observed_generation: generation,
-            reason: match self {
-                State::SecretNotFound => "SecretNotFound".into(),
-                State::SecretKeyNotFound => "SecretKeyNotFound".into(),
-                State::SecretKeyMalformed(_) => "SecretKeyMalformed".into(),
-                State::PublicKeyNotFound => "PublicKeyNotFound".into(),
-                State::PublicKeyMalformed(_) => "PublicKeyMalformed".into(),
-                State::PublicKeyMismatch => "PublicKeyMismatch".into(),
-                State::HostnameNotFound => "HostnameNotFound".into(),
-                State::HostnameMalformed(_) => "HostnameMalformed".into(),
-                State::HostnameMismatch => "HostnameMismatch".into(),
-                State::Ready(_) => "Ready".into(),
+            Ok(_) => Condition {
+                last_transition_time: Time(now),
+                message: "The OnionKey is ready.".into(),
+                observed_generation: generation,
+                reason: "Ready".into(),
+                status: "True".into(),
+                type_: "Ready".into(),
             },
-            status: if let State::Ready(_) = self {
-                "True".into()
-            } else {
-                "False".into()
-            },
-            type_: "Ready".into(),
         }]
     }
 }
@@ -349,7 +375,7 @@ async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Result<Action> 
     let labels = object.try_labels()?;
 
     // Secret
-    let state = reconcile_secret(
+    let hostname = reconcile_secret(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
             ctx.metrics.clone(),
@@ -361,6 +387,8 @@ async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Result<Action> 
     .await?;
 
     // OnionKey
+    let state = State { hostname };
+
     reconcile_onion_key(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
@@ -375,10 +403,7 @@ async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Result<Action> 
 
     tracing::info!("reconciled");
 
-    match state {
-        State::Ready(_) => Ok(Action::requeue(Duration::from_hours(1))),
-        _ => Ok(Action::requeue(Duration::from_secs(5))),
-    }
+    Ok(state.action())
 }
 
 async fn reconcile_secret(
@@ -386,18 +411,20 @@ async fn reconcile_secret(
     object: &OnionKey,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<State> {
+) -> Result<Result<Hostname, SecretError>> {
     let secret = api.get_opt(&object.secret_name()).await?;
 
-    let (state, secret) = generate_secret(object, secret.as_ref(), annotations, labels)?;
+    let (hostname, secret) = generate_secret(object, secret.as_ref(), annotations, labels)?
+        .map_or_else(
+            |error| (Err(error), None),
+            |(hostname, secret)| (Ok(hostname), secret),
+        );
 
-    if let Some(secret) = secret
-        && let State::Ready(_) = state
-    {
+    if let Some(secret) = secret {
         api.sync(object, [((), secret)].into()).await?;
     }
 
-    Ok(state)
+    Ok(hostname)
 }
 
 async fn reconcile_onion_key(api: &Api<OnionKey>, object: &OnionKey, state: &State) -> Result<()> {
@@ -416,9 +443,9 @@ async fn reconcile_onion_key(api: &Api<OnionKey>, object: &OnionKey, state: &Sta
     api.update_status(
         object,
         OnionKeyStatus {
-            hostname: match &state {
-                State::Ready(hostname) => Some(hostname.to_string()),
-                _ => None,
+            hostname: match &state.hostname {
+                Ok(hostname) => Some(hostname.to_string()),
+                Err(_) => None,
             },
             auto_generated: object.auto_generate(),
             conditions,
@@ -435,7 +462,7 @@ fn generate_secret(
     secret: Option<&Secret>,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<(State, Option<Secret>)> {
+) -> Result<Result<(Hostname, Option<Secret>), SecretError>> {
     fn generate(
         object: &OnionKey,
         annotations: &Annotations,
@@ -480,7 +507,7 @@ fn generate_secret(
 
     let Some(secret) = secret else {
         if !auto_generate {
-            return Ok((State::SecretNotFound, None));
+            return Ok(Err(SecretError::NotFound));
         }
 
         tracing::info!("generating secret key");
@@ -500,25 +527,27 @@ fn generate_secret(
             &secret_key,
             &hostname,
         )?;
-        return Ok((State::Ready(hostname), Some(secret)));
+        return Ok(Ok((hostname, Some(secret))));
     };
 
     let secret_key = secret
         .data
         .as_ref()
-        .ok_or(State::SecretKeyNotFound)
+        .ok_or(SecretError::SecretKeyNotFound)
         .and_then(|f| {
             f.get("hs_ed25519_secret_key")
-                .ok_or(State::SecretKeyNotFound)
+                .ok_or(SecretError::SecretKeyNotFound)
         })
-        .and_then(|f| HiddenServiceSecretKey::try_from(&f.0).map_err(State::SecretKeyMalformed))
-        .and_then(|f| ExpandedSecretKey::try_from(&f).map_err(State::SecretKeyMalformed));
+        .and_then(|f| {
+            HiddenServiceSecretKey::try_from(&f.0).map_err(SecretError::SecretKeyMalformed)
+        })
+        .and_then(|f| ExpandedSecretKey::try_from(&f).map_err(SecretError::SecretKeyMalformed));
 
     let secret_key = match secret_key {
         Ok(secret_key) => secret_key,
         Err(validation) => {
             if !auto_generate {
-                return Ok((validation, None));
+                return Ok(Err(validation));
             }
 
             tracing::info!("generating secret key");
@@ -538,25 +567,27 @@ fn generate_secret(
                 &secret_key,
                 &hostname,
             )?;
-            return Ok((State::Ready(hostname), Some(secret)));
+            return Ok(Ok((hostname, Some(secret))));
         }
     };
 
     let public_key = secret
         .data
         .as_ref()
-        .ok_or(State::PublicKeyNotFound)
+        .ok_or(SecretError::PublicKeyNotFound)
         .and_then(|f| {
             f.get("hs_ed25519_public_key")
-                .ok_or(State::PublicKeyNotFound)
+                .ok_or(SecretError::PublicKeyNotFound)
         })
-        .and_then(|f| HiddenServicePublicKey::try_from(&f.0).map_err(State::PublicKeyMalformed))
-        .and_then(|f| PublicKey::try_from(&f).map_err(State::PublicKeyMalformed))
+        .and_then(|f| {
+            HiddenServicePublicKey::try_from(&f.0).map_err(SecretError::PublicKeyMalformed)
+        })
+        .and_then(|f| PublicKey::try_from(&f).map_err(SecretError::PublicKeyMalformed))
         .and_then(|f| {
             if f == PublicKey::from(&secret_key) {
                 Ok(f)
             } else {
-                Err(State::PublicKeyMismatch)
+                Err(SecretError::PublicKeyMismatch)
             }
         });
 
@@ -564,7 +595,7 @@ fn generate_secret(
         Ok(public_key) => public_key,
         Err(validation) => {
             if !auto_generate {
-                return Ok((validation, None));
+                return Ok(Err(validation));
             }
 
             tracing::info!("generating public key");
@@ -581,21 +612,21 @@ fn generate_secret(
                 &secret_key,
                 &hostname,
             )?;
-            return Ok((State::Ready(hostname), Some(secret)));
+            return Ok(Ok((hostname, Some(secret))));
         }
     };
 
     let hostname = secret
         .data
         .as_ref()
-        .ok_or(State::HostnameNotFound)
-        .and_then(|f| f.get("hostname").ok_or(State::HostnameNotFound))
-        .and_then(|f| Hostname::try_from(&f.0).map_err(State::HostnameMalformed))
+        .ok_or(SecretError::HostnameNotFound)
+        .and_then(|f| f.get("hostname").ok_or(SecretError::HostnameNotFound))
+        .and_then(|f| Hostname::try_from(&f.0).map_err(SecretError::HostnameMalformed))
         .and_then(|f| {
             if f == Hostname::from(&public_key) {
                 Ok(f)
             } else {
-                Err(State::HostnameMismatch)
+                Err(SecretError::HostnameMismatch)
             }
         });
 
@@ -603,7 +634,7 @@ fn generate_secret(
         Ok(hostname) => hostname,
         Err(validation) => {
             if !auto_generate {
-                return Ok((validation, None));
+                return Ok(Err(validation));
             }
 
             tracing::info!("generating hostname");
@@ -617,7 +648,7 @@ fn generate_secret(
                 &secret_key,
                 &hostname,
             )?;
-            return Ok((State::Ready(hostname), Some(secret)));
+            return Ok(Ok((hostname, Some(secret))));
         }
     };
 
@@ -632,8 +663,8 @@ fn generate_secret(
             &secret_key,
             &hostname,
         )?;
-        return Ok((State::Ready(hostname), Some(secret)));
+        return Ok(Ok((hostname, Some(secret))));
     }
 
-    Ok((State::Ready(hostname), None))
+    Ok(Ok((hostname, None)))
 }

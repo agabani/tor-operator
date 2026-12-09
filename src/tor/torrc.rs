@@ -1,4 +1,7 @@
-use crate::kubernetes::Annotation;
+use crate::kubernetes::{Annotation, TorrcTemplateEngine};
+
+const TORRC_TEMPLATE_PLACEHOLDER: &str = "%{generated}";
+const TORRC_TEMPLATE_RESERVED_PREFIX: &str = "%{";
 
 pub struct Torrc(String);
 
@@ -29,9 +32,51 @@ impl std::fmt::Display for Torrc {
 pub struct TorrcBuilder(Vec<String>);
 
 impl TorrcBuilder {
-    #[must_use]
-    pub fn build(&self) -> Torrc {
-        Torrc(self.0.join("\n"))
+    /// # Errors
+    ///
+    /// Returns an error if the template does not follow the rules of the engine.
+    pub fn render(
+        &self,
+        engine: TorrcTemplateEngine,
+        template: Option<&str>,
+    ) -> Result<Torrc, TorrcTemplateError> {
+        match engine {
+            TorrcTemplateEngine::Prepend => Ok(Torrc(
+                template
+                    .into_iter()
+                    .chain(self.0.iter().map(String::as_str))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )),
+            TorrcTemplateEngine::Placeholder => {
+                let generated = self.0.join("\n");
+
+                let (count, lines) = template
+                    .ok_or(TorrcTemplateError::TemplateNotFound(engine))?
+                    .split('\n')
+                    .try_fold((0, Vec::new()), |(count, mut lines), line| {
+                        match line.trim() {
+                            TORRC_TEMPLATE_PLACEHOLDER => {
+                                lines.push(generated.as_str());
+                                Ok((count + 1, lines))
+                            }
+                            line if line.starts_with(TORRC_TEMPLATE_RESERVED_PREFIX) => {
+                                Err(TorrcTemplateError::PlaceholderUnknown(line.into()))
+                            }
+                            _ => {
+                                lines.push(line);
+                                Ok((count, lines))
+                            }
+                        }
+                    })?;
+
+                match count {
+                    0 => Err(TorrcTemplateError::PlaceholderNotFound),
+                    1 => Ok(Torrc(lines.join("\n"))),
+                    count => Err(TorrcTemplateError::PlaceholderDuplicated(count)),
+                }
+            }
+        }
     }
 
     /// 127.0.0.1:6666
@@ -86,10 +131,238 @@ impl TorrcBuilder {
         self.0.push(format!("SocksPort {addr}"));
         self
     }
+}
 
-    #[must_use]
-    pub fn template(mut self, template: &str) -> Self {
-        self.0.push(template.to_string());
-        self
+#[allow(clippy::module_name_repetitions)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TorrcTemplateError {
+    TemplateNotFound(TorrcTemplateEngine),
+    PlaceholderNotFound,
+    PlaceholderDuplicated(usize),
+    PlaceholderUnknown(String),
+}
+
+impl std::error::Error for TorrcTemplateError {}
+
+impl std::fmt::Display for TorrcTemplateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TemplateNotFound(engine) => {
+                write!(f, "templateEngine {engine:?} requires a template")
+            }
+            Self::PlaceholderNotFound => write!(
+                f,
+                "template has no line consisting only of {TORRC_TEMPLATE_PLACEHOLDER}"
+            ),
+            Self::PlaceholderDuplicated(count) => write!(
+                f,
+                "template has {count} lines consisting only of {TORRC_TEMPLATE_PLACEHOLDER}, expected exactly 1"
+            ),
+            Self::PlaceholderUnknown(line) => write!(
+                f,
+                "template line \"{line}\" is not supported: lines starting with {TORRC_TEMPLATE_RESERVED_PREFIX} are reserved and only {TORRC_TEMPLATE_PLACEHOLDER} is supported"
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Torrc, TorrcTemplateEngine, TorrcTemplateError};
+
+    fn render(
+        engine: TorrcTemplateEngine,
+        template: Option<&str>,
+    ) -> Result<String, TorrcTemplateError> {
+        Torrc::builder()
+            .data_dir("/data")
+            .socks_port("9050")
+            .render(engine, template)
+            .map(|torrc| torrc.to_string())
+    }
+
+    #[test]
+    fn prepend_without_template() {
+        assert_eq!(
+            Ok("DataDirectory /data\nSocksPort 9050".to_string()),
+            render(TorrcTemplateEngine::Prepend, None)
+        );
+    }
+
+    #[test]
+    fn prepend_with_template() {
+        assert_eq!(
+            Ok("A 1\nB 2\nDataDirectory /data\nSocksPort 9050".to_string()),
+            render(TorrcTemplateEngine::Prepend, Some("A 1\nB 2"))
+        );
+    }
+
+    #[test]
+    fn prepend_with_template_trailing_newline() {
+        assert_eq!(
+            Ok("A 1\n\nDataDirectory /data\nSocksPort 9050".to_string()),
+            render(TorrcTemplateEngine::Prepend, Some("A 1\n"))
+        );
+    }
+
+    #[test]
+    fn prepend_ignores_placeholder() {
+        assert_eq!(
+            Ok("%{generated}\n%{hiddenService}\nDataDirectory /data\nSocksPort 9050".to_string()),
+            render(
+                TorrcTemplateEngine::Prepend,
+                Some("%{generated}\n%{hiddenService}")
+            )
+        );
+    }
+
+    #[test]
+    fn placeholder() {
+        assert_eq!(
+            Ok("A 1\nDataDirectory /data\nSocksPort 9050\nB ${VAR}".to_string()),
+            render(
+                TorrcTemplateEngine::Placeholder,
+                Some("A 1\n%{generated}\nB ${VAR}")
+            )
+        );
+    }
+
+    #[test]
+    fn placeholder_only() {
+        assert_eq!(
+            Ok("DataDirectory /data\nSocksPort 9050".to_string()),
+            render(TorrcTemplateEngine::Placeholder, Some("%{generated}"))
+        );
+    }
+
+    #[test]
+    fn placeholder_trailing_newline() {
+        assert_eq!(
+            Ok("A 1\nDataDirectory /data\nSocksPort 9050\nB 2\n".to_string()),
+            render(
+                TorrcTemplateEngine::Placeholder,
+                Some("A 1\n%{generated}\nB 2\n")
+            )
+        );
+        assert_eq!(
+            Ok("A 1\nDataDirectory /data\nSocksPort 9050\n".to_string()),
+            render(
+                TorrcTemplateEngine::Placeholder,
+                Some("A 1\n%{generated}\n")
+            )
+        );
+    }
+
+    #[test]
+    fn placeholder_indented() {
+        assert_eq!(
+            Ok("  A 1\nDataDirectory /data\nSocksPort 9050\n  B 2".to_string()),
+            render(
+                TorrcTemplateEngine::Placeholder,
+                Some("  A 1\n \t %{generated}  \n  B 2")
+            )
+        );
+    }
+
+    #[test]
+    fn placeholder_template_not_found() {
+        let error = render(TorrcTemplateEngine::Placeholder, None).unwrap_err();
+        assert_eq!(
+            TorrcTemplateError::TemplateNotFound(TorrcTemplateEngine::Placeholder),
+            error
+        );
+        assert_eq!(
+            "templateEngine Placeholder requires a template",
+            error.to_string()
+        );
+    }
+
+    #[test]
+    fn placeholder_not_found() {
+        let error = render(TorrcTemplateEngine::Placeholder, Some("A 1\nB 2\n")).unwrap_err();
+        assert_eq!(TorrcTemplateError::PlaceholderNotFound, error);
+        assert_eq!(
+            "template has no line consisting only of %{generated}",
+            error.to_string()
+        );
+
+        assert_eq!(
+            Err(TorrcTemplateError::PlaceholderNotFound),
+            render(TorrcTemplateEngine::Placeholder, Some(""))
+        );
+        assert_eq!(
+            Err(TorrcTemplateError::PlaceholderNotFound),
+            render(TorrcTemplateEngine::Placeholder, Some("A %{generated}"))
+        );
+    }
+
+    #[test]
+    fn placeholder_duplicated() {
+        let error = render(
+            TorrcTemplateEngine::Placeholder,
+            Some("%{generated}\nA 1\n  %{generated}\n"),
+        )
+        .unwrap_err();
+        assert_eq!(TorrcTemplateError::PlaceholderDuplicated(2), error);
+        assert_eq!(
+            "template has 2 lines consisting only of %{generated}, expected exactly 1",
+            error.to_string()
+        );
+    }
+
+    #[test]
+    fn placeholder_unknown() {
+        for (template, line) in [
+            ("%{hiddenService}", "%{hiddenService}"),
+            ("%{ generated }", "%{ generated }"),
+            ("%{}", "%{}"),
+            ("%{generated} # comment", "%{generated} # comment"),
+            ("%{generated", "%{generated"),
+            ("  %{generated}x  ", "%{generated}x"),
+        ] {
+            let template = format!("A 1\n%{{generated}}\n{template}\nB 2\n");
+            assert_eq!(
+                Err(TorrcTemplateError::PlaceholderUnknown(line.to_string())),
+                render(TorrcTemplateEngine::Placeholder, Some(&template)),
+                "{template:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn placeholder_unknown_message() {
+        let error = render(TorrcTemplateEngine::Placeholder, Some("%{hiddenService}")).unwrap_err();
+        assert_eq!(
+            r#"template line "%{hiddenService}" is not supported: lines starting with %{ are reserved and only %{generated} is supported"#,
+            error.to_string()
+        );
+    }
+
+    #[test]
+    fn placeholder_unknown_reported_first() {
+        // Before "no marker line".
+        assert_eq!(
+            Err(TorrcTemplateError::PlaceholderUnknown("%{a}".into())),
+            render(TorrcTemplateEngine::Placeholder, Some("A 1\n%{a}\n%{b}"))
+        );
+        // Before "more than one marker line", even when it comes last.
+        assert_eq!(
+            Err(TorrcTemplateError::PlaceholderUnknown("%{b}".into())),
+            render(
+                TorrcTemplateEngine::Placeholder,
+                Some("%{generated}\n%{generated}\n%{b}")
+            )
+        );
+    }
+
+    #[test]
+    fn placeholder_marker_text_not_at_line_start_is_literal() {
+        assert_eq!(
+            Ok("# see %{generated}\nDataDirectory /data\nSocksPort 9050\nA %{x}".to_string()),
+            render(
+                TorrcTemplateEngine::Placeholder,
+                Some("# see %{generated}\n%{generated}\nA %{x}")
+            )
+        );
     }
 }

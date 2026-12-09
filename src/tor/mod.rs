@@ -15,7 +15,7 @@ pub use hidden_service_secret_key::HiddenServiceSecretKey;
 pub use hostname::Hostname;
 pub use ob_config::{OBConfig, OBConfigBuilder};
 pub use public_key::PublicKey;
-pub use torrc::{Torrc, TorrcBuilder};
+pub use torrc::{Torrc, TorrcBuilder, TorrcTemplateError};
 
 #[derive(Debug)]
 pub enum Error {

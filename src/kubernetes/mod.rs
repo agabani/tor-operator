@@ -33,4 +33,4 @@ pub use resource_namespace::ResourceNamespace;
 pub use resource_uid::ResourceUid;
 pub use selector_labels::SelectorLabels;
 pub use subset::Subset;
-pub use tor::Torrc;
+pub use tor::{Torrc, TorrcTemplateEngine};

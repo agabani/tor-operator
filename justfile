@@ -29,7 +29,7 @@ cli-onion-key-generate-example:
 
 # cli markdown generate
 cli-markdown-generate:
-  @cargo run -- markdown generate --output ./docs/cli_help.md
+  @cargo run -- markdown generate --output ./docs/installation/cli_help.md
 
 # cli onion key generate
 cli-onion-key-generate:

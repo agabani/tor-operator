@@ -30,7 +30,9 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
     }
 
     fn patch_status(&self, status: Self::Status) -> Patch<serde_json::Value> {
-        Patch::Merge(serde_json::json!({ "status": status }))
+        Patch::Merge(serde_json::json!({
+            "status": nullify_removed(serde_json::json!(status), &serde_json::json!(self.status()))
+        }))
     }
 
     fn patch_status_params(&self) -> PatchParams {
@@ -129,5 +131,65 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
             ),
         ])
         .into())
+    }
+}
+
+fn nullify_removed(mut patch: serde_json::Value, stored: &serde_json::Value) -> serde_json::Value {
+    if let (serde_json::Value::Object(patch), serde_json::Value::Object(stored)) =
+        (&mut patch, stored)
+    {
+        for (key, stored) in stored {
+            let value = match patch.remove(key) {
+                Some(value) => nullify_removed(value, stored),
+                None => serde_json::Value::Null,
+            };
+            patch.insert(key.clone(), value);
+        }
+    }
+    patch
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn nullify_removed() {
+        let stored = json!({
+            "conditions": [{ "type": "Service" }, { "type": "Initialized" }],
+            "hostname": "hostname",
+            "replicas": 3,
+            "summary": { "Initialized": "Initialized", "Service": "Ready" },
+        });
+
+        let patch = json!({
+            "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
+            "replicas": 3,
+            "summary": { "Initialized": "PortNotFound", "Port": "NotFound" },
+        });
+
+        assert_eq!(
+            json!({
+                "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
+                "hostname": null,
+                "replicas": 3,
+                "summary": { "Initialized": "PortNotFound", "Port": "NotFound", "Service": null },
+            }),
+            super::nullify_removed(patch, &stored)
+        );
+    }
+
+    #[test]
+    fn nullify_removed_stored_null() {
+        let patch = json!({
+            "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
+            "replicas": 3,
+            "summary": { "Initialized": "PortNotFound", "Port": "NotFound" },
+        });
+
+        assert_eq!(
+            patch.clone(),
+            super::nullify_removed(patch, &json!(None::<()>))
+        );
     }
 }

@@ -2,15 +2,18 @@ nav:
   - Tor Operator: "index.md"
   - Getting Started: "getting_started.md"
   - Changelog: "changelog.md"
-  - CLI: "cli.md"
-  - Container Images: "container_images.md"
-  - Helm: "helm.md"
+  - Installation:
+      - CLI: "installation/cli.md"
+      - Container Images: "installation/container_images.md"
+      - Helm: "installation/helm.md"
   - Custom Resource Definitions:
       - OnionBalance: "custom_resource_definitions/onionbalance.md"
       - OnionKey: "custom_resource_definitions/onionkey.md"
       - OnionService: "custom_resource_definitions/onionservice.md"
       - TorIngress: "custom_resource_definitions/toringress.md"
       - TorProxy: "custom_resource_definitions/torproxy.md"
+  - Templating:
+      - Torrc: "templating/torrc.md"
   - Observability:
       - Logs: "observability/logs.md"
       - OpenTelemetry: "observability/opentelemetry.md"

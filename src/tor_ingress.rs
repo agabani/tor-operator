@@ -413,17 +413,23 @@ pub struct TorIngressStatus {
     ///
     /// ### Initialized
     ///
+    /// `OnionBalanceOnionKeyNotFound`, `OnionBalanceOnionKeyHostnameNotFound`,
+    /// `OnionServiceOnionKeyHostnameNotFound`,
     /// `Initialized`
     ///
-    /// ### `OnionKey`
+    /// ### `OnionBalanceOnionKey`
     ///
     /// `NotFound`, `HostnameNotFound`, `Ready`
+    ///
+    /// ### `OnionServiceOnionKey`
+    ///
+    /// `HostnameNotFound`, `Ready`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
     /// `OnionKey` hostname.
     ///
-    /// The hostname is only populated once `state` is "running".
+    /// The hostname is only populated once the `OnionBalance` `OnionKey` is ready.
     pub hostname: Option<String>,
 
     /// Label selector the Horizontal Pod Autoscaler will use to collect metrics.
@@ -1055,59 +1061,111 @@ impl kubernetes::Context for Context {
  * State
  * ============================================================================
  */
-enum State {
-    OnionBalanceOnionKeyNotFound,
-    OnionBalanceOnionKeyHostnameNotFound,
-    OnionServiceOnionKeyHostnameNotFound,
-    Initialized(Box<(OnionKey, HashMap<i32, OnionKey>)>),
+struct State {
+    onion_balance_onion_key: Result<Box<OnionKey>, OnionBalanceOnionKeyError>,
+    onion_service_onion_keys: Result<HashMap<i32, OnionKey>, OnionServiceOnionKeyError>,
+}
+
+enum OnionBalanceOnionKeyError {
+    HostnameNotFound,
+    NotFound,
+}
+
+enum OnionServiceOnionKeyError {
+    HostnameNotFound,
 }
 
 impl State {
+    fn action(&self) -> Action {
+        match (
+            &self.onion_balance_onion_key,
+            &self.onion_service_onion_keys,
+        ) {
+            (Ok(_), Ok(_)) => Action::requeue(Duration::from_hours(1)),
+            _ => Action::requeue(Duration::from_secs(5)),
+        }
+    }
+
     fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        match self {
-            State::OnionBalanceOnionKeyNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionBalance OnionKey was not found.".into(),
-                observed_generation: generation,
-                reason: "NotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::OnionBalanceOnionKeyHostnameNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionBalance OnionKey does not have a hostname.".into(),
-                observed_generation: generation,
-                reason: "HostnameNotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::OnionServiceOnionKeyHostnameNotFound => vec![Condition {
-                last_transition_time: Time(Timestamp::now()),
-                message: "The OnionService OnionKey does not have a hostname.".into(),
-                observed_generation: generation,
-                reason: "HostnameNotFound".into(),
-                status: "False".into(),
-                type_: "OnionKey".into(),
-            }],
-            State::Initialized(_) => vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
-                    message: "The OnionKey is ready.".into(),
+        let mut conditions = vec![];
+        let now = Timestamp::now();
+
+        match &self.onion_balance_onion_key {
+            Err(OnionBalanceOnionKeyError::HostnameNotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionBalance OnionKey does not have a hostname.".into(),
+                    observed_generation: generation,
+                    reason: "HostnameNotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionBalanceOnionKey".into(),
+                });
+            }
+            Err(OnionBalanceOnionKeyError::NotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionBalance OnionKey was not found.".into(),
+                    observed_generation: generation,
+                    reason: "NotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionBalanceOnionKey".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionBalance OnionKey is ready.".into(),
                     observed_generation: generation,
                     reason: "Ready".into(),
                     status: "True".into(),
-                    type_: "OnionKey".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::now()),
-                    message: "The TorIngress is initialized.".into(),
-                    observed_generation: generation,
-                    reason: "Initialized".into(),
-                    status: "True".into(),
-                    type_: "Initialized".into(),
-                },
-            ],
+                    type_: "OnionBalanceOnionKey".into(),
+                });
+            }
         }
+
+        match &self.onion_service_onion_keys {
+            Err(OnionServiceOnionKeyError::HostnameNotFound) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionService OnionKey does not have a hostname.".into(),
+                    observed_generation: generation,
+                    reason: "HostnameNotFound".into(),
+                    status: "False".into(),
+                    type_: "OnionServiceOnionKey".into(),
+                });
+            }
+            Ok(_) => {
+                conditions.push(Condition {
+                    last_transition_time: Time(now),
+                    message: "The OnionService OnionKeys are ready.".into(),
+                    observed_generation: generation,
+                    reason: "Ready".into(),
+                    status: "True".into(),
+                    type_: "OnionServiceOnionKey".into(),
+                });
+            }
+        }
+
+        conditions.push(match conditions.iter().find(|f| f.status == "False") {
+            Some(condition) => Condition {
+                last_transition_time: Time(now),
+                message: condition.message.clone(),
+                observed_generation: generation,
+                reason: format!("{}{}", condition.type_, condition.reason),
+                status: "False".into(),
+                type_: "Initialized".into(),
+            },
+            None => Condition {
+                last_transition_time: Time(now),
+                message: "The TorIngress is initialized.".into(),
+                observed_generation: generation,
+                reason: "Initialized".into(),
+                status: "True".into(),
+                type_: "Initialized".into(),
+            },
+        });
+
+        conditions
     }
 }
 
@@ -1128,20 +1186,42 @@ async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Result<Action
     let annotations = Annotations::new();
     let labels = object.try_labels()?;
 
-    // OnionKey
-    let state = reconcile_onion_key(
+    // OnionBalance OnionKey
+    let onion_balance_onion_key = reconcile_onion_balance_onion_key(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
             ctx.metrics.clone(),
         ),
         &object,
-        &annotations,
-        &labels,
     )
     .await?;
 
-    if let State::Initialized(tuple) = &state {
-        let (onion_balance_onion_key, onion_service_onion_keys) = &**tuple;
+    // OnionService OnionKeys
+    let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
+        reconcile_onion_service_onion_keys(
+            &Api::new(
+                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                ctx.metrics.clone(),
+            ),
+            &object,
+            &annotations,
+            &labels,
+        )
+        .await?;
+
+    if let Ok(onion_balance_onion_key) = &onion_balance_onion_key
+        && let Ok(onion_service_onion_keys) = &onion_service_onion_keys
+    {
+        // OnionService OnionKeys: deletion
+        reconcile_deprecated_onion_service_onion_keys(
+            &Api::new(
+                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                ctx.metrics.clone(),
+            ),
+            &object,
+            deprecated_onion_service_onion_keys,
+        )
+        .await?;
 
         // OnionServices
         reconcile_onion_services(
@@ -1183,6 +1263,11 @@ async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Result<Action
     }
 
     // TorIngress
+    let state = State {
+        onion_balance_onion_key,
+        onion_service_onion_keys,
+    };
+
     reconcile_tor_ingress(
         &Api::new(
             kube::Api::namespaced(ctx.client.clone(), &namespace),
@@ -1197,30 +1282,35 @@ async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Result<Action
 
     tracing::info!("reconciled");
 
-    match state {
-        State::Initialized(_) => Ok(Action::requeue(Duration::from_hours(1))),
-        _ => Ok(Action::requeue(Duration::from_secs(5))),
-    }
+    Ok(state.action())
 }
 
-async fn reconcile_onion_key(
+async fn reconcile_onion_balance_onion_key(
+    api: &Api<OnionKey>,
+    object: &TorIngress,
+) -> Result<Result<Box<OnionKey>, OnionBalanceOnionKeyError>> {
+    let Some(onion_key) = api.get_opt(&object.onion_balance_onion_key_name()).await? else {
+        return Ok(Err(OnionBalanceOnionKeyError::NotFound));
+    };
+
+    if onion_key.hostname().is_none() {
+        return Ok(Err(OnionBalanceOnionKeyError::HostnameNotFound));
+    }
+
+    Ok(Ok(Box::new(onion_key)))
+}
+
+async fn reconcile_onion_service_onion_keys(
     api: &Api<OnionKey>,
     object: &TorIngress,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<State> {
-    // OnionBalance
-    let Some(onion_balance_onion_key) = api.get_opt(&object.onion_balance_onion_key_name()).await?
-    else {
-        return Ok(State::OnionBalanceOnionKeyNotFound);
-    };
-
-    if onion_balance_onion_key.hostname().is_none() {
-        return Ok(State::OnionBalanceOnionKeyHostnameNotFound);
-    }
-
-    // OnionService: update
-    let (onion_service_onion_keys, deprecated) = api
+) -> Result<(
+    Result<HashMap<i32, OnionKey>, OnionServiceOnionKeyError>,
+    Vec<OnionKey>,
+)> {
+    // update
+    let (onion_keys, deprecated) = api
         .update(
             object,
             (0..object.onion_service_replicas())
@@ -1232,22 +1322,24 @@ async fn reconcile_onion_key(
         )
         .await?;
 
-    // OnionService: ready
-    let ready = onion_service_onion_keys
+    // ready
+    let ready = onion_keys
         .iter()
         .all(|(_, onion_key)| onion_key.hostname().is_some());
 
     if !ready {
-        return Ok(State::OnionServiceOnionKeyHostnameNotFound);
+        return Ok((Err(OnionServiceOnionKeyError::HostnameNotFound), deprecated));
     }
 
-    // OnionService: deletion
-    api.delete_many(object, deprecated).await?;
+    Ok((Ok(onion_keys), deprecated))
+}
 
-    Ok(State::Initialized(Box::new((
-        onion_balance_onion_key,
-        onion_service_onion_keys,
-    ))))
+async fn reconcile_deprecated_onion_service_onion_keys(
+    api: &Api<OnionKey>,
+    object: &TorIngress,
+    deprecated: Vec<OnionKey>,
+) -> Result<()> {
+    api.delete_many(object, deprecated).await
 }
 
 async fn reconcile_onion_services(
@@ -1335,8 +1427,7 @@ async fn reconcile_tor_ingress(
         object,
         TorIngressStatus {
             conditions,
-            hostname: if let State::Initialized(tuple) = state {
-                let (onion_key, _) = &**tuple;
+            hostname: if let Ok(onion_key) = &state.onion_balance_onion_key {
                 onion_key.hostname().as_ref().map(ToString::to_string)
             } else {
                 None
