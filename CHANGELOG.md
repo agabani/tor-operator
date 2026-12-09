@@ -13,6 +13,7 @@
 - TorProxy `Service` condition renamed to `Port`, and its `PortsNotFound` reason to `NotFound`.
 - TorIngress `OnionKey` condition split into `OnionBalanceOnionKey` and `OnionServiceOnionKey`.
 - TorIngress status hostname is populated once the OnionBalance OnionKey is ready.
+- Third party Tor v0.4.9.18 container image with OpenSSL 4.1.1. (linux/amd64, linux/arm64)
 
 ### Fixed
 
