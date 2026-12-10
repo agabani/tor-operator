@@ -47,17 +47,14 @@
                 <li class="toctree-l1"><a class="reference internal" href="../../changelog/">Changelog</a>
                 </li>
               </ul>
+              <p class="caption"><span class="caption-text">Installation</span></p>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../../cli/">CLI</a>
-                </li>
-              </ul>
-              <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../../container_images/">Container Images</a>
-                </li>
-              </ul>
-              <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../../helm/">Helm</a>
-                </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/cli/">CLI</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/container_images/">Container Images</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/helm/">Helm</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Custom Resource Definitions</span></p>
               <ul class="current">
@@ -77,6 +74,8 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#torrc">Torrc</a>
     </li>
+    <li class="toctree-l3"><a class="reference internal" href="#torrc-placeholder">Torrc (Placeholder)</a>
+    </li>
         </ul>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#conditions">Conditions</a>
@@ -92,6 +91,11 @@
                   <li class="toctree-l1"><a class="reference internal" href="../toringress/">TorIngress</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../torproxy/">TorProxy</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Templating</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../templating/torrc/">Torrc</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Observability</span></p>
@@ -383,7 +387,8 @@ spec:
 
 </code></pre>
 <h3 id="torrc">Torrc</h3>
-<p>The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.</p>
+<p>The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.
+See <a href="../../templating/torrc/">Torrc</a> for the rules of the template engines.</p>
 <pre><code># configmap.yaml
 apiVersion: v1
 kind: ConfigMap
@@ -408,7 +413,7 @@ spec:
     name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc
 
 </code></pre>
-<pre><code># onionservice.yaml
+<pre><code># onionbalance.yaml
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionBalance
 metadata:
@@ -438,14 +443,78 @@ spec:
       MetricsPortPolicy ${TOR_METRIC_PORT_POLICY}
 
 </code></pre>
+<h3 id="torrc-placeholder">Torrc (Placeholder)</h3>
+<p>The Tor Operator will replace the <code>%{generated}</code> line of the template with the torrc file and substitute in the environment variables during container runtime.
+See <a href="../../templating/torrc/">Torrc</a> for the rules of the template engines.</p>
+<pre><code># configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc-placeholder-env
+  labels:
+    {{- include &quot;example.labels&quot; . | nindent 4 }}
+data:
+  metrics_port_policy: accept 127.0.0.1
+
+</code></pre>
+<pre><code># onionkey.yaml
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionKey
+metadata:
+  name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc-placeholder
+  labels:
+    {{- include &quot;example.labels&quot; . | nindent 4 }}
+spec:
+  autoGenerate: true
+  secret:
+    name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc-placeholder
+
+</code></pre>
+<pre><code># onionbalance.yaml
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionBalance
+metadata:
+  name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc-placeholder
+  labels:
+    {{- include &quot;example.labels&quot; . | nindent 4 }}
+spec:
+  deployment:
+    containers:
+      - name: tor
+        env:
+          - name: TOR_METRIC_PORT
+            value: &quot;127.0.0.1:9035&quot;
+          - name: TOR_METRIC_PORT_POLICY
+            valueFrom:
+              configMapKeyRef:
+                name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc-placeholder-env
+                key: metrics_port_policy
+  onionKey:
+    name: onion-balance-{{ include &quot;example.fullname&quot; . }}-torrc-placeholder
+  onionServices:
+    - onionKey:
+        hostname: 3evpjb3a5qxaubnzodlxlgn3ccp3achwwwtirgpznnl752oyg2oxekid.onion
+  torrc:
+    template: |
+      MetricsPort ${TOR_METRIC_PORT}
+      MetricsPortPolicy ${TOR_METRIC_PORT_POLICY}
+      %{generated}
+      SafeLogging 1
+    templateEngine: Placeholder
+
+</code></pre>
 <h2 id="conditions">Conditions</h2>
 <pre><code>          ### Initialized
 
-          `Initialized`
+          `OnionKeyNotFound`, `OnionKeyHostnameNotFound`, `TorrcTemplateInvalid`, `Initialized`
 
           ### `OnionKey`
 
           `NotFound`, `HostnameNotFound`, `Ready`
+
+          ### Torrc
+
+          `TemplateInvalid`, `Ready`
 
         type: object
     required:
@@ -5637,8 +5706,23 @@ spec:
                 nullable: true
                 properties:
                   template:
-                    description: The template to be prepended to the torrc file.
+                    description: |-
+                      The template used to generate the torrc file.
+
+                      How the template is combined with the torrc lines generated by the Tor Operator is decided by `templateEngine`.
                     nullable: true
+                    type: string
+                  templateEngine:
+                    default: Prepend
+                    description: |-
+                      The engine used to combine `template` with the torrc lines generated by the Tor Operator.
+
+                      `Prepend` (default): the template is placed before the generated lines.
+
+                      `Placeholder`: the template is the whole torrc file, and its `%{generated}` line is replaced by the generated lines.
+                    enum:
+                    - Prepend
+                    - Placeholder
                     type: string
                 type: object
             required:
@@ -5655,11 +5739,15 @@ spec:
 
                   ### Initialized
 
-                  `Initialized`
+                  `OnionKeyNotFound`, `OnionKeyHostnameNotFound`, `TorrcTemplateInvalid`, `Initialized`
 
                   ### `OnionKey`
 
                   `NotFound`, `HostnameNotFound`, `Ready`
+
+                  ### Torrc
+
+                  `TemplateInvalid`, `Ready`
                 items:
                   description: &gt;-
                     Condition contains details for one aspect of the current state of this API
@@ -5710,7 +5798,7 @@ spec:
                 description: |-
                   `OnionKey` hostname.
 
-                  The hostname is only populated once `state` is &quot;running&quot;.
+                  The hostname is only populated once the `OnionKey` is ready.
                 nullable: true
                 type: string
               onionServices:
@@ -5740,7 +5828,7 @@ spec:
             </div>
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
-        <a href="../../helm/" class="btn btn-neutral float-left" title="Helm"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../../installation/helm/" class="btn btn-neutral float-left" title="Helm"><span class="icon icon-circle-arrow-left"></span> Previous</a>
         <a href="../onionkey/" class="btn btn-neutral float-right" title="OnionKey">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
@@ -5768,7 +5856,7 @@ spec:
         </span>
     
     
-      <span><a href="../../helm/" style="color: #fcfcfc">&laquo; Previous</a></span>
+      <span><a href="../../installation/helm/" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
       <span><a href="../onionkey/" style="color: #fcfcfc">Next &raquo;</a></span>

@@ -3,22 +3,22 @@
 <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://agabani.github.io/tor-operator/docs/container_images/" />
-      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://agabani.github.io/tor-operator/docs/installation/container_images/" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
     <title>Container Images - Tor Operator</title>
-    <link rel="stylesheet" href="../css/theme.css" />
-    <link rel="stylesheet" href="../css/theme_extra.css" />
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
     
       <script>
         // Current page data
         var mkdocs_page_name = "Container Images";
-        var mkdocs_page_input_path = "container_images.md";
-        var mkdocs_page_url = "/tor-operator/docs/container_images/";
+        var mkdocs_page_input_path = "installation/container_images.md";
+        var mkdocs_page_url = "/tor-operator/docs/installation/container_images/";
       </script>
     
     <!--[if lt IE 9]>
-      <script src="../js/html5shiv.min.js"></script>
+      <script src="../../js/html5shiv.min.js"></script>
     <![endif]-->
       <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
       <script>hljs.highlightAll();</script> 
@@ -30,71 +30,73 @@
     <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
     <div class="wy-side-scroll">
       <div class="wy-side-nav-search">
-          <a href=".." class="icon icon-home"> Tor Operator
+          <a href="../.." class="icon icon-home"> Tor Operator
         </a>
       </div>
 
       <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="..">Tor Operator</a>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Tor Operator</a>
                 </li>
               </ul>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../getting_started/">Getting Started</a>
+                <li class="toctree-l1"><a class="reference internal" href="../../getting_started/">Getting Started</a>
                 </li>
               </ul>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../changelog/">Changelog</a>
+                <li class="toctree-l1"><a class="reference internal" href="../../changelog/">Changelog</a>
                 </li>
               </ul>
-              <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../cli/">CLI</a>
-                </li>
-              </ul>
+              <p class="caption"><span class="caption-text">Installation</span></p>
               <ul class="current">
-                <li class="toctree-l1 current"><a class="reference internal current" href="#">Container Images</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../cli/">CLI</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Container Images</a>
     <ul class="current">
     <li class="toctree-l2"><a class="reference internal" href="#first-party">First Party</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#third-party">Third Party</a>
     </li>
     </ul>
-                </li>
-              </ul>
-              <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../helm/">Helm</a>
-                </li>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../helm/">Helm</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Custom Resource Definitions</span></p>
               <ul>
-                  <li class="toctree-l1"><a class="reference internal" href="../custom_resource_definitions/onionbalance/">OnionBalance</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/onionbalance/">OnionBalance</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../custom_resource_definitions/onionkey/">OnionKey</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/onionkey/">OnionKey</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../custom_resource_definitions/onionservice/">OnionService</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/onionservice/">OnionService</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../custom_resource_definitions/toringress/">TorIngress</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/toringress/">TorIngress</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../custom_resource_definitions/torproxy/">TorProxy</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/torproxy/">TorProxy</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Templating</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../templating/torrc/">Torrc</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Observability</span></p>
               <ul>
-                  <li class="toctree-l1"><a class="reference internal" href="../observability/logs/">Logs</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../observability/logs/">Logs</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../observability/opentelemetry/">OpenTelemetry</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../observability/opentelemetry/">OpenTelemetry</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Security</span></p>
               <ul>
-                  <li class="toctree-l1"><a class="reference internal" href="../security/cluster_role/">Cluster Role</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../security/cluster_role/">Cluster Role</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Licenses</span></p>
               <ul>
-                  <li class="toctree-l1"><a class="reference internal" href="../licenses/first_party/">First Party</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../licenses/first_party/">First Party</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../licenses/third_party/">Third Party</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../../licenses/third_party/">Third Party</a>
                   </li>
               </ul>
       </div>
@@ -104,16 +106,17 @@
     <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
       <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
           <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
-          <a href="..">Tor Operator</a>
+          <a href="../..">Tor Operator</a>
         
       </nav>
       <div class="wy-nav-content">
         <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
   <ul class="wy-breadcrumbs">
-    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Installation</li>
       <li class="breadcrumb-item active">Container Images</li>
     <li class="wy-breadcrumbs-aside">
-          <a href="https://github.com/agabani/tor-operator/edit/master/docs/container_images.md" class="icon icon-github"> Edit on GitHub</a>
+          <a href="https://github.com/agabani/tor-operator/edit/master/docs/installation/container_images.md" class="icon icon-github"> Edit on GitHub</a>
     </li>
   </ul>
   <hr/>
@@ -208,10 +211,10 @@
     
   </span>
 </div>
-    <script src="../js/jquery-3.6.0.min.js"></script>
-    <script>var base_url = "..";</script>
-    <script src="../js/theme_extra.js"></script>
-    <script src="../js/theme.js"></script>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
     <script>
         jQuery(function () {
             SphinxRtdTheme.Navigation.enable(true);

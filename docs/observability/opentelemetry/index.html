@@ -47,17 +47,14 @@
                 <li class="toctree-l1"><a class="reference internal" href="../../changelog/">Changelog</a>
                 </li>
               </ul>
+              <p class="caption"><span class="caption-text">Installation</span></p>
               <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../../cli/">CLI</a>
-                </li>
-              </ul>
-              <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../../container_images/">Container Images</a>
-                </li>
-              </ul>
-              <ul>
-                <li class="toctree-l1"><a class="reference internal" href="../../helm/">Helm</a>
-                </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/cli/">CLI</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/container_images/">Container Images</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/helm/">Helm</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">Custom Resource Definitions</span></p>
               <ul>
@@ -70,6 +67,11 @@
                   <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/toringress/">TorIngress</a>
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/torproxy/">TorProxy</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Templating</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../templating/torrc/">Torrc</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">Observability</span></p>
@@ -129,7 +131,7 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="opentelemetry">OpenTelemetry</h1>
-<p>OpenTelemetry is configured through the <a href="../../cli/#options"><code>--otel-*</code> CLI options</a>, <a href="../../cli/#options"><code>OTEL_* environment variables</code></a> or the <a href="../../helm/#values"><code>env</code> helm chart values</a>.</p>
+<p>OpenTelemetry is configured through the <a href="../../installation/cli/#options"><code>--otel-*</code> CLI options</a>, <a href="../../installation/cli/#options"><code>OTEL_* environment variables</code></a> or the <a href="../../installation/helm/#values"><code>env</code> helm chart values</a>.</p>
 <h2 id="examples">Examples</h2>
 <h3 id="logs">Logs</h3>
 <p><img alt="logs" src="../opentelemetry_logs.png" /></p>

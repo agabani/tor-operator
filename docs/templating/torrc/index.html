@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><link rel="canonical" href="https://agabani.github.io/tor-operator/docs/templating/torrc/" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Torrc - Tor Operator</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Torrc";
+        var mkdocs_page_input_path = "templating/torrc.md";
+        var mkdocs_page_url = "/tor-operator/docs/templating/torrc/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Tor Operator
+        </a>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Tor Operator</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../getting_started/">Getting Started</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../changelog/">Changelog</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Installation</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/cli/">CLI</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/container_images/">Container Images</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../installation/helm/">Helm</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Custom Resource Definitions</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/onionbalance/">OnionBalance</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/onionkey/">OnionKey</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/onionservice/">OnionService</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/toringress/">TorIngress</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../custom_resource_definitions/torproxy/">TorProxy</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Templating</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Torrc</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#examples">Examples</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#no-template">No Template</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#prepend">Prepend</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#placeholder">Placeholder</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#features">Features</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#template-engine">Template Engine</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#invalid-template">Invalid Template</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Observability</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../observability/logs/">Logs</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../observability/opentelemetry/">OpenTelemetry</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Security</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../security/cluster_role/">Cluster Role</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Licenses</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../licenses/first_party/">First Party</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../licenses/third_party/">Third Party</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Tor Operator</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Templating</li>
+      <li class="breadcrumb-item active">Torrc</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/agabani/tor-operator/edit/master/docs/templating/torrc.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="torrc">Torrc</h1>
+<p>A torrc is the configuration file of Tor.</p>
+<p>The Tor Operator generates the torrc file of an OnionBalance, OnionService and TorProxy.</p>
+<p>A user can add their own configuration by using the template feature controlled by <code>.torrc.template</code> and <code>.torrc.templateEngine</code>.</p>
+<p>A TorIngress controls the template of its OnionBalance by <code>.onionBalance.torrc</code> and the template of its OnionServices by <code>.onionService.torrc</code>.</p>
+<h2 id="examples">Examples</h2>
+<p>The examples show the torrc file of an OnionService before the environment variables are substituted in.
+The torrc file of an OnionBalance and a TorProxy is different.</p>
+<h3 id="no-template">No Template</h3>
+<p>The Tor Operator will generate the torrc file.</p>
+<pre><code># torrc
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80
+</code></pre>
+<h3 id="prepend">Prepend</h3>
+<p>The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.</p>
+<pre><code># onionservice.yaml
+spec:
+  torrc:
+    template: |
+      SafeLogging 1
+</code></pre>
+<pre><code># torrc
+SafeLogging 1
+
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80
+</code></pre>
+<h3 id="placeholder">Placeholder</h3>
+<p>The Tor Operator will replace the <code>%{generated}</code> line of the template with the torrc file and substitute in the environment variables during container runtime.</p>
+<pre><code># onionservice.yaml
+spec:
+  torrc:
+    template: |
+      SafeLogging 1
+      %{generated}
+      HiddenServiceMaxStreams 32
+    templateEngine: Placeholder
+</code></pre>
+<pre><code># torrc
+SafeLogging 1
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80
+HiddenServiceMaxStreams 32
+</code></pre>
+<h2 id="features">Features</h2>
+<h3 id="template-engine">Template Engine</h3>
+<p>The Tor Operator will combine the template with the torrc file using the
+template engine specified in <code>.torrc.templateEngine</code>.</p>
+<ul>
+<li>If the template engine is <code>Prepend</code>, the Tor Operator will place the
+  template before the torrc file. This is the default.</li>
+<li>If the template engine is <code>Placeholder</code>, the Tor Operator will replace
+  the <code>%{generated}</code> line of the template with the torrc file. The template
+  must have exactly one <code>%{generated}</code> line. Other lines starting with <code>%{</code>
+  are reserved.</li>
+</ul>
+<p>The Tor Operator will not change the rules of a template engine between
+releases. An incompatible change will be released as a new template engine.</p>
+<h3 id="invalid-template">Invalid Template</h3>
+<p>The <code>Prepend</code> template engine accepts any template. The <code>Placeholder</code>
+template engine does not accept:</p>
+<ul>
+<li>no template.</li>
+<li>a template without a <code>%{generated}</code> line.</li>
+<li>a template with more than one <code>%{generated}</code> line.</li>
+<li>a template with another line starting with <code>%{</code>.</li>
+</ul>
+<p>The Tor Operator will report an invalid template instead of using it.</p>
+<ul>
+<li>If the template is invalid, the Tor Operator will report why in the
+  <code>Torrc</code> condition.</li>
+<li>If the template is invalid, the Tor Operator will not create or change
+  any resources until the template is fixed.</li>
+<li>If the template of a TorIngress is invalid, the Tor Operator will report
+  it on the OnionBalance or OnionServices of the TorIngress, and not on the
+  TorIngress itself.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../../custom_resource_definitions/torproxy/" class="btn btn-neutral float-left" title="TorProxy"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../../observability/logs/" class="btn btn-neutral float-right" title="Logs">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/agabani/tor-operator/" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../../custom_resource_definitions/torproxy/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../../observability/logs/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
