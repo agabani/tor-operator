@@ -1,5 +1,3 @@
-FROM ubuntu:26.04 AS build
-
 ARG LIBEVENT_SHA=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
 ARG LIBEVENT_VERSION=2.1.13
 
@@ -12,6 +10,17 @@ ARG TOR_VERSION=0.4.9.18
 ARG ZLIB_SHA=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 ARG ZLIB_VERSION=1.4
 
+FROM ubuntu:26.04 AS build
+
+ARG LIBEVENT_SHA
+ARG LIBEVENT_VERSION
+ARG OPENSSL_SHA
+ARG OPENSSL_VERSION
+ARG TOR_SHA
+ARG TOR_VERSION
+ARG ZLIB_SHA
+ARG ZLIB_VERSION
+
 RUN apt update && \
     DEBIAN_FRONTEND=noninteractive \
     apt install -y \
@@ -21,25 +30,27 @@ RUN apt update && \
     curl
 
 # download dependencies
+RUN mkdir /sources
+
 RUN curl -fsSLO "https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz" && \
     echo "${OPENSSL_SHA}  openssl-${OPENSSL_VERSION}.tar.gz" | sha256sum -c && \
     tar zxvf openssl-${OPENSSL_VERSION}.tar.gz && \
-    rm openssl-${OPENSSL_VERSION}.tar.gz
+    mv openssl-${OPENSSL_VERSION}.tar.gz /sources/
 
 RUN curl -fsSLO "https://github.com/libevent/libevent/releases/download/release-${LIBEVENT_VERSION}-stable/libevent-${LIBEVENT_VERSION}-stable.tar.gz" && \
     echo "${LIBEVENT_SHA}  libevent-${LIBEVENT_VERSION}-stable.tar.gz" | sha256sum -c && \
     tar zxvf libevent-${LIBEVENT_VERSION}-stable.tar.gz && \
-    rm libevent-${LIBEVENT_VERSION}-stable.tar.gz
+    mv libevent-${LIBEVENT_VERSION}-stable.tar.gz /sources/
 
 RUN curl -fsSLO "https://zlib.net/zlib-${ZLIB_VERSION}.tar.gz" && \
     echo "${ZLIB_SHA}  zlib-${ZLIB_VERSION}.tar.gz" | sha256sum -c && \
     tar zxvf zlib-${ZLIB_VERSION}.tar.gz && \
-    rm zlib-${ZLIB_VERSION}.tar.gz
+    mv zlib-${ZLIB_VERSION}.tar.gz /sources/
 
 RUN curl -fsSLO "https://dist.torproject.org/tor-${TOR_VERSION}.tar.gz" && \
     echo "${TOR_SHA}  tor-${TOR_VERSION}.tar.gz" | sha256sum -c && \
     tar zxvf tor-${TOR_VERSION}.tar.gz && \
-    rm tor-${TOR_VERSION}.tar.gz
+    mv tor-${TOR_VERSION}.tar.gz /sources/
 
 # build dependencies
 RUN cd openssl-${OPENSSL_VERSION} && \
@@ -62,16 +73,35 @@ RUN cd zlib-${ZLIB_VERSION} && \
 
 RUN cd tor-${TOR_VERSION} && \
     ./configure --prefix=$PWD/install --enable-static-tor \
+    --enable-gpl \
     --with-libevent-dir=/libevent-${LIBEVENT_VERSION}-stable/install \
     --with-openssl-dir=/openssl-${OPENSSL_VERSION}/install \
     --with-zlib-dir=/zlib-${ZLIB_VERSION}/install &&  \
     make -j$(nproc) && \
     make install && \
+    ./install/bin/tor --list-modules | grep -qx 'pow: yes' && \
     cd ..
 
-FROM ubuntu:26.04
+FROM scratch AS rootfs
 
-ARG TOR_VERSION=0.4.9.18
+ARG LIBEVENT_VERSION
+ARG OPENSSL_VERSION
+ARG TOR_VERSION
+ARG ZLIB_VERSION
+
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /tor-${TOR_VERSION}/LICENSE /licenses/tor/LICENSE
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /usr/share/common-licenses/LGPL-3 /licenses/tor/equix/LICENSE
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /usr/share/common-licenses/GPL-3 /licenses/tor/equix/GPL-3
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /openssl-${OPENSSL_VERSION}/LICENSE.txt /licenses/openssl/LICENSE
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /libevent-${LIBEVENT_VERSION}-stable/LICENSE /licenses/libevent/LICENSE
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /zlib-${ZLIB_VERSION}/LICENSE /licenses/zlib/LICENSE
+
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /sources/ /usr/src/tor/
+COPY --chown=0:0 --chmod=644 Dockerfile /usr/src/tor/Dockerfile
+
+COPY --from=build --chown=0:0 --chmod=a=rX,u+w /tor-${TOR_VERSION}/install/bin/tor /usr/local/bin/tor
+
+FROM ubuntu:26.04
 
 RUN apt update && \
     DEBIAN_FRONTEND=noninteractive \
@@ -79,7 +109,6 @@ RUN apt update && \
     gettext \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build /tor-${TOR_VERSION}/LICENSE /licenses/tor/LICENSE
-COPY --from=build /tor-${TOR_VERSION}/install/bin/tor /usr/local/bin/tor
+COPY --from=rootfs / /
 
 CMD ["/usr/local/bin/tor"]
