@@ -2,6 +2,8 @@
 
 ## [Unreleased] - ReleaseDate
 
+## [1.1.0] - 2026-12-10
+
 ### Added
 
 - Torrc template engine configuration: `Prepend` (default), `Placeholder`.
@@ -497,7 +499,9 @@
 
 <!-- next-url -->
 
-[Unreleased]: https://github.com/agabani/tor-operator/compare/v1.0.22...HEAD
+[Unreleased]: https://github.com/agabani/tor-operator/compare/v1.1.0...HEAD
+
+[1.1.0]: https://github.com/agabani/tor-operator/compare/v1.0.22...v1.1.0
 
 [1.0.22]: https://github.com/agabani/tor-operator/compare/v1.0.21...v1.0.22
 

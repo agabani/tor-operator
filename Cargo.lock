@@ -2941,7 +2941,7 @@ dependencies = [
 
 [[package]]
 name = "tor-operator"
-version = "1.0.22"
+version = "1.1.0"
 dependencies = [
  "axum",
  "base32",
