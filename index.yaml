@@ -2,6 +2,18 @@ apiVersion: v1
 entries:
   tor-operator:
   - apiVersion: v2
+    appVersion: 1.1.0
+    created: "2026-12-10T00:15:58.090791766Z"
+    description: Tor Operator is a Kubernetes Operator that manages Onion Balances,
+      Onion Keys and Onion Services to provide a highly available, load balanced and
+      fault tolerate Tor Ingress and Tor Proxy.
+    digest: efc88c28ee4bd68a2a366e93edaa086fb77b1da7ac764e1a2edeabbd51e14161
+    name: tor-operator
+    type: application
+    urls:
+    - https://github.com/agabani/tor-operator/releases/download/tor-operator-1.1.0/tor-operator-1.1.0.tgz
+    version: 1.1.0
+  - apiVersion: v2
     appVersion: 1.0.22
     created: "2026-11-22T03:37:44.811135738Z"
     description: Tor Operator is a Kubernetes Operator that manages Onion Balances,
@@ -697,4 +709,4 @@ entries:
     urls:
     - https://github.com/agabani/tor-operator/releases/download/tor-operator-0.0.1/tor-operator-0.0.1.tgz
     version: 0.0.1
-generated: "2026-11-22T03:37:44.81139887Z"
+generated: "2026-12-10T00:15:58.090947569Z"
