@@ -38,3 +38,12 @@ tower = "0.5.3"
 tracing = "0.1.44"
 tracing-opentelemetry = "0.34.0"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[target.'cfg(target_env = "musl")'.dependencies]
+tikv-jemallocator = "0.8.0"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+opt-level = "z"
+strip = "symbols"
