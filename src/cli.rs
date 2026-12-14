@@ -254,40 +254,44 @@ pub struct ControllerRunArgs {
 impl ControllerRunArgs {
     #[must_use]
     pub fn onion_balance_image_uri(&self) -> String {
-        let mut parts = self.onion_balance_image_uri.split(':');
-
-        let Some(repository) = parts.next() else {
-            return self.onion_balance_image_uri.clone();
-        };
-        let Some(tag) = parts.next() else {
-            return self.onion_balance_image_uri.clone();
-        };
-
-        let repository = self
-            .onion_balance_image_repository
-            .as_deref()
-            .unwrap_or(repository);
-        let tag = self.onion_balance_image_tag.as_deref().unwrap_or(tag);
-
-        format!("{repository}:{tag}")
+        image_uri(
+            &self.onion_balance_image_uri,
+            self.onion_balance_image_repository.as_deref(),
+            self.onion_balance_image_tag.as_deref(),
+        )
     }
 
     #[must_use]
     pub fn tor_image_uri(&self) -> String {
-        let mut parts = self.tor_image_uri.split(':');
-
-        let Some(repository) = parts.next() else {
-            return self.tor_image_uri.clone();
-        };
-        let Some(tag) = parts.next() else {
-            return self.tor_image_uri.clone();
-        };
-
-        let repository = self.tor_image_repository.as_deref().unwrap_or(repository);
-        let tag = self.tor_image_tag.as_deref().unwrap_or(tag);
-
-        format!("{repository}:{tag}")
+        image_uri(
+            &self.tor_image_uri,
+            self.tor_image_repository.as_deref(),
+            self.tor_image_tag.as_deref(),
+        )
     }
+}
+
+fn image_uri(uri: &str, repository: Option<&str>, tag: Option<&str>) -> String {
+    let (name, digest) = match uri.split_once('@') {
+        Some((name, digest)) => (name, Some(digest)),
+        None => (uri, None),
+    };
+
+    let (name_repository, name_tag) = match name.rsplit_once(':') {
+        Some((repository, tag)) if !tag.contains('/') => (repository, Some(tag)),
+        _ => (name, None),
+    };
+
+    let mut uri = repository.unwrap_or(name_repository).to_string();
+    if let Some(tag) = tag.or(name_tag) {
+        uri.push(':');
+        uri.push_str(tag);
+    }
+    if let Some(digest) = digest {
+        uri.push('@');
+        uri.push_str(digest);
+    }
+    uri
 }
 
 /*
@@ -372,4 +376,103 @@ pub struct OnionKeyGenerateArgs {
     /// Output the Onion Keys into a directory
     #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
     pub output: Option<PathBuf>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_uri;
+
+    #[test]
+    fn image_uri_digest_and_repository_returns_repository_overridden() {
+        // Act
+        let actual = image_uri("repository:tag@sha256:digest", Some("mirror"), None);
+
+        // Assert
+        assert_eq!(actual, "mirror:tag@sha256:digest");
+    }
+
+    #[test]
+    fn image_uri_digest_returns_digest_kept() {
+        // Act
+        let actual = image_uri("repository@sha256:digest", None, None);
+
+        // Assert
+        assert_eq!(actual, "repository@sha256:digest");
+    }
+
+    #[test]
+    fn image_uri_no_tag_and_tag_returns_tag_added() {
+        // Act
+        let actual = image_uri("repository", None, Some("version"));
+
+        // Assert
+        assert_eq!(actual, "repository:version");
+    }
+
+    #[test]
+    fn image_uri_no_tag_returns_uri() {
+        // Act
+        let actual = image_uri("repository", None, None);
+
+        // Assert
+        assert_eq!(actual, "repository");
+    }
+
+    #[test]
+    fn image_uri_registry_port_and_repository_returns_repository_overridden() {
+        // Act
+        let actual = image_uri(
+            "registry:1/repository:tag",
+            Some("mirror:2/repository"),
+            None,
+        );
+
+        // Assert
+        assert_eq!(actual, "mirror:2/repository:tag");
+    }
+
+    #[test]
+    fn image_uri_registry_port_and_tag_returns_tag_overridden() {
+        // Act
+        let actual = image_uri("registry:1/repository:tag", None, Some("version"));
+
+        // Assert
+        assert_eq!(actual, "registry:1/repository:version");
+    }
+
+    #[test]
+    fn image_uri_registry_port_no_tag_returns_uri() {
+        // Act
+        let actual = image_uri("registry:1/repository", None, None);
+
+        // Assert
+        assert_eq!(actual, "registry:1/repository");
+    }
+
+    #[test]
+    fn image_uri_registry_port_returns_uri() {
+        // Act
+        let actual = image_uri("registry:1/repository:tag", None, None);
+
+        // Assert
+        assert_eq!(actual, "registry:1/repository:tag");
+    }
+
+    #[test]
+    fn image_uri_repository_and_tag_returns_overridden() {
+        // Act
+        let actual = image_uri("repository:tag", Some("mirror"), Some("version"));
+
+        // Assert
+        assert_eq!(actual, "mirror:version");
+    }
+
+    #[test]
+    fn image_uri_unset_returns_uri() {
+        // Act
+        let actual = image_uri("repository:tag", None, None);
+
+        // Assert
+        assert_eq!(actual, "repository:tag");
+    }
 }
