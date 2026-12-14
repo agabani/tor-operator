@@ -15,7 +15,7 @@ spec:
       jsonPath: .status.hostname
       name: Hostname
       type: string
-    - description: The hostname of OnionServices
+    - description: Number of OnionServices
       jsonPath: .status.onionServices
       name: OnionServices
       type: number
