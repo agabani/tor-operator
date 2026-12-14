@@ -170,7 +170,14 @@ fn crd_generate(
 
             File::create(path)?.write_all(content.as_bytes())?;
         } else {
-            print!("{content}");
+            let document = match generate.format {
+                CrdGenerateArgsFormat::Json => format!("{content}\n"),
+                CrdGenerateArgsFormat::Helm | CrdGenerateArgsFormat::Yaml => {
+                    format!("---\n{content}")
+                }
+            };
+
+            print!("{document}");
         }
     }
 
