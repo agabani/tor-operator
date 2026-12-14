@@ -7,6 +7,7 @@
 - A telemetry shutdown failure changing the exit code.
 - Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
 - `OnionServices` printer column described as a hostname. (OnionBalance)
+- `crd generate` without `--output` printing the CRDs as one YAML document, so `kubectl apply -f -` applied only the last.
 
 ## [1.1.0] - 2026-12-10
 
