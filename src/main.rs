@@ -2,6 +2,9 @@
 
 use std::{borrow::Cow, fs::File, io::Write};
 
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt as _;
+
 use tor_operator::{
     cli::{
         CliArgs, CliCommands, ControllerArgs, ControllerCommands, ControllerRunArgs, CrdArgs,
@@ -220,8 +223,15 @@ fn onion_key_generate(
     File::create(directory.join("hs_ed25519_public_key"))?
         .write_all(&Vec::<u8>::from(&hidden_service_public_key))?;
 
-    File::create(directory.join("hs_ed25519_secret_key"))?
-        .write_all(&Vec::<u8>::from(&hidden_service_secret_key))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+
+    let mut secret_key = options.open(directory.join("hs_ed25519_secret_key"))?;
+    #[cfg(unix)]
+    secret_key.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    secret_key.write_all(&Vec::<u8>::from(&hidden_service_secret_key))?;
 
     Ok(())
 }
