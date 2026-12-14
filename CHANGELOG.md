@@ -5,6 +5,7 @@
 ### Fixed
 
 - A telemetry shutdown failure changing the exit code.
+- Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
 
 ## [1.1.0] - 2026-12-10
 
