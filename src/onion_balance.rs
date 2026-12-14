@@ -28,7 +28,8 @@ use crate::{
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
         Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
-        Torrc as KubernetesTorrc, TorrcTemplateEngine, error_policy, pod_security_context,
+        Torrc as KubernetesTorrc, TorrcTemplateEngine, error_policy, owned_watcher_config,
+        pod_security_context,
     },
     metrics::Metrics,
     onion_key::OnionKey,
@@ -438,11 +439,11 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     )
     .owns(
         kube::Api::<ConfigMap>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .owns(
         kube::Api::<Deployment>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .shutdown_on_signal()
     .run(

@@ -20,7 +20,7 @@ use crate::{
     Result,
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
-        Resource as KubernetesResource, ResourceName, Subset, error_policy,
+        Resource as KubernetesResource, ResourceName, Subset, error_policy, owned_watcher_config,
     },
     metrics::Metrics,
     tor::{
@@ -235,7 +235,7 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     )
     .owns(
         kube::Api::<Secret>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .shutdown_on_signal()
     .run(

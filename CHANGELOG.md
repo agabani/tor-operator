@@ -5,6 +5,7 @@
 ### Changed
 
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
+- Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 
 ### Fixed
 
