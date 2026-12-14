@@ -33,7 +33,7 @@ use crate::{
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
         Resource as KubernetesResource, ResourceName, Torrc as KubernetesTorrc, error_policy,
-        pod_security_context,
+        owned_watcher_config, pod_security_context,
     },
     metrics::Metrics,
     onion_balance::{
@@ -1005,19 +1005,19 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     )
     .owns(
         kube::Api::<HorizontalPodAutoscaler>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .owns(
         kube::Api::<OnionBalance>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .owns(
         kube::Api::<OnionKey>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .owns(
         kube::Api::<OnionService>::all(client.clone()),
-        WatcherConfig::default(),
+        owned_watcher_config(),
     )
     .shutdown_on_signal()
     .run(
