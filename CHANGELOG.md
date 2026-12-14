@@ -2,6 +2,10 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Fixed
+
+- A telemetry shutdown failure changing the exit code.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

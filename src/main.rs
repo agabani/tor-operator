@@ -41,7 +41,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>
         },
     }
 
-    provider.shutdown()
+    if let Err(error) = provider.shutdown() {
+        eprintln!("{error}");
+    }
+
+    Ok(())
 }
 
 async fn controller_run(
