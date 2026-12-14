@@ -2,6 +2,10 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Changed
+
+- Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
+
 ### Fixed
 
 - A telemetry shutdown failure changing the exit code.

@@ -18,6 +18,10 @@ use tor_operator::{
     tor_ingress, tor_proxy,
 };
 
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
     let cli = &parse();
