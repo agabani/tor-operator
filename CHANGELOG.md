@@ -36,6 +36,7 @@
 
 ### Fixed
 
+- `onionbalance` container restarting until tor has a consensus. (OnionBalance, TorIngress)
 - A telemetry shutdown failure changing the exit code.
 - Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
 - `OnionServices` printer column described as a hostname. (OnionBalance)

@@ -1039,6 +1039,8 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
                 // config.yaml
                 "mkdir -p $TOR_TMP_DIR/usr/local/etc/onionbalance",
                 "envsubst < /etc/configs/config.yaml > $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml",
+                // tor has a consensus
+                "/opt/tor-operator/tor-operator tor wait enough-dir-info",
                 // executable
                 "onionbalance -v info -c $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml -s /run/tor/control/socket"]
             .join(" && "),
@@ -1062,6 +1064,13 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
                 vec_get_or_insert(volume_mounts, |f| f.name == "etc-configs-onionbalance");
             volume_mount.name = "etc-configs-onionbalance".to_string();
             volume_mount.mount_path = "/etc/configs".into();
+            volume_mount.read_only = Some(true);
+        }
+
+        {
+            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "opt-tor-operator");
+            volume_mount.name = "opt-tor-operator".to_string();
+            volume_mount.mount_path = "/opt/tor-operator".into();
             volume_mount.read_only = Some(true);
         }
 
