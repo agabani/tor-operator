@@ -1,11 +1,8 @@
 #![warn(clippy::pedantic)]
 
-use std::{borrow::Cow, fs::File, io::Write, process::ExitCode, time::Duration};
+use std::{borrow::Cow, process::ExitCode, time::Duration};
 
-#[cfg(unix)]
-use std::os::unix::fs::OpenOptionsExt as _;
-
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
 
 use tor_operator::{
     cli::{
@@ -44,19 +41,19 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
         },
         CliCommands::Crd(crd) => match &crd.command {
             CrdCommands::Generate(generate) => {
-                crd_generate(cli, crd, generate)?;
+                crd_generate(cli, crd, generate).await?;
                 ExitCode::SUCCESS
             }
         },
         CliCommands::Markdown(markdown) => match &markdown.command {
             MarkdownCommands::Generate(help) => {
-                markdown_generate(cli, markdown, help)?;
+                markdown_generate(cli, markdown, help).await?;
                 ExitCode::SUCCESS
             }
         },
         CliCommands::OnionKey(onion_address) => match &onion_address.command {
             OnionKeyCommands::Generate(generate) => {
-                onion_key_generate(cli, onion_address, generate)?;
+                onion_key_generate(cli, onion_address, generate).await?;
                 ExitCode::SUCCESS
             }
         },
@@ -126,7 +123,7 @@ async fn controller_run(
     Ok(())
 }
 
-fn crd_generate(
+async fn crd_generate(
     _cli: &CliArgs,
     _crd: &CrdArgs,
     generate: &CrdGenerateArgs,
@@ -193,7 +190,7 @@ fn crd_generate(
                 }
             };
 
-            File::create(path)?.write_all(content.as_bytes())?;
+            tokio::fs::write(path, content).await?;
         } else {
             let document = match generate.format {
                 CrdGenerateArgsFormat::Json => format!("{content}\n"),
@@ -202,28 +199,34 @@ fn crd_generate(
                 }
             };
 
-            print!("{document}");
+            let mut stdout = tokio::io::stdout();
+            stdout.write_all(document.as_bytes()).await?;
+            stdout.flush().await?;
         }
     }
 
     Ok(())
 }
 
-fn markdown_generate(
+async fn markdown_generate(
     _cli: &CliArgs,
     _markdown: &MarkdownArgs,
     generate: &MarkdownGenerateArgs,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
+    let content = clap_markdown::help_markdown::<CliArgs>();
+
     if let Some(output) = &generate.output {
-        File::create(output)?.write_all(clap_markdown::help_markdown::<CliArgs>().as_bytes())?;
+        tokio::fs::write(output, content).await?;
     } else {
-        clap_markdown::print_help_markdown::<CliArgs>();
+        let mut stdout = tokio::io::stdout();
+        stdout.write_all(format!("{content}\n").as_bytes()).await?;
+        stdout.flush().await?;
     }
 
     Ok(())
 }
 
-fn onion_key_generate(
+async fn onion_key_generate(
     _cli: &CliArgs,
     _onion_key: &OnionKeyArgs,
     generate: &OnionKeyGenerateArgs,
@@ -240,20 +243,30 @@ fn onion_key_generate(
         .as_ref()
         .map_or_else(Default::default, Cow::Borrowed);
 
-    File::create(directory.join("hostname"))?.write_all(&Vec::<u8>::from(&hostname))?;
+    tokio::fs::write(directory.join("hostname"), Vec::<u8>::from(&hostname)).await?;
 
-    File::create(directory.join("hs_ed25519_public_key"))?
-        .write_all(&Vec::<u8>::from(&hidden_service_public_key))?;
+    tokio::fs::write(
+        directory.join("hs_ed25519_public_key"),
+        Vec::<u8>::from(&hidden_service_public_key),
+    )
+    .await?;
 
-    let mut options = std::fs::OpenOptions::new();
+    let mut options = tokio::fs::OpenOptions::new();
     options.create(true).truncate(true).write(true);
     #[cfg(unix)]
     options.mode(0o600);
 
-    let mut secret_key = options.open(directory.join("hs_ed25519_secret_key"))?;
+    let mut secret_key = options
+        .open(directory.join("hs_ed25519_secret_key"))
+        .await?;
     #[cfg(unix)]
-    secret_key.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    secret_key.write_all(&Vec::<u8>::from(&hidden_service_secret_key))?;
+    secret_key
+        .set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))
+        .await?;
+    secret_key
+        .write_all(&Vec::<u8>::from(&hidden_service_secret_key))
+        .await?;
+    secret_key.flush().await?;
 
     Ok(())
 }
