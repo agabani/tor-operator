@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionBalance
 metadata:
-  name: onion-balance-{{ include "example.fullname" . }}-torrc
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-balance-example-torrc
 spec:
   deployment:
     containers:
@@ -14,10 +12,10 @@ spec:
           - name: TOR_METRIC_PORT_POLICY
             valueFrom:
               configMapKeyRef:
-                name: onion-balance-{{ include "example.fullname" . }}-torrc-env
+                name: onion-balance-example-torrc-env
                 key: metrics_port_policy
   onionKey:
-    name: onion-balance-{{ include "example.fullname" . }}-torrc
+    name: onion-balance-example-torrc
   onionServices:
     - onionKey:
         hostname: 3evpjb3a5qxaubnzodlxlgn3ccp3achwwwtirgpznnl752oyg2oxekid.onion

@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: tor-ingress-{{ include "example.fullname" . }}-aln
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-ingress-example-aln
 spec:
   horizontalPodAutoscaler:
     annotations:
@@ -14,7 +12,7 @@ spec:
       key-l-2: value-l-2
     maxReplicas: 4
     minReplicas: 2
-    name: tor-ingress-{{ include "example.fullname" . }}-aln-11
+    name: tor-ingress-example-aln-11
   onionBalance:
     annotations:
       key-a-3: value-a-3
@@ -26,7 +24,7 @@ spec:
       labels:
         key-l-5: value-l-5
         key-l-6: value-l-6
-      name: tor-ingress-{{ include "example.fullname" . }}-aln-2
+      name: tor-ingress-example-aln-2
     deployment:
       annotations:
         key-a-7: value-a-7
@@ -34,13 +32,13 @@ spec:
       labels:
         key-l-7: value-l-7
         key-l-8: value-l-8
-      name: tor-ingress-{{ include "example.fullname" . }}-aln-3
+      name: tor-ingress-example-aln-3
     labels:
       key-l-3: value-l-3
       key-l-4: value-l-4
-    name: tor-ingress-{{ include "example.fullname" . }}-aln-4
+    name: tor-ingress-example-aln-4
     onionKey:
-      name: tor-ingress-{{ include "example.fullname" . }}-aln-0
+      name: tor-ingress-example-aln-0
   onionService:
     annotations:
       key-a-9: value-a-9
@@ -52,7 +50,7 @@ spec:
       labels:
         key-l-11: value-l-11
         key-l-12: value-l-12
-      namePrefix: tor-ingress-{{ include "example.fullname" . }}-aln-6
+      namePrefix: tor-ingress-example-aln-6
     deployment:
       annotations:
         key-a-13: value-a-13
@@ -65,11 +63,11 @@ spec:
       labels:
         key-l-13: value-l-13
         key-l-14: value-l-14
-      namePrefix: tor-ingress-{{ include "example.fullname" . }}-aln-7
+      namePrefix: tor-ingress-example-aln-7
     labels:
       key-l-9: value-l-9
       key-l-10: value-l-10
-    namePrefix: tor-ingress-{{ include "example.fullname" . }}-aln-8
+    namePrefix: tor-ingress-example-aln-8
     onionKey:
       annotations:
         key-a-15: value-a-15
@@ -77,7 +75,7 @@ spec:
       labels:
         key-l-15: value-l-15
         key-l-16: value-l-16
-      namePrefix: tor-ingress-{{ include "example.fullname" . }}-aln-9
+      namePrefix: tor-ingress-example-aln-9
       secret:
         annotations:
           key-a-17: value-a-17
@@ -85,7 +83,7 @@ spec:
         labels:
           key-l-17: value-l-17
           key-l-18: value-l-18
-        namePrefix: tor-ingress-{{ include "example.fullname" . }}-aln-10
+        namePrefix: tor-ingress-example-aln-10
     ports:
       - target: example:80
         virtport: 80

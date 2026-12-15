@@ -1,138 +1,176 @@
 # Tor Operator
 
-Tor Operator is a Kubernetes Operator that manages [Onion Balances](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/onionbalance/), [Onion Keys](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/onionkey/) and [Onion Services](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/onionservice/) to provide a highly available, load balanced and fault tolerate [Tor Ingress](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/toringress/) and [Tor Proxy](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy/).
+Tor Operator publishes your Kubernetes services at onion addresses, with a [TorIngress](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/toringress.html), and sends your workloads' traffic through Tor, with a [TorProxy](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html).
 
 ## Documentation
 
-[https://agabani.github.io/tor-operator/docs/](https://agabani.github.io/tor-operator/docs/)
+Configuration, every resource, troubleshooting and upgrading: [agabani.github.io/tor-operator/docs](https://agabani.github.io/tor-operator/docs/)
 
-<!--getting-started-installation-start-->
+<!-- ANCHOR: installation -->
 
 ## Installation
 
 1.  Add the chart repository.
 
-        helm repo add agabani-tor-operator https://agabani.github.io/tor-operator
+    ```shell
+    helm repo add agabani-tor-operator https://agabani.github.io/tor-operator
+    ```
 
 1.  Update the chart repository.
 
-        helm repo update agabani-tor-operator
+    ```shell
+    helm repo update agabani-tor-operator
+    ```
 
 1.  Install the Tor Operator.
 
-        helm upgrade tor-operator agabani-tor-operator/tor-operator \
-            --create-namespace \
-            --install \
-            --namespace tor-operator
+    ```shell
+    helm upgrade tor-operator agabani-tor-operator/tor-operator \
+        --create-namespace \
+        --install \
+        --namespace tor-operator
+    ```
 
 1.  Test the Tor Operator.
 
-        helm test tor-operator --namespace tor-operator
+    ```shell
+    helm test tor-operator --namespace tor-operator
+    ```
 
-<!--getting-started-installation-end-->
+    The test publishes an onion service and fetches it through Tor, which takes a few minutes and needs the cluster to reach the Tor network.
 
-<!--getting-started-custom-resource-definitions-start-->
+<!-- ANCHOR_END: installation -->
 
-## Creating a Tor Ingress
+<!-- ANCHOR: custom-resources -->
 
-1.  Prepare your existing Onion Key to look like:
+## Publishing a Service
 
-    - `hostname`
-    - `hs_ed25519_public_key`
-    - `hs_ed25519_secret_key`
+A TorIngress publishes your service at an onion address.
 
-    or generate a new Onion Key using:
+1.  Prepare an onion key.
 
-        cargo install --git https://github.com/agabani/tor-operator --tag v1.1.0
-        tor-operator onion-key generate
+    -   New key:
 
-1.  Create a `Secret` containing the Onion Key.
+        1.  Generate a key. Its `hostname` file is your onion address.
 
-        kubectl create secret generic tor-ingress-example \
-            --from-file=hostname=./hostname \
-            --from-file=hs_ed25519_public_key=./hs_ed25519_public_key \
-            --from-file=hs_ed25519_secret_key=./hs_ed25519_secret_key
+            ```shell
+            mkdir tor-ingress-example
+            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tor-ingress-example:/keys" \
+                ghcr.io/agabani/tor-operator:1.1.0 onion-key generate --output /keys
+            ```
 
-1.  Create an `OnionKey` wrapping the `Secret`.
+        1.  Back up the three files somewhere safe, outside the cluster.
 
-        # onionkey.yaml
-        apiVersion: tor.agabani.co.uk/v1
-        kind: OnionKey
-        metadata:
+            > **If you lose these files, you lose this address.** Nobody, not even you, can publish at it again, and anyone you gave it to can no longer reach you.
+
+    -   Existing key:
+
+        1.  Put its `hostname`, `hs_ed25519_public_key` and `hs_ed25519_secret_key` files in a `tor-ingress-example` directory.
+
+1.  Create a `Secret` from the key.
+
+    ```shell
+    kubectl create secret generic tor-ingress-example --from-file=tor-ingress-example/
+    ```
+
+1.  Create an `OnionKey` that refers to the `Secret`.
+
+    ```yaml
+    # onionkey.yaml
+    apiVersion: tor.agabani.co.uk/v1
+    kind: OnionKey
+    metadata:
+      name: tor-ingress-example
+    spec:
+      secret:
+        name: tor-ingress-example
+    ```
+
+    Apply it:
+
+    ```shell
+    kubectl apply -f onionkey.yaml
+    ```
+
+1.  Create a `TorIngress`, changing `example:80` to your service's `host:port`.
+
+    ```yaml
+    # toringress.yaml
+    apiVersion: tor.agabani.co.uk/v1
+    kind: TorIngress
+    metadata:
+      name: tor-ingress-example
+    spec:
+      onionBalance:
+        onionKey:
           name: tor-ingress-example
-        spec:
-          secret:
-            name: tor-ingress-example
+      onionService:
+        ports:
+          - target: example:80
+            virtport: 80
+    ```
 
-    `kubectl apply -f onionkey.yaml`
+    `virtport` is the port on the onion address. It runs 3 OnionServices; to scale them with load, see [HorizontalPodAutoscaler](https://agabani.github.io/tor-operator/docs/custom_resource_definitions/toringress.html#horizontalpodautoscaler).
 
-1.  Create a `TorIngress`, changing `example:80` to your targets `host:port`
+    Apply it:
 
-        # toringress.yaml
-        apiVersion: tor.agabani.co.uk/v1
-        kind: TorIngress
-        metadata:
-          name: tor-ingress-example
-        spec:
-          horizontalPodAutoscaler:
-            maxReplicas: 6
-            minReplicas: 3
-          onionBalance:
-            onionKey:
-              name: tor-ingress-example
-          onionService:
-            deployment:
-              containers:
-                - name: tor
-                  resources:
-                    requests:
-                      cpu: 100m
-            ports:
-              - target: example:80
-                virtport: 80
+    ```shell
+    kubectl apply -f toringress.yaml
+    ```
 
-    `kubectl apply -f toringress.yaml`
+1.  Wait until it is ready, then read its onion address from the `HOSTNAME` column.
 
-## Creating a Tor Proxy
+    ```shell
+    kubectl wait toringress/tor-ingress-example --for=condition=Ready --timeout=15m
+    kubectl get toringress tor-ingress-example
+    ```
 
-1.  Create a `TorProxy`
+    If it does not become ready, see [Troubleshooting](https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html).
 
-        # torproxy.yaml
-        apiVersion: tor.agabani.co.uk/v1
-        kind: TorProxy
-        metadata:
-          name: tor-proxy-example
-        spec:
-          deployment:
-            containers:
-              - name: tor
-                resources:
-                  requests:
-                    cpu: 100m
-          horizontalPodAutoscaler:
-            maxReplicas: 4
-            minReplicas: 2
-          service:
-            ports:
-              - name: http-tunnel
-                port: 1080
-                protocol: HTTP_TUNNEL
-              - name: socks
-                port: 9050
-                protocol: SOCKS
+## Sending Traffic Through Tor
 
-    `kubectl apply -f torproxy.yaml`
+A TorProxy sends your workloads' traffic through Tor.
 
-<!--getting-started-custom-resource-definitions-end-->
+1.  Create a `TorProxy`.
 
-## Screenshots
+    ```yaml
+    # torproxy.yaml
+    apiVersion: tor.agabani.co.uk/v1
+    kind: TorProxy
+    metadata:
+      name: tor-proxy-example
+    spec:
+      service:
+        ports:
+          - name: http-tunnel
+            port: 1080
+            protocol: HTTP_TUNNEL
+          - name: socks
+            port: 9050
+            protocol: SOCKS
+    ```
 
-![OnionBalance](./docs/custom_resource_definitions/onionbalance.svg)
+    Apply it:
 
-![OnionKey](./docs/custom_resource_definitions/onionkey.svg)
+    ```shell
+    kubectl apply -f torproxy.yaml
+    ```
 
-![OnionService](./docs/custom_resource_definitions/onionservice.svg)
+1.  Wait until it is ready.
 
-![TorIngress](./docs/custom_resource_definitions/toringress.svg)
+    ```shell
+    kubectl wait torproxy/tor-proxy-example --for=condition=Ready --timeout=15m
+    ```
 
-![TorProxy](./docs/custom_resource_definitions/torproxy.svg)
+    If it does not become ready, see [Troubleshooting](https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html).
+
+1.  Check that traffic goes through Tor. The answer includes `"IsTor":true`.
+
+    ```shell
+    kubectl run tor-proxy-test --rm -i --restart=Never --image=curlimages/curl -- -sS \
+        --socks5-hostname tor-proxy-example:9050 https://check.torproject.org/api/ip
+    ```
+
+    Your workloads use the `tor-proxy-example` Service the same way: SOCKS on port 9050, or the HTTP tunnel on port 1080 (`curl --proxy http://tor-proxy-example:1080`). From another namespace, use `tor-proxy-example.<namespace>`.
+
+<!-- ANCHOR_END: custom-resources -->

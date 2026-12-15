@@ -1,13 +1,11 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: tor-ingress-{{ include "example.fullname" . }}-hpa-external
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-ingress-example-hpa-external
 spec:
   onionBalance:
     onionKey:
-      name: tor-ingress-{{ include "example.fullname" . }}-hpa-external
+      name: tor-ingress-example-hpa-external
   onionService:
     deployment:
       containers:

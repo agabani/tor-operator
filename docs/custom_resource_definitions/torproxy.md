@@ -1,127 +1,133 @@
 # TorProxy
 
-A TorProxy is collection of Tor clients load balanced by a Service.
+A TorProxy sends your workloads' traffic through Tor, from tor clients behind a Service.
 
-## Screenshots
+```console
+$ kubectl get torproxy proxy
+NAME    HOSTNAME   REPLICAS   AVAILABLE   READY   REASON   AGE
+proxy   proxy      2          2           True    Ready    5m
+```
 
-![TorProxy](./torproxy.svg)
+`HOSTNAME` is the Service to send traffic to. With the [Minimal](#minimal) example's ports:
+
+```shell
+curl --socks5-hostname proxy:9050 https://example.com
+curl --proxy http://proxy:1080 https://example.com
+```
+
+Use SOCKS where your client supports it: with `--socks5-hostname`, or `socks5h://`, DNS goes through Tor too. Use the HTTP tunnel for clients that only take an HTTP proxy, such as through `HTTPS_PROXY`. It supports only `CONNECT`, so for an `http://` URL, curl needs `-p`. From another namespace, use `proxy.<namespace>`.
 
 ## Examples
 
 ### Minimal
 
-The Tor Operator will create a load balanced TorProxy instance.
+A SOCKS port and an HTTP tunnel port.
 
-```
+```yaml
 # torproxy.yaml
-{% include "../../example/templates/torproxy_minimal/torproxy.yaml" %}
-```
-
-### Annotations, Labels and Names
-
-The Tor Operator will create an TorProxy using custom annotations, labels and names.
-
-```
-# torproxy.yaml
-{% include "../../example/templates/torproxy_aln/torproxy.yaml" %}
-```
-
-### Containers
-
-The Tor Operator will partially configure existing containers and add additional containers to each Pod in the Deployment.
-
-```
-# configmap.yaml
-{% include "../../example/templates/torproxy_containers/configmap.yaml" %}
-```
-
-```
-# torproxy.yaml
-{% include "../../example/templates/torproxy_containers/torproxy.yaml" %}
-```
-
-### Deployment
-
-The Tor Operator will configure the Deployment.
-
-```
-# torproxy.yaml
-{% include "../../example/templates/torproxy_deployment/torproxy.yaml" %}
-```
-
-### HorizontalPodAutoscaler
-
-The Tor Operator will create a load balanced TorProxy instance managed by a HorizontalPodAutoscaler.
-
-```
-# torproxy.yaml
-{% include "../../example/templates/torproxy_hpa/torproxy.yaml" %}
-```
-
-### HorizontalPodAutoscaler (External)
-
-The Tor Operator will create a load balanced TorProxy instance managed by an external HorizontalPodAutoscaler.
-
-```
-# torproxy.yaml
-{% include "../../example/templates/torproxy_hpa_external/torproxy.yaml" %}
-```
-
-```
-# hpa.yaml
-{% include "../../example/templates/torproxy_hpa_external/hpa.yaml" %}
+{{#include ../../example/templates/torproxy_minimal/torproxy.yaml}}
 ```
 
 ### Replica
 
-The Tor Operator will create a load balanced TorProxy instance with a custom number of replicas.
+Runs a fixed number of tor clients, instead of the default 3.
 
-```
+```yaml
 # torproxy.yaml
-{% include "../../example/templates/torproxy_replica/torproxy.yaml" %}
+{{#include ../../example/templates/torproxy_replica/torproxy.yaml}}
+```
+
+### HorizontalPodAutoscaler
+
+Scales the tor clients with a HorizontalPodAutoscaler that the operator creates. Unless you set `metrics`, it keeps CPU use at 80% of the `tor` container's CPU request, so set one. The cluster needs a metrics server.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_hpa/torproxy.yaml}}
+```
+
+### HorizontalPodAutoscaler (External)
+
+Scales the tor clients with a HorizontalPodAutoscaler that you manage.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_hpa_external/torproxy.yaml}}
+```
+
+```yaml
+# hpa.yaml
+{{#include ../../example/templates/torproxy_hpa_external/hpa.yaml}}
+```
+
+### Resources
+
+Sets the resources of the operator's containers.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_resources/torproxy.yaml}}
+```
+
+### Containers
+
+Adds your own containers to each pod: here a container that checks tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share. The `opt-tor-operator` volume holds the `tor-operator` binary, for `tor check`.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_containers/torproxy.yaml}}
+```
+
+### Deployment
+
+Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_deployment/torproxy.yaml}}
+```
+
+### Annotations, Labels and Names
+
+Sets your own annotations, labels and names on the resources that the operator creates.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_aln/torproxy.yaml}}
 ```
 
 ### Torrc
 
-The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.
-See [Torrc](../templating/torrc.md) for the rules of the template engines.
+Adds your own tor options before the generated ones. See [Torrc](../templating/torrc.md).
 
-```
+```yaml
 # configmap.yaml
-{% include "../../example/templates/torproxy_torrc/configmap.yaml" %}
+{{#include ../../example/templates/torproxy_torrc/configmap.yaml}}
 ```
 
-```
+```yaml
 # torproxy.yaml
-{% include "../../example/templates/torproxy_torrc/torproxy.yaml" %}
+{{#include ../../example/templates/torproxy_torrc/torproxy.yaml}}
 ```
 
 ### Torrc (Placeholder)
 
-The Tor Operator will replace the `%{generated}` line of the template with the torrc file and substitute in the environment variables during container runtime.
-See [Torrc](../templating/torrc.md) for the rules of the template engines.
+Places your own tor options around the generated ones. See [Torrc](../templating/torrc.md).
 
-```
+```yaml
 # configmap.yaml
-{% include "../../example/templates/torproxy_torrc_placeholder/configmap.yaml" %}
+{{#include ../../example/templates/torproxy_torrc_placeholder/configmap.yaml}}
 ```
 
-```
+```yaml
 # torproxy.yaml
-{% include "../../example/templates/torproxy_torrc_placeholder/torproxy.yaml" %}
+{{#include ../../example/templates/torproxy_torrc_placeholder/torproxy.yaml}}
 ```
 
-## Conditions
+## Status
 
-{%
-  include "./torproxy.yaml"
-  start="Represents the latest available observations of a deployment's current state."
-  end="items:"
-  dedent=true
-%}
+[Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
 
-## OpenAPI Spec
+## Schema
 
-```
-{% include "./torproxy.yaml" %}
-```
+The full schema is in [Reference](../reference/torproxy.md).

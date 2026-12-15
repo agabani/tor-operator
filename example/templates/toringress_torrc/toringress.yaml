@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: tor-ingress-{{ include "example.fullname" . }}-torrc
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-ingress-example-torrc
 spec:
   onionBalance:
     deployment:
@@ -15,10 +13,10 @@ spec:
             - name: TOR_METRIC_PORT_POLICY
               valueFrom:
                 configMapKeyRef:
-                  name: tor-ingress-{{ include "example.fullname" . }}-torrc-env
+                  name: tor-ingress-example-torrc-env
                   key: metrics_port_policy
     onionKey:
-      name: tor-ingress-{{ include "example.fullname" . }}-torrc
+      name: tor-ingress-example-torrc
     torrc:
       template: |
         MetricsPort ${TOR_METRIC_PORT}
@@ -33,7 +31,7 @@ spec:
             - name: TOR_METRIC_PORT_POLICY
               valueFrom:
                 configMapKeyRef:
-                  name: tor-ingress-{{ include "example.fullname" . }}-torrc-env
+                  name: tor-ingress-example-torrc-env
                   key: metrics_port_policy
     ports:
       - target: example:80

@@ -64,6 +64,8 @@
     "subresource",
     "tolerations",
     "toringress",
+    "toringresses",
+    "torproxies",
     "torproxy",
     "torrc",
     "virtport",

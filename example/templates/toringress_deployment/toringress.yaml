@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: tor-ingress-{{ include "example.fullname" . }}-deployment
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-ingress-example-deployment
 spec:
   onionBalance:
     deployment:
@@ -12,7 +10,7 @@ spec:
         runAsGroup: 3000
         runAsUser: 1000
     onionKey:
-      name: tor-ingress-{{ include "example.fullname" . }}-deployment
+      name: tor-ingress-example-deployment
   onionService:
     deployment:
       securityContext:

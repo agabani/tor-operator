@@ -1,13 +1,11 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: tor-proxy-{{ include "example.fullname" . }}-hpa-external
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-proxy-example-hpa-external
 spec:
   maxReplicas: 4
   minReplicas: 2
   scaleTargetRef:
     apiVersion: tor.agabani.co.uk/v1
     kind: TorProxy
-    name: tor-proxy-{{ include "example.fullname" . }}-hpa-external
+    name: tor-proxy-example-hpa-external

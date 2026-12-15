@@ -1,0 +1,38 @@
+[book]
+title = "Tor Operator"
+src = "docs"
+
+[build]
+build-dir = "site"
+create-missing = false
+
+[output.html]
+site-url = "/tor-operator/docs/"
+git-repository-url = "https://github.com/agabani/tor-operator"
+edit-url-template = "https://github.com/agabani/tor-operator/edit/main/{path}"
+no-section-label = true
+smart-punctuation = false
+additional-css = ["theme/custom.css"]
+
+[output.html.fold]
+enable = true
+level = 0
+
+[output.html.redirect]
+"/changelog/index.html" = "../changelog.html"
+"/custom_resource_definitions/onionbalance/index.html" = "../onionbalance.html"
+"/custom_resource_definitions/onionkey/index.html" = "../onionkey.html"
+"/custom_resource_definitions/onionservice/index.html" = "../onionservice.html"
+"/custom_resource_definitions/toringress/index.html" = "../toringress.html"
+"/custom_resource_definitions/torproxy/index.html" = "../torproxy.html"
+"/getting_started/index.html" = "../getting_started.html"
+"/installation/cli/index.html" = "../cli.html"
+"/installation/cli_help/index.html" = "../cli_help.html"
+"/installation/container_images/index.html" = "../container_images.html"
+"/installation/helm/index.html" = "../helm.html"
+"/licenses/first_party/index.html" = "../first_party.html"
+"/licenses/third_party/index.html" = "../third_party.html"
+"/observability/logs/index.html" = "../../operations/logs.html"
+"/observability/opentelemetry/index.html" = "../../operations/opentelemetry.html"
+"/security/cluster_role/index.html" = "../cluster_role.html"
+"/templating/torrc/index.html" = "../torrc.html"

@@ -1,187 +1,72 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: tor-ingress-{{ include "example.fullname" . }}-containers
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-ingress-example-containers
 spec:
   onionBalance:
     deployment:
       containers:
-        - name: onionbalance
-          resources:
-            limits:
-              cpu: 200m
-              memory: 256Mi
-            requests:
-              cpu: 100m
-              memory: 128Mi
-          volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
-        - name: tor
-          resources:
-            limits:
-              cpu: 200m
-              memory: 256Mi
-            requests:
-              cpu: 100m
-              memory: 128Mi
-          volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
-        - name: ubuntu
-          args:
-            - -c
-            - sleep infinity
-          command:
-            - /bin/bash
+        - name: controller
           image: ubuntu:latest
-          imagePullPolicy: IfNotPresent
+          command: ["sleep", "infinity"]
           env:
             - name: TOR_CONTROL_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: tor-ingress-{{ include "example.fullname" . }}-containers-env
-                  key: tor-control-port
-          livenessProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
+              value: unix:/run/tor/control/socket
           readinessProbe:
             exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          resources:
-            limits:
-              cpu: 200m
-              memory: 256Mi
-            requests:
-              cpu: 100m
-              memory: 128Mi
-          startupProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - tor
-                - check
-                - responsive
+              command: ["/opt/tor-operator/tor-operator", "tor", "check", "responsive"]
             timeoutSeconds: 5
           volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
             - name: opt-tor-operator
               mountPath: /opt/tor-operator
               readOnly: true
             - name: run-tor
               mountPath: /run/tor
+            - name: shared
+              mountPath: /shared
       initContainers:
-        - name: ubuntu-file
-          args:
-            - -c
-            - echo "content" > /tmp/shared/file
-          command:
-            - /bin/bash
+        - name: prepare
           image: ubuntu:latest
+          command: ["bash", "-c", "echo content > /shared/file"]
           volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
+            - name: shared
+              mountPath: /shared
       volumes:
-        - name: tmp-shared
-          emptyDir:
-            sizeLimit: 32Mi
+        - name: shared
+          emptyDir: {}
     onionKey:
-      name: tor-ingress-{{ include "example.fullname" . }}-containers
+      name: tor-ingress-example-containers
   onionService:
     deployment:
       containers:
-        - name: tor
-          resources:
-            limits:
-              cpu: 200m
-              memory: 256Mi
-            requests:
-              cpu: 100m
-              memory: 128Mi
-          volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
-        - name: ubuntu
-          args:
-            - -c
-            - sleep infinity
-          command:
-            - /bin/bash
+        - name: controller
           image: ubuntu:latest
-          imagePullPolicy: IfNotPresent
+          command: ["sleep", "infinity"]
           env:
             - name: TOR_CONTROL_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: tor-ingress-{{ include "example.fullname" . }}-containers-env
-                  key: tor-control-port
-          livenessProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
+              value: unix:/run/tor/control/socket
           readinessProbe:
             exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          resources:
-            limits:
-              cpu: 200m
-              memory: 256Mi
-            requests:
-              cpu: 100m
-              memory: 128Mi
-          startupProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - tor
-                - check
-                - responsive
+              command: ["/opt/tor-operator/tor-operator", "tor", "check", "responsive"]
             timeoutSeconds: 5
           volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
             - name: opt-tor-operator
               mountPath: /opt/tor-operator
               readOnly: true
             - name: run-tor
               mountPath: /run/tor
+            - name: shared
+              mountPath: /shared
       initContainers:
-        - name: ubuntu-file
-          args:
-            - -c
-            - echo "content" > /tmp/shared/file
-          command:
-            - /bin/bash
+        - name: prepare
           image: ubuntu:latest
+          command: ["bash", "-c", "echo content > /shared/file"]
           volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
+            - name: shared
+              mountPath: /shared
       volumes:
-        - name: tmp-shared
-          emptyDir:
-            sizeLimit: 32Mi
+        - name: shared
+          emptyDir: {}
     ports:
       - target: example:80
         virtport: 80

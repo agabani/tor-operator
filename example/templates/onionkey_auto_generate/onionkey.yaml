@@ -1,10 +1,8 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionKey
 metadata:
-  name: onion-key-{{ include "example.fullname" . }}-auto-generate
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-key-example-auto-generate
 spec:
   autoGenerate: true
   secret:
-    name: onion-key-{{ include "example.fullname" . }}-auto-generate
+    name: onion-key-example-auto-generate

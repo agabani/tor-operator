@@ -1,15 +1,13 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionService
 metadata:
-  name: onion-service-{{ include "example.fullname" . }}-onion-balance
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-service-example-onion-balance
 spec:
   onionBalance:
     onionKey:
-      hostname: 3evpjb3a5qxaubnzodlxlgn3ccp3achwwwtirgpznnl752oyg2oxekid.onion
+      hostname: lxg4yeyncq4xt2inbhhtc6vaeckxi6o55obybpjpiho74hfwhbxl4bad.onion # the OnionBalance's HOSTNAME
   onionKey:
-    name: onion-service-{{ include "example.fullname" . }}-onion-balance
+    name: onion-service-example-onion-balance
   ports:
     - target: example:80
       virtport: 80

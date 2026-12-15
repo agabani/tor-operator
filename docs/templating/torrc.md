@@ -1,56 +1,55 @@
 # Torrc
 
-A torrc is the configuration file of Tor.
+The operator generates tor's configuration file, the torrc. Add your own options with a template in `spec.torrc.template`, or on a TorIngress in `spec.onionBalance.torrc` and `spec.onionService.torrc`.
 
-The Tor Operator generates the torrc file of an OnionBalance, OnionService and TorProxy.
+## The generated torrc
 
-A user can add their own configuration by using the template feature controlled by `.torrc.template` and `.torrc.templateEngine`.
+For an OnionService with one port, the operator generates:
 
-A TorIngress controls the template of its OnionBalance by `.onionBalance.torrc` and the template of its OnionServices by `.onionService.torrc`.
-
-## Examples
-
-The examples show the torrc file of an OnionService before the environment variables are substituted in.
-The torrc file of an OnionBalance and a TorProxy is different.
-
-### No Template
-
-The Tor Operator will generate the torrc file.
-
-```
-# torrc
+```text
 DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 ```
 
-### Prepend
+The `tor` container substitutes the environment variables, such as `${TOR_TMP_DIR}`, when it starts. An OnionBalance and a TorProxy generate different lines.
 
-The Tor Operator will prepend the template to the torrc file and substitute in the environment variables during container runtime.
+## Adding your own options
 
-```
-# onionservice.yaml
+`spec.torrc.templateEngine` decides how your template and the generated lines combine.
+
+### Prepend (default)
+
+The template goes before the generated lines:
+
+```yaml
 spec:
   torrc:
     template: |
       SafeLogging 1
 ```
 
-```
-# torrc
+```text
 SafeLogging 1
 
 DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 ```
 
 ### Placeholder
 
-The Tor Operator will replace the `%{generated}` line of the template with the torrc file and substitute in the environment variables during container runtime.
+The generated lines replace the template's `%{generated}` line. Use it for options that tor only accepts after `HiddenServiceDir`:
 
-```
-# onionservice.yaml
+```yaml
 spec:
   torrc:
     template: |
@@ -60,48 +59,43 @@ spec:
     templateEngine: Placeholder
 ```
 
-```
-# torrc
+```text
 SafeLogging 1
 DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 HiddenServiceMaxStreams 32
 ```
 
-## Features
+The rules of a template engine do not change between releases; an incompatible change would come as a new template engine.
 
-### Template Engine
+## Keep the generated lines
 
-The Tor Operator will combine the template with the torrc file using the
-template engine specified in `.torrc.templateEngine`.
+The operator relies on them: the `tor` container's [health checks](../operations/health_checks.md) and the `onionbalance` container use the control socket they open.
 
-- If the template engine is `Prepend`, the Tor Operator will place the
-  template before the torrc file. This is the default.
-- If the template engine is `Placeholder`, the Tor Operator will replace
-  the `%{generated}` line of the template with the torrc file. The template
-  must have exactly one `%{generated}` line. Other lines starting with `%{`
-  are reserved.
+- For an option that takes one value, tor uses the last line that sets it. With `Placeholder`, a template line after `%{generated}` replaces the generated value; with `Prepend`, the generated value wins.
+- Tor does not start if the template sets `ControlSocket 0`.
+- If the control socket stops working, the pods never become ready, and the resource reports `ProgressDeadlineExceeded`.
 
-The Tor Operator will not change the rules of a template engine between
-releases. An incompatible change will be released as a new template engine.
+To control tor from another container, see [Control Socket](control_socket.md).
 
-### Invalid Template
+## SOCKS port
 
-The `Prepend` template engine accepts any template. The `Placeholder`
-template engine does not accept:
+An OnionBalance and an OnionService do not need a SOCKS port, so their torrc closes tor's default one with `SocksPort 0`, and so does a TorProxy without a `SOCKS` port. To send traffic out through Tor, use a [TorProxy](../custom_resource_definitions/torproxy.md).
 
-- no template.
-- a template without a `%{generated}` line.
-- a template with more than one `%{generated}` line.
-- a template with another line starting with `%{`.
+If the template sets `SocksPort`, the generated torrc leaves out `SocksPort 0`, because tor does not start with both.
 
-The Tor Operator will report an invalid template instead of using it.
+## Invalid templates
 
-- If the template is invalid, the Tor Operator will report why in the
-  `Torrc` condition.
-- If the template is invalid, the Tor Operator will not create or change
-  any resources until the template is fixed.
-- If the template of a TorIngress is invalid, the Tor Operator will report
-  it on the OnionBalance or OnionServices of the TorIngress, and not on the
-  TorIngress itself.
+`Prepend` accepts any template. `Placeholder` rejects a template that:
+
+- is missing,
+- has no `%{generated}` line,
+- has more than one `%{generated}` line, or
+- has another line starting with `%{`, which is reserved.
+
+The resource then reports `TorrcTemplateInvalid` and changes nothing until the template is fixed; the pods it created earlier keep running with their previous torrc. A TorIngress reports it as `OnionBalanceStalled` or `OnionServicesStalled`, with the message of the resource whose template is invalid.

@@ -1,13 +1,7 @@
 # Getting Started
 
-{%
-   include-markdown "../README.md"
-   start="<!--getting-started-installation-start-->"
-   end="<!--getting-started-installation-end-->"
-%}
+Install the operator, then publish a service at an onion address or send traffic through Tor. You need a Kubernetes cluster, `kubectl`, Helm, and Docker to generate a key, in a shell such as bash.
 
-{%
-   include-markdown "../README.md"
-   start="<!--getting-started-custom-resource-definitions-start-->"
-   end="<!--getting-started-custom-resource-definitions-end-->"
-%}
+{{#include ../README.md:installation}}
+
+{{#include ../README.md:custom-resources}}

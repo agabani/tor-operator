@@ -1,5 +1,5 @@
 # First Party
 
-```
-{% include "../../LICENSE" %}
+```text
+{{#include ../../LICENSE}}
 ```
