@@ -1,6 +1,9 @@
 use k8s_openapi::api::core::v1::EnvVar;
 
-const DEFAULTS: [(&str, &str); 1] = [("TOR_TMP_DIR", "/tmp/tor")];
+const DEFAULTS: [(&str, &str); 2] = [
+    ("TOR_TMP_DIR", "/tmp/tor"),
+    ("TOR_CONTROL_PORT", "unix:/run/tor/control/socket"),
+];
 
 pub fn tor_env(mut value: Vec<EnvVar>) -> Vec<EnvVar> {
     for (name, default) in DEFAULTS {
@@ -25,7 +28,7 @@ mod tests {
     use super::tor_env;
 
     #[test]
-    fn tor_env_empty_returns_tor_tmp_dir() {
+    fn tor_env_empty_returns_tor_tmp_dir_and_tor_control_port() {
         // Arrange
         let value = vec![EnvVar {
             name: "OTHER".to_string(),
@@ -49,6 +52,11 @@ mod tests {
                     value: Some("/tmp/tor".to_string()),
                     value_from: None,
                 },
+                EnvVar {
+                    name: "TOR_CONTROL_PORT".to_string(),
+                    value: Some("unix:/run/tor/control/socket".to_string()),
+                    value_from: None,
+                },
             ],
             actual
         );
@@ -57,11 +65,18 @@ mod tests {
     #[test]
     fn tor_env_set_returns_unchanged() {
         // Arrange
-        let value = vec![EnvVar {
-            name: "TOR_TMP_DIR".to_string(),
-            value: Some("/custom".to_string()),
-            value_from: None,
-        }];
+        let value = vec![
+            EnvVar {
+                name: "TOR_CONTROL_PORT".to_string(),
+                value: Some("unix:/custom".to_string()),
+                value_from: None,
+            },
+            EnvVar {
+                name: "TOR_TMP_DIR".to_string(),
+                value: Some("/custom".to_string()),
+                value_from: None,
+            },
+        ];
 
         // Act
         let actual = tor_env(value.clone());

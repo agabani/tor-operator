@@ -79,10 +79,24 @@ impl TorrcBuilder {
         }
     }
 
-    /// 127.0.0.1:6666
+    /// `/run/tor/control/socket`
     #[must_use]
-    pub fn control_port(mut self, port: &str) -> Self {
-        self.0.push(format!("ControlPort {port}"));
+    pub fn control_socket(mut self, path: &str) -> Self {
+        self.0.push(format!("ControlSocket {path}"));
+        self
+    }
+
+    #[must_use]
+    pub fn cookie_authentication(mut self, enabled: bool) -> Self {
+        self.0
+            .push(format!("CookieAuthentication {}", i32::from(enabled)));
+        self
+    }
+
+    /// `/run/tor/control/cookie`
+    #[must_use]
+    pub fn cookie_auth_file(mut self, path: &str) -> Self {
+        self.0.push(format!("CookieAuthFile {path}"));
         self
     }
 

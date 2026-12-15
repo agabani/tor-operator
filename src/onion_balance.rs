@@ -889,7 +889,9 @@ async fn reconcile_onion_balance(
 fn generate_torrc(object: &OnionBalance) -> Result<Torrc, TorrcTemplateError> {
     Torrc::builder()
         .data_dir("${TOR_TMP_DIR}/home/.tor")
-        .control_port("127.0.0.1:6666")
+        .control_socket("/run/tor/control/socket")
+        .cookie_authentication(true)
+        .cookie_auth_file("/run/tor/control/cookie")
         .render(object.torrc_template_engine(), object.torrc_template())
 }
 
@@ -1037,7 +1039,7 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
                 "mkdir -p $TOR_TMP_DIR/usr/local/etc/onionbalance",
                 "envsubst < /etc/configs/config.yaml > $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml",
                 // executable
-                "onionbalance -v info -c $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml -p 6666"]
+                "onionbalance -v info -c $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml -s /run/tor/control/socket"]
             .join(" && "),
         ]);
         container.command = Some(vec!["/bin/bash".into()]);
@@ -1061,6 +1063,13 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
             volume_mount.mount_path = "/etc/configs".into();
             volume_mount.read_only = Some(true);
         }
+
+        {
+            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "run-tor");
+            volume_mount.name = "run-tor".to_string();
+            volume_mount.mount_path = "/run/tor".into();
+            volume_mount.read_only = Some(true);
+        }
     }
 
     {
@@ -1080,6 +1089,9 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
                 // data directory
                 "mkdir -p $TOR_TMP_DIR/home/.tor",
                 "chmod 700 $TOR_TMP_DIR/home/.tor",
+                // control socket
+                "mkdir -p /run/tor/control",
+                "chmod 700 /run/tor/control",
                 // executable
                 "tor -f $TOR_TMP_DIR/usr/local/etc/tor/torrc",
             ]
@@ -1139,6 +1151,13 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
             volume_mount.name = "opt-tor-operator".to_string();
             volume_mount.mount_path = "/opt/tor-operator".into();
             volume_mount.read_only = Some(true);
+        }
+
+        {
+            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "run-tor");
+            volume_mount.name = "run-tor".to_string();
+            volume_mount.mount_path = "/run/tor".into();
+            volume_mount.read_only = Some(false);
         }
     }
 
@@ -1260,6 +1279,12 @@ pub fn generate_deployment_volumes(object: &OnionBalance, onion_key: &OnionKey) 
         volume.empty_dir = Some(EmptyDirVolumeSource::default());
     }
 
+    {
+        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "run-tor");
+        volume.name = "run-tor".to_string();
+        volume.empty_dir = Some(EmptyDirVolumeSource::default());
+    }
+
     volumes
 }
 
@@ -1322,7 +1347,9 @@ mod tests {
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlPort 127.0.0.1:6666",
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie",
             torrc.to_string()
         );
     }
@@ -1342,7 +1369,9 @@ ControlPort 127.0.0.1:6666",
 
         let expected = r"MetricsPort ${TOR_METRIC_PORT}
 DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlPort 127.0.0.1:6666";
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie";
 
         assert_eq!(
             expected,
@@ -1379,7 +1408,9 @@ ControlPort 127.0.0.1:6666";
         assert_eq!(
             r"MetricsPort ${TOR_METRIC_PORT}
 DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlPort 127.0.0.1:6666
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
 SafeLogging 1
 ",
             torrc.to_string()
@@ -1433,6 +1464,43 @@ SafeLogging 1
     }
 
     #[test]
+    fn generate_deployment_containers_default_returns_run_tor_mounts() {
+        // Arrange
+        let object = &OnionBalance::default();
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let mount = |name: &str| {
+            containers
+                .iter()
+                .find(|f| f.name == name)
+                .and_then(|f| f.volume_mounts.as_ref())
+                .and_then(|f| f.iter().find(|f| f.name == "run-tor"))
+                .cloned()
+        };
+        let actual = (mount("onionbalance"), mount("tor"));
+
+        // Assert
+        assert_eq!(
+            actual,
+            (
+                Some(VolumeMount {
+                    mount_path: "/run/tor".into(),
+                    name: "run-tor".into(),
+                    read_only: Some(true),
+                    ..Default::default()
+                }),
+                Some(VolumeMount {
+                    mount_path: "/run/tor".into(),
+                    name: "run-tor".into(),
+                    read_only: Some(false),
+                    ..Default::default()
+                })
+            )
+        );
+    }
+
+    #[test]
     fn generate_deployment_init_containers_customer_tor_operator_returns_merged() {
         // Arrange
         let resources = ResourceRequirements {
@@ -1475,6 +1543,37 @@ SafeLogging 1
 
         // Assert
         assert_eq!(actual, vec![tor_operator_init_container(None)]);
+    }
+
+    #[test]
+    fn generate_deployment_volumes_default_returns_run_tor() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            ..Default::default()
+        };
+        let object = &OnionBalance {
+            metadata: metadata.clone(),
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+
+        // Act
+        let volumes = generate_deployment_volumes(object, onion_key);
+        let actual = volumes.iter().find(|f| f.name == "run-tor");
+
+        // Assert
+        assert_eq!(
+            actual,
+            Some(&Volume {
+                empty_dir: Some(EmptyDirVolumeSource::default()),
+                name: "run-tor".into(),
+                ..Default::default()
+            })
+        );
     }
 
     #[test]
