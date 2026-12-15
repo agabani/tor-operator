@@ -27,25 +27,27 @@ spec:
         image: ubuntu:latest
         imagePullPolicy: IfNotPresent
         env:
-          - name: HOST
-            value: "127.0.0.1"
-          - name: PORT
+          - name: TOR_CONTROL_PORT
             valueFrom:
               configMapKeyRef:
                 name: onion-service-{{ include "example.fullname" . }}-containers-env
-                key: port
+                key: tor-control-port
         livenessProbe:
           exec:
             command:
-              - /bin/bash
-              - -c
-              - echo > /dev/tcp/$${HOST}/$${PORT}
+              - /opt/tor-operator/tor-operator
+              - tor
+              - check
+              - responsive
+          timeoutSeconds: 5
         readinessProbe:
           exec:
             command:
-              - /bin/bash
-              - -c
-              - echo > /dev/tcp/$${HOST}/$${PORT}
+              - /opt/tor-operator/tor-operator
+              - tor
+              - check
+              - responsive
+          timeoutSeconds: 5
         resources:
           limits:
             cpu: 200m
@@ -56,12 +58,19 @@ spec:
         startupProbe:
           exec:
             command:
-              - /bin/bash
-              - -c
-              - echo > /dev/tcp/$${HOST}/$${PORT}
+              - /opt/tor-operator/tor-operator
+              - tor
+              - check
+              - responsive
+          timeoutSeconds: 5
         volumeMounts:
           - name: tmp-shared
             mountPath: /tmp/shared
+          - name: opt-tor-operator
+            mountPath: /opt/tor-operator
+            readOnly: true
+          - name: run-tor
+            mountPath: /run/tor
     initContainers:
       - name: ubuntu-file
         args:

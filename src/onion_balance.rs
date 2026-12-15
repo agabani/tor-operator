@@ -893,6 +893,7 @@ fn generate_torrc(object: &OnionBalance) -> Result<Torrc, TorrcTemplateError> {
         .control_socket("/run/tor/control/socket")
         .cookie_authentication(true)
         .cookie_auth_file("/run/tor/control/cookie")
+        .default_socks_port("0")
         .render(object.torrc_template_engine(), object.torrc_template())
 }
 
@@ -1337,7 +1338,8 @@ mod tests {
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie",
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0",
             torrc.to_string()
         );
     }
@@ -1359,7 +1361,8 @@ CookieAuthFile /run/tor/control/cookie",
 DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie";
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0";
 
         assert_eq!(
             expected,
@@ -1399,6 +1402,7 @@ DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 SafeLogging 1
 ",
             torrc.to_string()

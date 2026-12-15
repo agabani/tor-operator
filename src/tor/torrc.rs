@@ -29,7 +29,7 @@ impl std::fmt::Display for Torrc {
 }
 
 #[allow(clippy::module_name_repetitions)]
-pub struct TorrcBuilder(Vec<String>);
+pub struct TorrcBuilder(Vec<TorrcLine>);
 
 impl TorrcBuilder {
     /// # Errors
@@ -40,16 +40,38 @@ impl TorrcBuilder {
         engine: TorrcTemplateEngine,
         template: Option<&str>,
     ) -> Result<Torrc, TorrcTemplateError> {
+        let generated = self
+            .0
+            .iter()
+            .filter(|line| {
+                let Some(option) = line.unless_template_sets else {
+                    return true;
+                };
+                // tor ignores the case of option names and a `+` or `/` prefix.
+                !template.is_some_and(|template| {
+                    template.lines().any(|template_line| {
+                        template_line
+                            .trim_start()
+                            .trim_start_matches(['+', '/'])
+                            .split_whitespace()
+                            .next()
+                            .is_some_and(|key| key.eq_ignore_ascii_case(option))
+                    })
+                })
+            })
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>();
+
         match engine {
             TorrcTemplateEngine::Prepend => Ok(Torrc(
                 template
                     .into_iter()
-                    .chain(self.0.iter().map(String::as_str))
+                    .chain(generated)
                     .collect::<Vec<_>>()
                     .join("\n"),
             )),
             TorrcTemplateEngine::Placeholder => {
-                let generated = self.0.join("\n");
+                let generated = generated.join("\n");
 
                 let (count, lines) = template
                     .ok_or(TorrcTemplateError::TemplateNotFound(engine))?
@@ -82,51 +104,60 @@ impl TorrcBuilder {
     /// `/run/tor/control/socket`
     #[must_use]
     pub fn control_socket(mut self, path: &str) -> Self {
-        self.0.push(format!("ControlSocket {path}"));
+        self.0.push(format!("ControlSocket {path}").into());
         self
     }
 
     #[must_use]
     pub fn cookie_authentication(mut self, enabled: bool) -> Self {
         self.0
-            .push(format!("CookieAuthentication {}", i32::from(enabled)));
+            .push(format!("CookieAuthentication {}", i32::from(enabled)).into());
         self
     }
 
     /// `/run/tor/control/cookie`
     #[must_use]
     pub fn cookie_auth_file(mut self, path: &str) -> Self {
-        self.0.push(format!("CookieAuthFile {path}"));
+        self.0.push(format!("CookieAuthFile {path}").into());
         self
     }
 
     /// `~/.tor`
     #[must_use]
     pub fn data_dir(mut self, dir: &str) -> Self {
-        self.0.push(format!("DataDirectory {dir}"));
+        self.0.push(format!("DataDirectory {dir}").into());
+        self
+    }
+
+    /// `SocksPort`, unless the template sets `SocksPort`: tor does not start with both
+    /// `SocksPort 0` and another `SocksPort`.
+    #[must_use]
+    pub fn default_socks_port(mut self, addr: &str) -> Self {
+        self.0.push(TorrcLine {
+            text: format!("SocksPort {addr}"),
+            unless_template_sets: Some("SocksPort"),
+        });
         self
     }
 
     /// `/var/lib/tor/hidden_service`
     #[must_use]
     pub fn hidden_service_dir(mut self, dir: &str) -> Self {
-        self.0.push(format!("HiddenServiceDir {dir}"));
+        self.0.push(format!("HiddenServiceDir {dir}").into());
         self
     }
 
     #[must_use]
     pub fn hidden_service_onion_balance_instance(mut self, enabled: bool) -> Self {
-        self.0.push(format!(
-            "HiddenServiceOnionbalanceInstance {}",
-            i32::from(enabled)
-        ));
+        self.0
+            .push(format!("HiddenServiceOnionbalanceInstance {}", i32::from(enabled)).into());
         self
     }
 
     #[must_use]
     pub fn hidden_service_port(mut self, virtport: i32, target: &str) -> Self {
         self.0
-            .push(format!("HiddenServicePort {virtport} {target}"));
+            .push(format!("HiddenServicePort {virtport} {target}").into());
         self
     }
 
@@ -134,7 +165,7 @@ impl TorrcBuilder {
     /// 0.0.0.0:1080
     #[must_use]
     pub fn http_tunnel_port(mut self, addr: &str) -> Self {
-        self.0.push(format!("HTTPTunnelPort {addr}"));
+        self.0.push(format!("HTTPTunnelPort {addr}").into());
         self
     }
 
@@ -142,7 +173,7 @@ impl TorrcBuilder {
     /// 0.0.0.0:9050
     #[must_use]
     pub fn socks_port(mut self, addr: &str) -> Self {
-        self.0.push(format!("SocksPort {addr}"));
+        self.0.push(format!("SocksPort {addr}").into());
         self
     }
 }
@@ -176,6 +207,20 @@ impl std::fmt::Display for TorrcTemplateError {
                 f,
                 "template line \"{line}\" is not supported: lines starting with {TORRC_TEMPLATE_RESERVED_PREFIX} are reserved and only {TORRC_TEMPLATE_PLACEHOLDER} is supported"
             ),
+        }
+    }
+}
+
+struct TorrcLine {
+    text: String,
+    unless_template_sets: Option<&'static str>,
+}
+
+impl From<String> for TorrcLine {
+    fn from(text: String) -> Self {
+        TorrcLine {
+            text,
+            unless_template_sets: None,
         }
     }
 }
@@ -376,6 +421,99 @@ mod tests {
             render(
                 TorrcTemplateEngine::Placeholder,
                 Some("# see %{generated}\n%{generated}\nA %{x}")
+            )
+        );
+    }
+
+    #[test]
+    fn default_socks_port_template_comment_returns_included() {
+        // Arrange
+        let builder = Torrc::builder().default_socks_port("0");
+
+        // Act
+        let actual = builder
+            .render(
+                TorrcTemplateEngine::Prepend,
+                Some("# SocksPort 1\n#SocksPort 1"),
+            )
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "# SocksPort 1\n#SocksPort 1\nSocksPort 0");
+    }
+
+    #[test]
+    fn default_socks_port_template_prefixed_returns_omitted() {
+        // Arrange
+        let builder = Torrc::builder().default_socks_port("0");
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, Some("A 1\n  +SocksPort 1"))
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "A 1\n  +SocksPort 1");
+    }
+
+    #[test]
+    fn default_socks_port_template_sets_socks_port_returns_omitted() {
+        // Arrange
+        let builder = Torrc::builder().default_socks_port("0").data_dir("/a");
+
+        // Act
+        let actual = (
+            builder
+                .render(TorrcTemplateEngine::Prepend, Some("socksport 1"))
+                .unwrap()
+                .to_string(),
+            builder
+                .render(
+                    TorrcTemplateEngine::Placeholder,
+                    Some("SocksPort 1\n%{generated}"),
+                )
+                .unwrap()
+                .to_string(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            (
+                "socksport 1\nDataDirectory /a".to_string(),
+                "SocksPort 1\nDataDirectory /a".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn default_socks_port_template_without_socks_port_returns_included() {
+        // Arrange
+        let builder = Torrc::builder().default_socks_port("0").data_dir("/a");
+
+        // Act
+        let actual = (
+            builder
+                .render(TorrcTemplateEngine::Prepend, None)
+                .unwrap()
+                .to_string(),
+            builder
+                .render(
+                    TorrcTemplateEngine::Placeholder,
+                    Some("SocksPolicy accept *\n%{generated}"),
+                )
+                .unwrap()
+                .to_string(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            (
+                "SocksPort 0\nDataDirectory /a".to_string(),
+                "SocksPolicy accept *\nSocksPort 0\nDataDirectory /a".to_string()
             )
         );
     }
