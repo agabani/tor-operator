@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::{Condition, OwnerReference};
 use kube::api::{DeleteParams, ListParams, Patch, PatchParams};
 
 use super::{
@@ -20,6 +20,8 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str;
 
     type Status: PartialEq + serde::Serialize;
+
+    fn conditions(&self) -> &[Condition];
 
     fn delete_params(&self) -> DeleteParams {
         DeleteParams::default()

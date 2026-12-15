@@ -211,6 +211,12 @@ impl Object for OnionKey {
 
     type Status = OnionKeyStatus;
 
+    fn conditions(&self) -> &[Condition] {
+        self.status
+            .as_ref()
+            .map_or(&[], |status| &status.conditions)
+    }
+
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
     }
@@ -293,6 +299,7 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
         WatcherConfig::default(),
     );
     let store = controller.store();
+    metrics.observe_conditions(controller.store());
 
     controller
         .watches(
@@ -1324,6 +1331,7 @@ mod tests {
             }
         );
     }
+
     #[test]
     fn onion_key_outcome_missing_returns_onion_key_not_found() {
         // Act

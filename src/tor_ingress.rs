@@ -1005,6 +1005,12 @@ impl Object for TorIngress {
 
     type Status = TorIngressStatus;
 
+    fn conditions(&self) -> &[Condition] {
+        self.status
+            .as_ref()
+            .map_or(&[], |status| &status.conditions)
+    }
+
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
     }
@@ -1119,40 +1125,43 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     metrics.kubernetes_api_usage_count::<OnionBalance>("watch");
     metrics.kubernetes_api_usage_count::<OnionKey>("watch");
     metrics.kubernetes_api_usage_count::<OnionService>("watch");
-    Controller::new(
+    let controller = Controller::new(
         kube::Api::<TorIngress>::all(client.clone()),
         WatcherConfig::default(),
-    )
-    .owns(
-        kube::Api::<HorizontalPodAutoscaler>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<OnionBalance>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<OnionKey>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<OnionService>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .shutdown_on_signal()
-    .run(
-        reconciler,
-        error_policy,
-        Arc::new(Context {
-            client: client.clone(),
-            _config: config,
-            error_backoff: ErrorBackoff::default(),
-            metrics,
-            recorder: Recorder::new(client, "tor-operator".into()),
-        }),
-    )
-    .for_each(|_| async {})
-    .await;
+    );
+    metrics.observe_conditions(controller.store());
+
+    controller
+        .owns(
+            kube::Api::<HorizontalPodAutoscaler>::all(client.clone()),
+            owned_watcher_config(),
+        )
+        .owns(
+            kube::Api::<OnionBalance>::all(client.clone()),
+            owned_watcher_config(),
+        )
+        .owns(
+            kube::Api::<OnionKey>::all(client.clone()),
+            owned_watcher_config(),
+        )
+        .owns(
+            kube::Api::<OnionService>::all(client.clone()),
+            owned_watcher_config(),
+        )
+        .shutdown_on_signal()
+        .run(
+            reconciler,
+            error_policy,
+            Arc::new(Context {
+                client: client.clone(),
+                _config: config,
+                error_backoff: ErrorBackoff::default(),
+                metrics,
+                recorder: Recorder::new(client, "tor-operator".into()),
+            }),
+        )
+        .for_each(|_| async {})
+        .await;
 }
 
 /*

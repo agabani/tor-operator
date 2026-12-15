@@ -14,6 +14,7 @@
 - `progressDeadlineSeconds` Deployment setting, past which the resource is `Stalled`. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `Ready` events, and `Warning` events when a resource becomes not ready. (all kinds)
 - `KeyGenerated` and `KeyReplaced` events. (OnionKey)
+- `tor_operator_resource_condition` metric.
 - `--tor-operator-image-*` options for the operator's own image.
 
 ### Changed
