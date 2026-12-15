@@ -25,6 +25,7 @@ mod selector_labels;
 mod status;
 mod subset;
 mod tor;
+mod tor_container_probe;
 mod tor_env;
 mod truncate;
 
@@ -52,4 +53,5 @@ pub use selector_labels::SelectorLabels;
 pub use status::{Problem, READY, Reason, STALLED, conditions};
 pub use subset::Subset;
 pub use tor::{Torrc, TorrcTemplateEngine};
+pub use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub use tor_env::tor_env;
