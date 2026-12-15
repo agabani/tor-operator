@@ -84,7 +84,7 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), object.name_any())
         )
     )]
-    async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
+    pub async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
     where
         O: Object + Resource,
     {
