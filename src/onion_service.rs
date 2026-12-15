@@ -5,9 +5,10 @@ use k8s_openapi::{
     api::{
         apps::v1::{Deployment, DeploymentSpec},
         core::v1::{
-            Affinity, Capabilities, ConfigMap, ConfigMapVolumeSource, Container, ExecAction,
-            KeyToPath, LocalObjectReference, PodSecurityContext, PodSpec, PodTemplateSpec, Probe,
-            SecretVolumeSource, SecurityContext, Toleration, TopologySpreadConstraint, Volume,
+            Affinity, Capabilities, ConfigMap, ConfigMapVolumeSource, Container,
+            EmptyDirVolumeSource, ExecAction, KeyToPath, LocalObjectReference, PodSecurityContext,
+            PodSpec, PodTemplateSpec, Probe, SecretVolumeSource, SecurityContext, Toleration,
+            TopologySpreadConstraint, Volume,
         },
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
@@ -478,6 +479,7 @@ pub fn generate_custom_resource_definition() -> CustomResourceDefinition {
  */
 pub struct Config {
     pub tor_image: ImageConfig,
+    pub tor_operator_image: ImageConfig,
 }
 
 pub struct ImageConfig {
@@ -1077,7 +1079,7 @@ fn generate_deployment(
                     affinity: object.deployment_affinity(),
                     containers: generate_deployment_containers(object, config),
                     image_pull_secrets: object.deployment_image_pull_secrets(),
-                    init_containers: Some(generate_deployment_init_containers(object)),
+                    init_containers: Some(generate_deployment_init_containers(object, config)),
                     node_selector: object.deployment_node_selector(),
                     security_context: Some(object.deployment_security_context()),
                     tolerations: object.deployment_tolerations(),
@@ -1175,6 +1177,13 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
             volume_mount.mount_path = "/etc/configs".into();
             volume_mount.read_only = Some(true);
         }
+
+        {
+            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "opt-tor-operator");
+            volume_mount.name = "opt-tor-operator".to_string();
+            volume_mount.mount_path = "/opt/tor-operator".into();
+            volume_mount.read_only = Some(true);
+        }
     }
 
     for container in &mut containers {
@@ -1190,8 +1199,30 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
     containers
 }
 
-fn generate_deployment_init_containers(object: &OnionService) -> Vec<Container> {
+fn generate_deployment_init_containers(object: &OnionService, config: &Config) -> Vec<Container> {
     let mut containers = object.deployment_init_containers();
+
+    {
+        let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
+        container.name = "tor-operator".to_string();
+        container.args = Some(vec![
+            "binary".into(),
+            "copy".into(),
+            "/opt/tor-operator/tor-operator".into(),
+        ]);
+        container.command = Some(vec!["tor-operator".into()]);
+        container.image = Some(config.tor_operator_image.uri.clone());
+        container.image_pull_policy = Some(config.tor_operator_image.pull_policy.clone());
+
+        let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
+
+        {
+            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "opt-tor-operator");
+            volume_mount.name = "opt-tor-operator".to_string();
+            volume_mount.mount_path = "/opt/tor-operator".into();
+            volume_mount.read_only = Some(false);
+        }
+    }
 
     for container in &mut containers {
         container.security_context = Some(SecurityContext {
@@ -1261,14 +1292,23 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
         });
     }
 
+    {
+        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "opt-tor-operator");
+        volume.name = "opt-tor-operator".to_string();
+        volume.empty_dir = Some(EmptyDirVolumeSource::default());
+    }
+
     volumes
 }
 
 #[cfg(test)]
 mod tests {
     use k8s_openapi::{
-        api::apps::v1::{DeploymentCondition, DeploymentStatus},
-        apimachinery::pkg::apis::meta::v1::Time,
+        api::{
+            apps::v1::{DeploymentCondition, DeploymentStatus},
+            core::v1::{ResourceRequirements, VolumeMount},
+        },
+        apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
     };
 
     use super::*;
@@ -1504,6 +1544,93 @@ HiddenServicePort 443 example:443
 HiddenServiceMaxStreams 32",
             torrc.to_string()
         );
+    }
+
+    fn config() -> Config {
+        Config {
+            tor_image: ImageConfig {
+                pull_policy: "tor-pull-policy".into(),
+                uri: "tor:tag".into(),
+            },
+            tor_operator_image: ImageConfig {
+                pull_policy: "tor-operator-pull-policy".into(),
+                uri: "tor-operator:tag".into(),
+            },
+        }
+    }
+
+    fn tor_operator_init_container(resources: Option<ResourceRequirements>) -> Container {
+        Container {
+            args: Some(vec![
+                "binary".into(),
+                "copy".into(),
+                "/opt/tor-operator/tor-operator".into(),
+            ]),
+            command: Some(vec!["tor-operator".into()]),
+            image: Some("tor-operator:tag".into()),
+            image_pull_policy: Some("tor-operator-pull-policy".into()),
+            name: "tor-operator".into(),
+            resources,
+            security_context: Some(SecurityContext {
+                capabilities: Some(Capabilities {
+                    drop: Some(vec!["ALL".into()]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            volume_mounts: Some(vec![VolumeMount {
+                mount_path: "/opt/tor-operator".into(),
+                name: "opt-tor-operator".into(),
+                read_only: Some(false),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn generate_deployment_init_containers_customer_tor_operator_returns_merged() {
+        // Arrange
+        let resources = ResourceRequirements {
+            limits: Some(BTreeMap::from([(
+                "memory".to_string(),
+                Quantity("1Mi".to_string()),
+            )])),
+            ..Default::default()
+        };
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                deployment: Some(OnionServiceSpecDeployment {
+                    init_containers: Some(vec![Container {
+                        image: Some("customer:tag".into()),
+                        name: "tor-operator".into(),
+                        resources: Some(resources.clone()),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_init_containers(object, &config());
+
+        // Assert
+        assert_eq!(actual, vec![tor_operator_init_container(Some(resources))]);
+    }
+
+    #[test]
+    fn generate_deployment_init_containers_default_returns_tor_operator() {
+        // Arrange
+        let object = &OnionService::default();
+
+        // Act
+        let actual = generate_deployment_init_containers(object, &config());
+
+        // Assert
+        assert_eq!(actual, vec![tor_operator_init_container(None)]);
     }
 
     #[test]

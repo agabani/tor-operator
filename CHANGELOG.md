@@ -6,6 +6,7 @@
 
 - Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (all kinds)
 - `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
+- Pods pull the operator's image for an init container: from a private registry, set `spec.deployment.imagePullSecrets`. (OnionBalance, OnionService, TorIngress, TorProxy)
 
 ### Added
 

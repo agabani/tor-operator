@@ -5,11 +5,13 @@ use std::{borrow::Cow, process::ExitCode, time::Duration};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
 
 use tor_operator::{
+    binary,
     cli::{
-        CliArgs, CliCommands, ControllerArgs, ControllerCommands, ControllerRunArgs, CrdArgs,
-        CrdCommands, CrdGenerateArgs, CrdGenerateArgsFormat, MarkdownArgs, MarkdownCommands,
-        MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands, OnionKeyGenerateArgs, TorArgs,
-        TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, TorCommands, parse,
+        BinaryArgs, BinaryCommands, BinaryCopyArgs, CliArgs, CliCommands, ControllerArgs,
+        ControllerCommands, ControllerRunArgs, CrdArgs, CrdCommands, CrdGenerateArgs,
+        CrdGenerateArgsFormat, MarkdownArgs, MarkdownCommands, MarkdownGenerateArgs, OnionKeyArgs,
+        OnionKeyCommands, OnionKeyGenerateArgs, TorArgs, TorCheckArgs, TorCheckArgsCondition,
+        TorCheckArgsTorControlPort, TorCommands, parse,
     },
     http_server,
     metrics::Metrics,
@@ -33,6 +35,9 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
     provider.init_tracing_subscriber();
 
     let exit_code = match &cli.command {
+        CliCommands::Binary(binary) => match &binary.command {
+            BinaryCommands::Copy(copy) => binary_copy(cli, binary, copy).await,
+        },
         CliCommands::Controller(controller) => match &controller.command {
             ControllerCommands::Run(run) => {
                 controller_run(cli, controller, run, provider.meter()).await?;
@@ -70,6 +75,23 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
     Ok(exit_code)
 }
 
+async fn binary_copy(_cli: &CliArgs, _binary: &BinaryArgs, copy: &BinaryCopyArgs) -> ExitCode {
+    let path = copy.path.display();
+
+    match binary::copy(&copy.path).await {
+        Ok(()) => {
+            tracing::info!(path =% path, "binary copied");
+            println!("copied tor-operator to {path}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            tracing::error!(path =% path, error =% error, "binary copy failed");
+            eprintln!("could not copy tor-operator to {path}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 async fn controller_run(
     _cli: &CliArgs,
     _controller: &ControllerArgs,
@@ -89,6 +111,10 @@ async fn controller_run(
             pull_policy: run.tor_image_pull_policy.clone(),
             uri: run.tor_image_uri(),
         },
+        tor_operator_image: onion_balance::ImageConfig {
+            pull_policy: run.tor_operator_image_pull_policy.clone(),
+            uri: run.tor_operator_image_uri(),
+        },
     };
 
     let onion_key_config = onion_key::Config {};
@@ -98,6 +124,10 @@ async fn controller_run(
             pull_policy: run.tor_image_pull_policy.clone(),
             uri: run.tor_image_uri(),
         },
+        tor_operator_image: onion_service::ImageConfig {
+            pull_policy: run.tor_operator_image_pull_policy.clone(),
+            uri: run.tor_operator_image_uri(),
+        },
     };
 
     let tor_ingress_config = tor_ingress::Config {};
@@ -106,6 +136,10 @@ async fn controller_run(
         tor_image: tor_proxy::ImageConfig {
             pull_policy: run.tor_image_pull_policy.clone(),
             uri: run.tor_image_uri(),
+        },
+        tor_operator_image: tor_proxy::ImageConfig {
+            pull_policy: run.tor_operator_image_pull_policy.clone(),
+            uri: run.tor_operator_image_uri(),
         },
     };
 
