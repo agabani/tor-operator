@@ -60,34 +60,43 @@ spec:
           image: ubuntu:latest
           imagePullPolicy: IfNotPresent
           env:
-            - name: HOST
-              value: "127.0.0.1"
-            - name: PORT
-              value: "9050"
+            - name: TOR_CONTROL_PORT
+              value: "unix:/run/tor/control/socket"
           livenessProbe:
             exec:
               command:
-                - /bin/bash
-                - -c
-                - echo > /dev/tcp/$${HOST}/$${PORT}
+                - /opt/tor-operator/tor-operator
+                - tor
+                - check
+                - responsive
+            timeoutSeconds: 5
           readinessProbe:
             exec:
               command:
-                - /bin/bash
-                - -c
-                - echo > /dev/tcp/$${HOST}/$${PORT}
+                - /opt/tor-operator/tor-operator
+                - tor
+                - check
+                - responsive
+            timeoutSeconds: 5
           resources:
             requests:
               cpu: 100m
           startupProbe:
             exec:
               command:
-                - /bin/bash
-                - -c
-                - echo > /dev/tcp/$${HOST}/$${PORT}
+                - /opt/tor-operator/tor-operator
+                - tor
+                - check
+                - responsive
+            timeoutSeconds: 5
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
+            - name: opt-tor-operator
+              mountPath: /opt/tor-operator
+              readOnly: true
+            - name: run-tor
+              mountPath: /run/tor
       initContainers:
         - name: ubuntu-file
           args:
@@ -133,34 +142,43 @@ spec:
           image: ubuntu:latest
           imagePullPolicy: IfNotPresent
           env:
-            - name: HOST
-              value: "127.0.0.1"
-            - name: PORT
-              value: "9050"
+            - name: TOR_CONTROL_PORT
+              value: "unix:/run/tor/control/socket"
           livenessProbe:
             exec:
               command:
-                - /bin/bash
-                - -c
-                - echo > /dev/tcp/$${HOST}/$${PORT}
+                - /opt/tor-operator/tor-operator
+                - tor
+                - check
+                - responsive
+            timeoutSeconds: 5
           readinessProbe:
             exec:
               command:
-                - /bin/bash
-                - -c
-                - echo > /dev/tcp/$${HOST}/$${PORT}
+                - /opt/tor-operator/tor-operator
+                - tor
+                - check
+                - responsive
+            timeoutSeconds: 5
           resources:
             requests:
               cpu: 100m
           startupProbe:
             exec:
               command:
-                - /bin/bash
-                - -c
-                - echo > /dev/tcp/$${HOST}/$${PORT}
+                - /opt/tor-operator/tor-operator
+                - tor
+                - check
+                - responsive
+            timeoutSeconds: 5
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
+            - name: opt-tor-operator
+              mountPath: /opt/tor-operator
+              readOnly: true
+            - name: run-tor
+              mountPath: /run/tor
       initContainers:
         - name: ubuntu-file
           args:

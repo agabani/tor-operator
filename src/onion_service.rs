@@ -975,6 +975,7 @@ fn generate_torrc(object: &OnionService) -> Result<Torrc, TorrcTemplateError> {
         .control_socket("/run/tor/control/socket")
         .cookie_authentication(true)
         .cookie_auth_file("/run/tor/control/cookie")
+        .default_socks_port("0")
         .hidden_service_dir("${TOR_TMP_DIR}/var/lib/tor/hidden_service");
     if object.onion_balanced() {
         torrc = torrc.hidden_service_onion_balance_instance(true);
@@ -1343,6 +1344,7 @@ mod tests {
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 HiddenServicePort 443 example:443",
@@ -1373,6 +1375,7 @@ DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80";
 
@@ -1387,6 +1390,37 @@ HiddenServicePort 80 example:80";
             generate_torrc(&object(TorrcTemplateEngine::Prepend))
                 .unwrap()
                 .to_string()
+        );
+    }
+
+    #[test]
+    fn config_template_socks_port() {
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(KubernetesTorrc {
+                    template: Some("SocksPort 127.0.0.1:1".into()),
+                    template_engine: TorrcTemplateEngine::Prepend,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let torrc = generate_torrc(&object).unwrap();
+
+        assert_eq!(
+            r"SocksPort 127.0.0.1:1
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80",
+            torrc.to_string()
         );
     }
 
@@ -1418,6 +1452,7 @@ DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 HiddenServiceExportCircuitID haproxy
@@ -1461,6 +1496,7 @@ HiddenServiceExportCircuitID haproxy
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServiceOnionbalanceInstance 1
 HiddenServicePort 80 example:80
@@ -1497,6 +1533,7 @@ DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServiceOnionbalanceInstance 1
 HiddenServicePort 80 example:80";
@@ -1554,6 +1591,7 @@ DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+SocksPort 0
 HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServiceOnionbalanceInstance 1
 HiddenServicePort 80 example:80

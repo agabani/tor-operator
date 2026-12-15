@@ -8,6 +8,7 @@
 - `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
 - Pods pull the operator's image for an init container: from a private registry, set `spec.deployment.imagePullSecrets`. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `tor` container probes ask tor over its control socket instead of connecting to `127.0.0.1:9050`, and liveness restarts tor after 6 failed checks instead of 3. (OnionBalance, OnionService, TorIngress, TorProxy)
+- Generated torrc closes tor's default SOCKS port, `127.0.0.1:9050`, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Cookie authentication is on by default for every control listener, including a `ControlPort` in the torrc template. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Generated torrc no longer has `ControlPort 127.0.0.1:6666`. (OnionBalance, TorIngress)
 

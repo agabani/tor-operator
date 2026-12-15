@@ -993,9 +993,11 @@ fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateError> {
     if !object.service_ports_http_tunnel().is_empty() {
         torrc = torrc.http_tunnel_port("0.0.0.0:1080");
     }
-    if !object.service_ports_socks().is_empty() {
-        torrc = torrc.socks_port("0.0.0.0:9050");
-    }
+    torrc = if object.service_ports_socks().is_empty() {
+        torrc.default_socks_port("0")
+    } else {
+        torrc.socks_port("0.0.0.0:9050")
+    };
     torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
@@ -1412,7 +1414,8 @@ mod tests {
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie",
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0",
             torrc.to_string()
         );
     }
@@ -1441,7 +1444,8 @@ CookieAuthFile /run/tor/control/cookie",
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
-HTTPTunnelPort 0.0.0.0:1080",
+HTTPTunnelPort 0.0.0.0:1080
+SocksPort 0",
             torrc.to_string()
         );
     }

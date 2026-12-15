@@ -5,4 +5,4 @@ metadata:
   labels:
     {{- include "example.labels" . | nindent 4 }}
 data:
-  port: "9050"
+  tor-control-port: "unix:/run/tor/control/socket"
