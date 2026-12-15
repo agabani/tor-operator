@@ -984,7 +984,11 @@ async fn reconcile_tor_proxy(
 }
 
 fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateError> {
-    let mut torrc = Torrc::builder().data_dir("${TOR_TMP_DIR}/home/.tor");
+    let mut torrc = Torrc::builder()
+        .data_dir("${TOR_TMP_DIR}/home/.tor")
+        .control_socket("/run/tor/control/socket")
+        .cookie_authentication(true)
+        .cookie_auth_file("/run/tor/control/cookie");
     if !object.service_ports_http_tunnel().is_empty() {
         torrc = torrc.http_tunnel_port("0.0.0.0:1080");
     }
@@ -1115,6 +1119,9 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
                 // data directory
                 "mkdir -p $TOR_TMP_DIR/home/.tor",
                 "chmod 700 $TOR_TMP_DIR/home/.tor",
+                // control socket
+                "mkdir -p /run/tor/control",
+                "chmod 700 /run/tor/control",
                 // executable
                 "tor -f $TOR_TMP_DIR/usr/local/etc/tor/torrc",
             ]
@@ -1191,6 +1198,13 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             volume_mount.mount_path = "/opt/tor-operator".into();
             volume_mount.read_only = Some(true);
         }
+
+        {
+            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "run-tor");
+            volume_mount.name = "run-tor".to_string();
+            volume_mount.mount_path = "/run/tor".into();
+            volume_mount.read_only = Some(false);
+        }
     }
 
     for container in &mut containers {
@@ -1265,6 +1279,12 @@ fn generate_deployment_volumes(object: &TorProxy) -> Vec<Volume> {
     {
         let volume = vec_get_or_insert(&mut volumes, |f| f.name == "opt-tor-operator");
         volume.name = "opt-tor-operator".to_string();
+        volume.empty_dir = Some(EmptyDirVolumeSource::default());
+    }
+
+    {
+        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "run-tor");
+        volume.name = "run-tor".to_string();
         volume.empty_dir = Some(EmptyDirVolumeSource::default());
     }
 
@@ -1409,7 +1429,13 @@ mod tests {
 
         let torrc = generate_torrc(object).unwrap();
 
-        assert_eq!(r"DataDirectory ${TOR_TMP_DIR}/home/.tor", torrc.to_string());
+        assert_eq!(
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie",
+            torrc.to_string()
+        );
     }
 
     #[test]
@@ -1433,6 +1459,9 @@ mod tests {
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
 HTTPTunnelPort 0.0.0.0:1080",
             torrc.to_string()
         );
@@ -1459,6 +1488,9 @@ HTTPTunnelPort 0.0.0.0:1080",
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
 SocksPort 0.0.0.0:9050",
             torrc.to_string()
         );
@@ -1492,6 +1524,9 @@ SocksPort 0.0.0.0:9050",
 
         assert_eq!(
             r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
 HTTPTunnelPort 0.0.0.0:1080
 SocksPort 0.0.0.0:9050",
             torrc.to_string()
@@ -1521,6 +1556,9 @@ SocksPort 0.0.0.0:9050",
 
         let expected = r"MetricsPort ${TOR_METRIC_PORT}
 DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
 SocksPort 0.0.0.0:9050";
 
         assert_eq!(
@@ -1567,6 +1605,9 @@ SocksPort 0.0.0.0:9050";
         assert_eq!(
             r"MetricsPort ${TOR_METRIC_PORT}
 DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
 SocksPort 0.0.0.0:9050
 SocksPolicy accept *
 ",
@@ -1947,6 +1988,31 @@ SocksPolicy accept *
     }
 
     #[test]
+    fn generate_deployment_containers_default_returns_run_tor_mount() {
+        // Arrange
+        let object = &TorProxy::default();
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers
+            .iter()
+            .find(|f| f.name == "tor")
+            .and_then(|f| f.volume_mounts.as_ref())
+            .and_then(|f| f.iter().find(|f| f.name == "run-tor"));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Some(&VolumeMount {
+                mount_path: "/run/tor".into(),
+                name: "run-tor".into(),
+                read_only: Some(false),
+                ..Default::default()
+            })
+        );
+    }
+
+    #[test]
     fn generate_deployment_init_containers_customer_tor_operator_returns_merged() {
         // Arrange
         let resources = ResourceRequirements {
@@ -1989,5 +2055,31 @@ SocksPolicy accept *
 
         // Assert
         assert_eq!(actual, vec![tor_operator_init_container(None)]);
+    }
+
+    #[test]
+    fn generate_deployment_volumes_default_returns_run_tor() {
+        // Arrange
+        let object = &TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let volumes = generate_deployment_volumes(object);
+        let actual = volumes.iter().find(|f| f.name == "run-tor");
+
+        // Assert
+        assert_eq!(
+            actual,
+            Some(&Volume {
+                empty_dir: Some(EmptyDirVolumeSource::default()),
+                name: "run-tor".into(),
+                ..Default::default()
+            })
+        );
     }
 }

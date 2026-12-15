@@ -7,6 +7,8 @@
 - Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (all kinds)
 - `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
 - Pods pull the operator's image for an init container: from a private registry, set `spec.deployment.imagePullSecrets`. (OnionBalance, OnionService, TorIngress, TorProxy)
+- Cookie authentication is on by default for every control listener, including a `ControlPort` in the torrc template. (OnionBalance, OnionService, TorIngress, TorProxy)
+- Generated torrc no longer has `ControlPort 127.0.0.1:6666`. (OnionBalance, TorIngress)
 
 ### Added
 
@@ -16,6 +18,7 @@
 - `Ready` events, and `Warning` events when a resource becomes not ready. (all kinds)
 - `KeyGenerated` and `KeyReplaced` events. (OnionKey)
 - `tor_operator_resource_condition` metric.
+- Control socket at `/run/tor/control/socket`, for your own containers to control tor. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `--tor-operator-image-*` options for the operator's own image.
 
 ### Changed
