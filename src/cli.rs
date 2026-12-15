@@ -167,7 +167,7 @@ pub fn parse() -> CliArgs {
     CliArgs::parse()
 }
 
-#[allow(clippy::module_name_repetitions)]
+#[allow(clippy::large_enum_variant, clippy::module_name_repetitions)]
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {
     /// Controller
@@ -253,6 +253,26 @@ pub struct ControllerRunArgs {
         default_value = "ghcr.io/agabani/tor-operator:tor-0.4.9.18.0"
     )]
     tor_image_uri: String,
+
+    /// Tor Operator image pull policy
+    #[arg(long, env, default_value = "IfNotPresent")]
+    pub tor_operator_image_pull_policy: String,
+
+    /// Tor Operator image repository
+    #[arg(long, env)]
+    tor_operator_image_repository: Option<String>,
+
+    /// Tor Operator image tag
+    #[arg(long, env)]
+    tor_operator_image_tag: Option<String>,
+
+    /// Tor Operator image uri
+    #[arg(
+        long,
+        env,
+        default_value = concat!("ghcr.io/agabani/tor-operator:", env!("CARGO_PKG_VERSION"))
+    )]
+    tor_operator_image_uri: String,
 }
 
 impl ControllerRunArgs {
@@ -271,6 +291,15 @@ impl ControllerRunArgs {
             &self.tor_image_uri,
             self.tor_image_repository.as_deref(),
             self.tor_image_tag.as_deref(),
+        )
+    }
+
+    #[must_use]
+    pub fn tor_operator_image_uri(&self) -> String {
+        image_uri(
+            &self.tor_operator_image_uri,
+            self.tor_operator_image_repository.as_deref(),
+            self.tor_operator_image_tag.as_deref(),
         )
     }
 }
@@ -454,7 +483,29 @@ impl std::str::FromStr for TorCheckArgsTorControlPort {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{TorCheckArgsTorControlPort, image_uri};
+    use super::{ControllerRunArgs, TorCheckArgsTorControlPort, image_uri};
+
+    fn controller_run_args(
+        tor_operator_image_repository: Option<&str>,
+        tor_operator_image_tag: Option<&str>,
+    ) -> ControllerRunArgs {
+        ControllerRunArgs {
+            onion_balance_image_pull_policy: "onion-balance-pull-policy".to_string(),
+            onion_balance_image_repository: None,
+            onion_balance_image_tag: None,
+            onion_balance_image_uri: "onion-balance:tag".to_string(),
+            host: "host".to_string(),
+            port: 1,
+            tor_image_pull_policy: "tor-pull-policy".to_string(),
+            tor_image_repository: None,
+            tor_image_tag: None,
+            tor_image_uri: "tor:tag".to_string(),
+            tor_operator_image_pull_policy: "tor-operator-pull-policy".to_string(),
+            tor_operator_image_repository: tor_operator_image_repository.map(str::to_string),
+            tor_operator_image_tag: tor_operator_image_tag.map(str::to_string),
+            tor_operator_image_uri: "tor-operator:tag".to_string(),
+        }
+    }
 
     #[test]
     fn image_uri_digest_and_repository_returns_repository_overridden() {
@@ -592,5 +643,29 @@ mod tests {
             ))),
             actual
         );
+    }
+
+    #[test]
+    fn tor_operator_image_uri_repository_and_tag_returns_overridden() {
+        // Arrange
+        let args = controller_run_args(Some("repository"), Some("version"));
+
+        // Act
+        let actual = args.tor_operator_image_uri();
+
+        // Assert
+        assert_eq!(actual, "repository:version");
+    }
+
+    #[test]
+    fn tor_operator_image_uri_unset_returns_uri() {
+        // Arrange
+        let args = controller_run_args(None, None);
+
+        // Act
+        let actual = args.tor_operator_image_uri();
+
+        // Assert
+        assert_eq!(actual, "tor-operator:tag");
     }
 }
