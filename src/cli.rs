@@ -397,6 +397,9 @@ pub struct TorArgs {
 pub enum TorCommands {
     /// Check a condition of a running Tor, exiting 0 if it holds and 1 if not
     Check(TorCheckArgs),
+
+    /// Wait until a condition of a running Tor holds, checking every second
+    Wait(TorCheckArgs),
 }
 
 #[derive(Args, Debug)]
