@@ -11,13 +11,16 @@ use k8s_openapi::{
         },
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
-    apimachinery::pkg::apis::meta::v1::{Condition, LabelSelector, Time},
+    apimachinery::pkg::apis::meta::v1::{Condition, LabelSelector},
     jiff::Timestamp,
 };
 use kube::{
-    Client, CustomResource, CustomResourceExt, Resource,
-    core::ObjectMeta,
-    runtime::{Controller, controller::Action, watcher::Config as WatcherConfig},
+    Client, CustomResource, CustomResourceExt, Resource, ResourceExt,
+    core::{ObjectMeta, PartialObjectMeta},
+    runtime::{
+        Controller, controller::Action, events::Recorder, reflector::ObjectRef,
+        watcher::Config as WatcherConfig,
+    },
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -26,13 +29,13 @@ use crate::{
     Error, Result,
     collections::vec_get_or_insert,
     kubernetes::{
-        self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
-        Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
-        Torrc as KubernetesTorrc, TorrcTemplateEngine, error_policy, owned_watcher_config,
-        pod_security_context, tor_env,
+        self, Annotations, Api, ConditionsExt, ErrorBackoff, Failure, Labels, Object, Problem,
+        ReadyEvent, Reason, Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
+        Torrc as KubernetesTorrc, TorrcTemplateEngine, conditions, deployment_outcome,
+        error_policy, owned_watcher_config, pod_security_context, publish_event, tor_env,
     },
     metrics::Metrics,
-    onion_key::OnionKey,
+    onion_key::{OnionKey, onion_key_outcome},
     tor::{Hostname, OBConfig, Torrc, TorrcTemplateError},
 };
 
@@ -58,8 +61,10 @@ use crate::{
     namespaced,
     printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the OnionService", "jsonPath":".status.hostname"}"#,
     printcolumn = r#"{"name":"OnionBalance Hostname", "type":"string", "description":"The hostname of the OnionBalance", "jsonPath":".spec.onionBalance.onionKey.hostname"}"#,
-    printcolumn = r#"{"name":"State", "type":"string", "description":"Human readable description of state", "jsonPath":".status.summary.Initialized"}"#,
+    printcolumn = r#"{"name":"Ready", "type":"string", "description":"Whether the OnionService is ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].status"}"#,
+    printcolumn = r#"{"name":"Reason", "type":"string", "description":"Why the OnionService is or isn't ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].reason"}"#,
     printcolumn = r#"{"name":"Age", "type":"date", "jsonPath":".metadata.creationTimestamp"}"#,
+    printcolumn = r#"{"name":"Message", "type":"string", "description":"Details of the Ready condition", "priority":1, "jsonPath":".status.conditions[?(@.type==\"Ready\")].message"}"#,
     status = "OnionServiceStatus",
     version = "v1"
 )]
@@ -132,6 +137,9 @@ pub struct OnionServiceSpecDeployment {
     /// `NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>
     pub node_selector: Option<std::collections::BTreeMap<String, String>>,
 
+    /// The maximum time in seconds for a deployment to make progress before it is considered to be failed. The deployment controller will continue to process failed deployments and a condition with a `ProgressDeadlineExceeded` reason will be surfaced in the deployment status. Note that progress will not be estimated during the time a deployment is paused. Defaults to 600s.
+    pub progress_deadline_seconds: Option<i32>,
+
     /// `SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field.
     pub security_context: Option<PodSecurityContext>,
 
@@ -190,30 +198,32 @@ pub struct OnionServiceSpecHiddenServicePort {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceStatus {
-    /// Represents the latest available observations of a deployment's current state.
+    /// Conditions describing the state of the `OnionService`.
     ///
-    /// ### Initialized
+    /// `Ready` is always present. `Reconciling` and `Stalled` are present only
+    /// when `True`.
     ///
-    /// `OnionKeyNotFound`, `OnionKeyHostnameNotFound`, `TorrcTemplateInvalid`, `Initialized`
-    ///
-    /// ### `OnionKey`
-    ///
-    /// `NotFound`, `HostnameNotFound`, `Ready`
-    ///
-    /// ### Torrc
-    ///
-    /// `TemplateInvalid`, `Ready`
+    /// - `Ready=True`: ready.
+    /// - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
+    ///   by itself. Reasons: `OnionKeyPending`, `RolloutInProgress`,
+    ///   `WaitingForReplicas`.
+    /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
+    ///   a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
+    ///   `ReplicaFailure`, `Unavailable`, `ReconcileError`.
+    /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
+    ///   `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`,
+    ///   `ProgressDeadlineExceeded`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
-    /// `OnionKey` hostname.
+    /// The onion hostname being served.
     ///
-    /// The hostname is only populated once the `OnionKey` is ready.
+    /// Set once the `OnionKey` is ready, and kept while it is not.
     pub hostname: Option<String>,
 
-    /// Represents the latest available observations of a deployment's current state.
-    #[serde(default)]
-    pub summary: BTreeMap<String, String>,
+    /// The `metadata.generation` this status was computed from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_generation: Option<i64>,
 }
 
 impl OnionService {
@@ -329,6 +339,14 @@ impl OnionService {
     }
 
     #[must_use]
+    pub fn deployment_progress_deadline_seconds(&self) -> Option<i32> {
+        self.spec
+            .deployment
+            .as_ref()
+            .and_then(|f| f.progress_deadline_seconds)
+    }
+
+    #[must_use]
     pub fn deployment_security_context(&self) -> PodSecurityContext {
         pod_security_context(
             self.spec
@@ -410,8 +428,10 @@ impl OnionService {
     }
 
     #[must_use]
-    pub fn status_conditions(&self) -> Option<&Vec<Condition>> {
-        self.status.as_ref().map(|f| f.conditions.as_ref())
+    pub fn status_conditions(&self) -> &[Condition] {
+        self.status
+            .as_ref()
+            .map_or(&[], |status| &status.conditions)
     }
 }
 
@@ -467,31 +487,56 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     metrics.kubernetes_api_usage_count::<OnionService>("watch");
     metrics.kubernetes_api_usage_count::<ConfigMap>("watch");
     metrics.kubernetes_api_usage_count::<Deployment>("watch");
-    Controller::new(
+    metrics.kubernetes_api_usage_count::<OnionKey>("watch");
+
+    let controller = Controller::new(
         kube::Api::<OnionService>::all(client.clone()),
         WatcherConfig::default(),
-    )
-    .owns(
-        kube::Api::<ConfigMap>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<Deployment>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .shutdown_on_signal()
-    .run(
-        reconciler,
-        error_policy,
-        Arc::new(Context {
-            client,
-            config,
-            error_backoff: ErrorBackoff::default(),
-            metrics,
-        }),
-    )
-    .for_each(|_| async {})
-    .await;
+    );
+    let store = controller.store();
+
+    controller
+        .owns(
+            kube::Api::<ConfigMap>::all(client.clone()),
+            owned_watcher_config(),
+        )
+        .owns(
+            kube::Api::<Deployment>::all(client.clone()),
+            owned_watcher_config(),
+        )
+        .watches(
+            kube::Api::<PartialObjectMeta<OnionKey>>::all(client.clone()),
+            WatcherConfig::default(),
+            move |onion_key| onion_services_referencing(&onion_key, &store.state()),
+        )
+        .shutdown_on_signal()
+        .run(
+            reconciler,
+            error_policy,
+            Arc::new(Context {
+                client: client.clone(),
+                config,
+                error_backoff: ErrorBackoff::default(),
+                metrics,
+                recorder: Recorder::new(client, "tor-operator".into()),
+            }),
+        )
+        .for_each(|_| async {})
+        .await;
+}
+
+fn onion_services_referencing(
+    onion_key: &PartialObjectMeta<OnionKey>,
+    onion_services: &[Arc<OnionService>],
+) -> Vec<ObjectRef<OnionService>> {
+    onion_services
+        .iter()
+        .filter(|onion_service| {
+            onion_service.namespace() == onion_key.namespace()
+                && Some(&onion_service.spec.onion_key.name) == onion_key.metadata.name.as_ref()
+        })
+        .map(|onion_service| ObjectRef::from_obj(onion_service.as_ref()))
+        .collect()
 }
 
 /*
@@ -504,6 +549,7 @@ struct Context {
     config: Config,
     error_backoff: ErrorBackoff,
     metrics: Metrics,
+    recorder: Recorder,
 }
 
 impl kubernetes::Context for Context {
@@ -522,103 +568,74 @@ impl kubernetes::Context for Context {
  * ============================================================================
  */
 struct State {
-    onion_key: Result<Box<OnionKey>, OnionKeyError>,
-    torrc: Result<Torrc, TorrcTemplateError>,
+    applied: Result<Applied, Failure>,
+    torrc: Result<(), TorrcTemplateError>,
 }
 
-enum OnionKeyError {
-    HostnameNotFound,
-    NotFound,
+struct Applied {
+    deployment: Option<Deployment>,
+    onion_key: Result<OnionKey, Problem>,
 }
 
 impl State {
     fn action(&self) -> Action {
-        match self.onion_key {
-            Err(_) => Action::requeue(Duration::from_secs(5)),
-            Ok(_) => Action::requeue(Duration::from_hours(1)),
+        if self
+            .applied
+            .as_ref()
+            .is_ok_and(|applied| applied.onion_key.is_ok())
+        {
+            Action::requeue(Duration::from_hours(1))
+        } else {
+            Action::requeue(Duration::from_secs(5))
         }
     }
 
-    fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        let mut conditions = vec![];
-        let now = Timestamp::now();
+    fn conditions(&self, object: &OnionService, now: Timestamp) -> Vec<Condition> {
+        let generation = object.meta().generation;
 
-        match &self.onion_key {
-            Err(OnionKeyError::HostnameNotFound) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The OnionKey does not have a hostname.".into(),
-                    observed_generation: generation,
-                    reason: "HostnameNotFound".into(),
-                    status: "False".into(),
-                    type_: "OnionKey".into(),
-                });
+        let applied = match &self.applied {
+            Ok(applied) => applied,
+            Err(failure) => {
+                return conditions(std::slice::from_ref(&failure.problem), "", generation, now);
             }
-            Err(OnionKeyError::NotFound) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The OnionKey was not found.".into(),
-                    observed_generation: generation,
-                    reason: "NotFound".into(),
-                    status: "False".into(),
-                    type_: "OnionKey".into(),
-                });
-            }
-            Ok(_) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The OnionKey is ready.".into(),
-                    observed_generation: generation,
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "OnionKey".into(),
-                });
-            }
+        };
+
+        let mut problems = vec![];
+
+        if let Err(problem) = &applied.onion_key {
+            problems.push(problem.clone());
         }
 
-        match &self.torrc {
-            Err(error) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: format!("The torrc template is invalid: {error}."),
-                    observed_generation: generation,
-                    reason: "TemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Torrc".into(),
-                });
-            }
-            Ok(_) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The torrc is ready.".into(),
-                    observed_generation: generation,
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "Torrc".into(),
-                });
-            }
+        if let Err(error) = &self.torrc {
+            problems.push(Problem::new(
+                Reason::TorrcTemplateInvalid,
+                format!("The torrc template is invalid: {error}."),
+            ));
         }
 
-        conditions.push(match conditions.iter().find(|f| f.status == "False") {
-            Some(condition) => Condition {
-                last_transition_time: Time(now),
-                message: condition.message.clone(),
-                observed_generation: generation,
-                reason: format!("{}{}", condition.type_, condition.reason),
-                status: "False".into(),
-                type_: "Initialized".into(),
-            },
-            None => Condition {
-                last_transition_time: Time(now),
-                message: "The OnionService is initialized.".into(),
-                observed_generation: generation,
-                reason: "Initialized".into(),
-                status: "True".into(),
-                type_: "Initialized".into(),
-            },
-        });
+        let deployment_name = object.deployment_name();
 
-        conditions
+        if !problems.is_empty() {
+            let serving = applied
+                .deployment
+                .as_ref()
+                .and_then(|deployment| deployment.status.as_ref())
+                .and_then(|status| status.available_replicas)
+                .is_some_and(|available| available > 0);
+            let current = if serving {
+                format!(
+                    "Deployment \"{deployment_name}\" is still serving the previous configuration."
+                )
+            } else {
+                String::new()
+            };
+            return conditions(&problems, &current, generation, now);
+        }
+
+        match deployment_outcome(&deployment_name, applied.deployment.as_ref()) {
+            Ok(ready_message) => conditions(&[], &ready_message, generation, now),
+            Err(problem) => conditions(&[problem], "", generation, now),
+        }
     }
 }
 
@@ -627,6 +644,10 @@ impl State {
  * Reconciler
  * ============================================================================
  */
+#[expect(
+    clippy::too_many_lines,
+    reason = "applies every child in sequence; kept flat on purpose"
+)]
 #[tracing::instrument(skip_all)]
 async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Action> {
     let _timer = ctx
@@ -642,66 +663,109 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
 
-    // OnionKey
-    let onion_key = reconcile_onion_key(
-        &Api::new(
-            kube::Api::namespaced(ctx.client.clone(), &namespace),
-            ctx.metrics.clone(),
-        ),
-        &object,
-    )
-    .await?;
-
-    if let Ok(onion_key) = &onion_key
-        && let Ok(torrc) = &torrc
-    {
-        let annotations = Annotations::new()
-            .add_opt(onion_key.hostname().as_ref())
-            .add_opt(ob_config.as_ref())
-            .add(torrc);
-
-        // ConfigMap
-        reconcile_config_map(
+    let applied: Result<_, Failure> = async {
+        // OnionKey
+        let onion_key = reconcile_onion_key(
             &Api::new(
                 kube::Api::namespaced(ctx.client.clone(), &namespace),
                 ctx.metrics.clone(),
             ),
             &object,
-            &annotations,
-            &labels,
-            torrc,
-            ob_config.as_ref(),
         )
         .await?;
 
-        // Deployment
-        reconcile_deployment(
+        let deployment = if let Ok(onion_key) = &onion_key
+            && let Ok(torrc) = &torrc
+        {
+            let annotations = Annotations::new()
+                .add_opt(onion_key.hostname().as_ref())
+                .add_opt(ob_config.as_ref())
+                .add(torrc);
+
+            // ConfigMap
+            reconcile_config_map(
+                &Api::new(
+                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    ctx.metrics.clone(),
+                ),
+                &object,
+                &annotations,
+                &labels,
+                torrc,
+                ob_config.as_ref(),
+            )
+            .await?;
+
+            // Deployment
+            reconcile_deployment(
+                &Api::new(
+                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    ctx.metrics.clone(),
+                ),
+                &ctx.config,
+                &object,
+                &annotations,
+                &labels,
+                &selector_labels,
+                onion_key,
+            )
+            .await?
+        } else {
+            Api::<Deployment>::new(
+                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                ctx.metrics.clone(),
+            )
+            .get_opt(&object.deployment_name())
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
+            .ok()
+            .flatten()
+        };
+
+        Ok(Applied {
+            deployment,
+            onion_key,
+        })
+    }
+    .await;
+
+    let applied = match applied {
+        Ok(applied) => Ok(applied),
+        Err(failure) => {
+            if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) {
+                return Err(failure.error);
+            }
+
+            Err(failure)
+        }
+    };
+
+    // OnionService
+    let state = State {
+        applied,
+        torrc: torrc.map(|_| ()),
+    };
+
+    let reported = state.applied.as_ref().is_err_and(|failure| {
+        failure.is_reported(object.status_conditions(), object.meta().generation)
+    });
+
+    if !reported {
+        reconcile_onion_service(
             &Api::new(
                 kube::Api::namespaced(ctx.client.clone(), &namespace),
                 ctx.metrics.clone(),
             ),
-            &ctx.config,
+            &ctx.recorder,
             &object,
-            &annotations,
-            &labels,
-            &selector_labels,
-            onion_key,
+            &state,
         )
         .await?;
     }
 
-    // OnionService
-    let state = State { onion_key, torrc };
-
-    reconcile_onion_service(
-        &Api::new(
-            kube::Api::namespaced(ctx.client.clone(), &namespace),
-            ctx.metrics.clone(),
-        ),
-        &object,
-        &state,
-    )
-    .await?;
+    if let Err(failure) = state.applied {
+        return Err(failure.error);
+    }
 
     ctx.error_backoff.reset(object.as_ref());
 
@@ -713,16 +777,13 @@ async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> Result<Acti
 async fn reconcile_onion_key(
     api: &Api<OnionKey>,
     object: &OnionService,
-) -> Result<Result<Box<OnionKey>, OnionKeyError>> {
-    let Some(onion_key) = api.get_opt(&object.onion_key_name()).await? else {
-        return Ok(Err(OnionKeyError::NotFound));
-    };
+) -> Result<Result<OnionKey, Problem>, Failure> {
+    let onion_key = api
+        .get_opt(&object.onion_key_name())
+        .await
+        .map_err(|error| Failure::new("OnionKey", &object.onion_key_name(), error))?;
 
-    if onion_key.hostname().is_none() {
-        return Ok(Err(OnionKeyError::HostnameNotFound));
-    }
-
-    Ok(Ok(Box::new(onion_key)))
+    Ok(onion_key_outcome(&object.onion_key_name(), onion_key))
 }
 
 async fn reconcile_config_map(
@@ -732,17 +793,14 @@ async fn reconcile_config_map(
     labels: &Labels,
     torrc: &Torrc,
     ob_config: Option<&OBConfig>,
-) -> Result<()> {
-    api.sync(
-        object,
-        [(
-            (),
-            generate_config_map(object, annotations, labels, ob_config, torrc)?,
-        )]
-        .into(),
-    )
-    .await
-    .map(|_| ())
+) -> Result<(), Failure> {
+    let failed = |error| Failure::new("ConfigMap", &object.config_map_name(), error);
+    let config_map =
+        generate_config_map(object, annotations, labels, ob_config, torrc).map_err(failed)?;
+    api.sync(object, [((), config_map)].into())
+        .await
+        .map_err(failed)?;
+    Ok(())
 }
 
 async fn reconcile_deployment(
@@ -753,56 +811,56 @@ async fn reconcile_deployment(
     labels: &Labels,
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
-) -> Result<()> {
-    api.sync(
+) -> Result<Option<Deployment>, Failure> {
+    let failed = |error| Failure::new("Deployment", &object.deployment_name(), error);
+    let deployment = generate_deployment(
         object,
-        [(
-            (),
-            generate_deployment(
-                object,
-                config,
-                annotations,
-                labels,
-                selector_labels,
-                onion_key,
-            )?,
-        )]
-        .into(),
+        config,
+        annotations,
+        labels,
+        selector_labels,
+        onion_key,
     )
-    .await
-    .map(|_| ())
+    .map_err(failed)?;
+    let mut deployments = api
+        .sync(object, [((), deployment)].into())
+        .await
+        .map_err(failed)?;
+    Ok(deployments.remove(&()))
 }
 
 async fn reconcile_onion_service(
     api: &Api<OnionService>,
+    recorder: &Recorder,
     object: &OnionService,
     state: &State,
 ) -> Result<()> {
-    let conditions = object
-        .status_conditions()
-        .unwrap_or(&Vec::new())
-        .merge_from(&state.conditions(object.meta().generation));
+    let previous = object.status_conditions();
 
-    let summary = conditions
-        .iter()
-        .fold(BTreeMap::new(), |mut summary, condition| {
-            summary.insert(condition.type_.clone(), condition.reason.clone());
-            summary
-        });
-
-    api.update_status(
-        object,
-        &OnionServiceStatus {
-            conditions,
-            hostname: if let Ok(onion_key) = &state.onion_key {
-                onion_key.hostname().as_ref().map(ToString::to_string)
-            } else {
-                None
-            },
-            summary,
+    let status = OnionServiceStatus {
+        conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
+        hostname: if let Ok(Applied {
+            onion_key: Ok(onion_key),
+            ..
+        }) = &state.applied
+        {
+            onion_key.hostname().as_ref().map(ToString::to_string)
+        } else {
+            object
+                .status
+                .as_ref()
+                .and_then(|status| status.hostname.clone())
         },
-    )
-    .await
+        observed_generation: object.meta().generation,
+    };
+
+    api.update_status(object, &status).await?;
+
+    if let Some(event) = ReadyEvent::between(previous, &status.conditions) {
+        publish_event(recorder, object, &event.into()).await;
+    }
+
+    Ok(())
 }
 
 fn generate_ob_config(object: &OnionService) -> Option<OBConfig> {
@@ -896,6 +954,7 @@ fn generate_deployment(
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
+            progress_deadline_seconds: object.deployment_progress_deadline_seconds(),
             replicas: Some(1),
             selector: LabelSelector {
                 match_labels: Some(selector_labels.into()),
@@ -1110,7 +1169,13 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
 
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::{
+        api::apps::v1::{DeploymentCondition, DeploymentStatus},
+        apimachinery::pkg::apis::meta::v1::Time,
+    };
+
     use super::*;
+    use crate::onion_key::{OnionKeySpec, OnionKeySpecSecret};
 
     #[test]
     fn config_default() {
@@ -1341,6 +1406,424 @@ HiddenServicePort 80 example:80
 HiddenServicePort 443 example:443
 HiddenServiceMaxStreams 32",
             torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn onion_services_referencing_same_namespace_and_name_returns_the_onion_service() {
+        // Arrange
+        let onion_key = PartialObjectMeta {
+            metadata: ObjectMeta {
+                name: Some("web-key".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onion_services = vec![Arc::new(OnionService {
+            metadata: ObjectMeta {
+                name: Some("web".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            spec: OnionServiceSpec {
+                onion_key: OnionServiceSpecOnionKey {
+                    name: "web-key".into(),
+                },
+                ..Default::default()
+            },
+            status: None,
+        })];
+
+        // Act
+        let actual = onion_services_referencing(&onion_key, &onion_services);
+
+        // Assert
+        assert_eq!(actual, vec![ObjectRef::new("web").within("shop")]);
+    }
+
+    #[test]
+    fn onion_services_referencing_other_namespace_returns_nothing() {
+        // Arrange
+        let onion_key = PartialObjectMeta {
+            metadata: ObjectMeta {
+                name: Some("web-key".into()),
+                namespace: Some("blog".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onion_services = vec![Arc::new(OnionService {
+            metadata: ObjectMeta {
+                name: Some("web".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            spec: OnionServiceSpec {
+                onion_key: OnionServiceSpecOnionKey {
+                    name: "web-key".into(),
+                },
+                ..Default::default()
+            },
+            status: None,
+        })];
+
+        // Act
+        let actual = onion_services_referencing(&onion_key, &onion_services);
+
+        // Assert
+        assert_eq!(actual, vec![]);
+    }
+
+    #[test]
+    fn onion_services_referencing_other_name_returns_nothing() {
+        // Arrange
+        let onion_key = PartialObjectMeta {
+            metadata: ObjectMeta {
+                name: Some("blog-key".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onion_services = vec![Arc::new(OnionService {
+            metadata: ObjectMeta {
+                name: Some("web".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            spec: OnionServiceSpec {
+                onion_key: OnionServiceSpecOnionKey {
+                    name: "web-key".into(),
+                },
+                ..Default::default()
+            },
+            status: None,
+        })];
+
+        // Act
+        let actual = onion_services_referencing(&onion_key, &onion_services);
+
+        // Assert
+        assert_eq!(actual, vec![]);
+    }
+
+    #[test]
+    fn conditions_failure_returns_only_the_failure() {
+        // Arrange
+        let state = State {
+            applied: Err(Failure {
+                error: crate::Error::MissingObjectKey("uid"),
+                problem: Problem::new(
+                    Reason::ApplyRejected,
+                    "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.",
+                ),
+            }),
+            torrc: Ok(()),
+        };
+        let object = OnionService {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("web".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.".into(),
+                    observed_generation: Some(3),
+                    reason: "ApplyRejected".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.".into(),
+                    observed_generation: Some(3),
+                    reason: "ApplyRejected".into(),
+                    status: "True".into(),
+                    type_: "Stalled".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_onion_key_not_found_and_invalid_torrc_returns_ready_false_and_stalled_with_both_problems()
+     {
+        // Arrange
+        let state = State {
+            applied: Ok(Applied {
+                deployment: None,
+                onion_key: Err(Problem::new(
+                    Reason::OnionKeyNotFound,
+                    "OnionKey \"web-key\" was not found.",
+                )),
+            }),
+            torrc: Err(TorrcTemplateError::PlaceholderNotFound),
+        };
+        let object = OnionService {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("web".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found.".into(),
+                    observed_generation: Some(3),
+                    reason: "TorrcTemplateInvalid".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found.".into(),
+                    observed_generation: Some(3),
+                    reason: "TorrcTemplateInvalid".into(),
+                    status: "True".into(),
+                    type_: "Stalled".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_onion_key_pending_with_available_deployment_returns_the_still_serving_sentence() {
+        // Arrange
+        let state = State {
+            applied: Ok(Applied {
+                deployment: Some(Deployment {
+                    metadata: ObjectMeta {
+                        generation: Some(1),
+                        ..Default::default()
+                    },
+                    spec: Some(DeploymentSpec {
+                        replicas: Some(1),
+                        ..Default::default()
+                    }),
+                    status: Some(DeploymentStatus {
+                        available_replicas: Some(1),
+                        conditions: Some(vec![DeploymentCondition {
+                            reason: Some("NewReplicaSetAvailable".into()),
+                            status: "True".into(),
+                            type_: "Progressing".into(),
+                            ..Default::default()
+                        }]),
+                        observed_generation: Some(1),
+                        replicas: Some(1),
+                        updated_replicas: Some(1),
+                        ..Default::default()
+                    }),
+                }),
+                onion_key: Err(Problem::new(
+                    Reason::OnionKeyPending,
+                    "OnionKey \"web-key\" has not observed the latest change yet.",
+                )),
+            }),
+            torrc: Ok(()),
+        };
+        let object = OnionService {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("web".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "OnionKey \"web-key\" has not observed the latest change yet. Deployment \"web\" is still serving the previous configuration.".into(),
+                    observed_generation: Some(3),
+                    reason: "OnionKeyPending".into(),
+                    status: "Unknown".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "OnionKey \"web-key\" has not observed the latest change yet. Deployment \"web\" is still serving the previous configuration.".into(),
+                    observed_generation: Some(3),
+                    reason: "OnionKeyPending".into(),
+                    status: "True".into(),
+                    type_: "Reconciling".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_unavailable_deployment_returns_ready_false_and_reconciling() {
+        // Arrange
+        let onion_key = OnionKey {
+            metadata: ObjectMeta::default(),
+            spec: OnionKeySpec {
+                auto_generate: false,
+                secret: OnionKeySpecSecret {
+                    annotations: None,
+                    labels: None,
+                    name: "web-key".into(),
+                },
+            },
+            status: None,
+        };
+        let state = State {
+            applied: Ok(Applied {
+                deployment: Some(Deployment {
+                    metadata: ObjectMeta {
+                        generation: Some(1),
+                        ..Default::default()
+                    },
+                    spec: Some(DeploymentSpec {
+                        replicas: Some(1),
+                        ..Default::default()
+                    }),
+                    status: Some(DeploymentStatus {
+                        conditions: Some(vec![DeploymentCondition {
+                            reason: Some("NewReplicaSetAvailable".into()),
+                            status: "True".into(),
+                            type_: "Progressing".into(),
+                            ..Default::default()
+                        }]),
+                        observed_generation: Some(1),
+                        replicas: Some(1),
+                        updated_replicas: Some(1),
+                        ..Default::default()
+                    }),
+                }),
+                onion_key: Ok(onion_key),
+            }),
+            torrc: Ok(()),
+        };
+        let object = OnionService {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("web".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Deployment \"web\" has 0/1 available replicas.".into(),
+                    observed_generation: Some(3),
+                    reason: "Unavailable".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Deployment \"web\" has 0/1 available replicas.".into(),
+                    observed_generation: Some(3),
+                    reason: "Unavailable".into(),
+                    status: "True".into(),
+                    type_: "Reconciling".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_available_deployment_returns_ready_true_with_its_message() {
+        // Arrange
+        let onion_key = OnionKey {
+            metadata: ObjectMeta::default(),
+            spec: OnionKeySpec {
+                auto_generate: false,
+                secret: OnionKeySpecSecret {
+                    annotations: None,
+                    labels: None,
+                    name: "web-key".into(),
+                },
+            },
+            status: None,
+        };
+        let state = State {
+            applied: Ok(Applied {
+                deployment: Some(Deployment {
+                    metadata: ObjectMeta {
+                        generation: Some(1),
+                        ..Default::default()
+                    },
+                    spec: Some(DeploymentSpec {
+                        replicas: Some(1),
+                        ..Default::default()
+                    }),
+                    status: Some(DeploymentStatus {
+                        available_replicas: Some(1),
+                        conditions: Some(vec![DeploymentCondition {
+                            reason: Some("NewReplicaSetAvailable".into()),
+                            status: "True".into(),
+                            type_: "Progressing".into(),
+                            ..Default::default()
+                        }]),
+                        observed_generation: Some(1),
+                        replicas: Some(1),
+                        updated_replicas: Some(1),
+                        ..Default::default()
+                    }),
+                }),
+                onion_key: Ok(onion_key),
+            }),
+            torrc: Ok(()),
+        };
+        let object = OnionService {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("web".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![Condition {
+                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                message: "Deployment \"web\" has 1/1 available replicas.".into(),
+                observed_generation: Some(3),
+                reason: "Ready".into(),
+                status: "True".into(),
+                type_: "Ready".into(),
+            },]
         );
     }
 }

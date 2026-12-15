@@ -1648,6 +1648,7 @@ fn generate_onion_service(
                         .into(),
                 ),
                 name: Some(object.onion_service_deployment_name(instance).into()),
+                progress_deadline_seconds: None,
                 node_selector: object.onion_service_deployment_node_selector(),
                 security_context: Some(object.onion_service_deployment_security_context()),
                 tolerations: object.onion_service_deployment_tolerations(),
