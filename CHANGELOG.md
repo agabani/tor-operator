@@ -4,19 +4,24 @@
 
 ### Breaking
 
-- Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary` is removed, and the `State` printer column is replaced by `Ready` and `Reason`. (OnionKey)
+- Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (OnionKey, TorProxy)
 - `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
 
 ### Added
 
-- `status.observedGeneration`. (OnionKey)
-- `Ready` events, and `Warning` events when a resource becomes not ready. (OnionKey)
+- `status.observedGeneration`. (OnionKey, TorProxy)
+- `status.availableReplicas` and an `Available` printer column. (TorProxy)
+- `progressDeadlineSeconds` Deployment setting, past which the resource is `Stalled`. (TorProxy)
+- `Ready` events, and `Warning` events when a resource becomes not ready. (OnionKey, TorProxy)
 - `KeyGenerated` and `KeyReplaced` events. (OnionKey)
 - `--tor-operator-image-*` options for the operator's own image.
 
 ### Changed
 
 - Status updates when a referenced Secret changes. (OnionKey)
+- Status message says when the previous configuration is still being served. (TorProxy)
+- `status.hostname` is kept when the ports are removed. (TorProxy)
+- `status.replicas` is the observed number of replicas. (TorProxy)
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.

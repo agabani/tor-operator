@@ -1,8 +1,4 @@
-use std::{
-    collections::{BTreeMap, HashMap},
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use futures::StreamExt;
 use k8s_openapi::{
@@ -21,7 +17,7 @@ use k8s_openapi::{
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
     apimachinery::pkg::{
-        apis::meta::v1::{Condition, LabelSelector, Time},
+        apis::meta::v1::{Condition, LabelSelector},
         util::intstr::IntOrString,
     },
     jiff::Timestamp,
@@ -29,7 +25,7 @@ use k8s_openapi::{
 use kube::{
     Client, CustomResource, CustomResourceExt, Resource,
     core::ObjectMeta,
-    runtime::{Controller, controller::Action, watcher::Config as WatcherConfig},
+    runtime::{Controller, controller::Action, events::Recorder, watcher::Config as WatcherConfig},
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,9 +34,10 @@ use crate::{
     Error, Result,
     collections::vec_get_or_insert,
     kubernetes::{
-        self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
-        Resource as KubernetesResource, ResourceName, SelectorLabels, Torrc as KubernetesTorrc,
-        TorrcTemplateEngine, error_policy, owned_watcher_config, pod_security_context, tor_env,
+        self, Annotations, Api, ConditionsExt, ErrorBackoff, Failure, Labels, Object, Problem,
+        ReadyEvent, Reason, Resource as KubernetesResource, ResourceName, SelectorLabels,
+        Torrc as KubernetesTorrc, TorrcTemplateEngine, conditions, deployment_outcome,
+        error_policy, owned_watcher_config, pod_security_context, publish_event, tor_env,
     },
     metrics::Metrics,
     tor::{Torrc, TorrcTemplateError},
@@ -63,9 +60,12 @@ use crate::{
     kind = "TorProxy",
     namespaced,
     printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the tor proxy", "jsonPath":".status.hostname"}"#,
-    printcolumn = r#"{"name":"Replicas", "type":"number", "description":"Number of replicas", "jsonPath":".status.replicas"}"#,
-    printcolumn = r#"{"name":"State", "type":"string", "description":"Human readable description of state", "jsonPath":".status.summary.Initialized"}"#,
+    printcolumn = r#"{"name":"Replicas", "type":"number", "description":"Number of pods", "jsonPath":".status.replicas"}"#,
+    printcolumn = r#"{"name":"Available", "type":"number", "description":"Number of available pods", "jsonPath":".status.availableReplicas"}"#,
+    printcolumn = r#"{"name":"Ready", "type":"string", "description":"Whether the TorProxy is ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].status"}"#,
+    printcolumn = r#"{"name":"Reason", "type":"string", "description":"Why the TorProxy is or isn't ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].reason"}"#,
     printcolumn = r#"{"name":"Age", "type":"date", "jsonPath":".metadata.creationTimestamp"}"#,
+    printcolumn = r#"{"name":"Message", "type":"string", "description":"Details of the Ready condition", "priority":1, "jsonPath":".status.conditions[?(@.type==\"Ready\")].message"}"#,
     scale = r#"{"specReplicasPath":".spec.deployment.replicas", "statusReplicasPath":".status.replicas", "labelSelectorPath":".status.labelSelector"}"#,
     status = "TorProxyStatus",
     version = "v1"
@@ -133,6 +133,9 @@ pub struct TorProxySpecDeployment {
 
     /// `NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>
     pub node_selector: Option<std::collections::BTreeMap<String, String>>,
+
+    /// The maximum time in seconds for a deployment to make progress before it is considered to be failed. The deployment controller will continue to process failed deployments and a condition with a `ProgressDeadlineExceeded` reason will be surfaced in the deployment status. Note that progress will not be estimated during the time a deployment is paused. Defaults to 600s.
+    pub progress_deadline_seconds: Option<i32>,
 
     /// Number of replicas.
     #[serde(default = "default_deployment_replicas")]
@@ -220,37 +223,41 @@ pub struct TorProxySpecServicePort {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxyStatus {
-    /// Represents the latest available observations of a deployment's current state.
+    /// Number of available pods, from the `Deployment`'s `status.availableReplicas`.
+    #[serde(default)]
+    pub available_replicas: i32,
+
+    /// Conditions describing the state of the `TorProxy`.
     ///
-    /// ### Initialized
+    /// `Ready` is always present. `Reconciling` and `Stalled` are present only
+    /// when `True`.
     ///
-    /// `PortNotFound`, `TorrcTemplateInvalid`, `Initialized`
-    ///
-    /// ### Port
-    ///
-    /// `NotFound`, `Ready`
-    ///
-    /// ### Torrc
-    ///
-    /// `TemplateInvalid`, `Ready`
+    /// - `Ready=True`: ready.
+    /// - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
+    ///   by itself. Reasons: `RolloutInProgress`, `WaitingForReplicas`.
+    /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
+    ///   a change. Reasons: `ReplicaFailure`, `Unavailable`, `ReconcileError`.
+    /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
+    ///   `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`,
+    ///   `ProgressDeadlineExceeded`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
-    /// Hostname.
+    /// The name of the Service to connect to.
     ///
-    /// The hostname is only populated once a port is defined.
+    /// Set once the Service is applied, and kept while it is not.
     pub hostname: Option<String>,
 
     /// Label selector the Horizontal Pod Autoscaler will use to collect metrics.
     #[serde(default)]
     pub label_selector: String,
 
-    /// Number of replicas.
-    pub replicas: i32,
+    /// The `metadata.generation` this status was computed from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_generation: Option<i64>,
 
-    /// Represents the latest available observations of a deployment's current state.
-    #[serde(default)]
-    pub summary: BTreeMap<String, String>,
+    /// Number of pods, from the `Deployment`'s `status.replicas`.
+    pub replicas: i32,
 }
 
 impl TorProxy {
@@ -363,6 +370,14 @@ impl TorProxy {
             .as_ref()
             .and_then(|f| f.node_selector.as_ref())
             .cloned()
+    }
+
+    #[must_use]
+    pub fn deployment_progress_deadline_seconds(&self) -> Option<i32> {
+        self.spec
+            .deployment
+            .as_ref()
+            .and_then(|f| f.progress_deadline_seconds)
     }
 
     #[must_use]
@@ -499,8 +514,10 @@ impl TorProxy {
     }
 
     #[must_use]
-    pub fn status_conditions(&self) -> Option<&Vec<Condition>> {
-        self.status.as_ref().map(|f| f.conditions.as_ref())
+    pub fn status_conditions(&self) -> &[Condition] {
+        self.status
+            .as_ref()
+            .map_or(&[], |status| &status.conditions)
     }
 }
 
@@ -577,10 +594,11 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
         reconciler,
         error_policy,
         Arc::new(Context {
-            client,
+            client: client.clone(),
             config,
             error_backoff: ErrorBackoff::default(),
             metrics,
+            recorder: Recorder::new(client, "tor-operator".into()),
         }),
     )
     .for_each(|_| async {})
@@ -596,6 +614,7 @@ struct Context {
     config: Config,
     error_backoff: ErrorBackoff,
     metrics: Metrics,
+    recorder: Recorder,
 }
 
 impl kubernetes::Context for Context {
@@ -614,8 +633,9 @@ impl kubernetes::Context for Context {
  * ============================================================================
  */
 struct State {
+    deployment: Result<Option<Deployment>, Failure>,
     port: Result<(), PortError>,
-    torrc: Result<Torrc, TorrcTemplateError>,
+    torrc: Result<(), TorrcTemplateError>,
 }
 
 enum PortError {
@@ -628,76 +648,53 @@ impl State {
         Action::requeue(Duration::from_hours(1))
     }
 
-    fn conditions(&self, generation: Option<i64>) -> Vec<Condition> {
-        let mut conditions = vec![];
-        let now = Timestamp::now();
+    fn conditions(&self, object: &TorProxy, now: Timestamp) -> Vec<Condition> {
+        let mut problems = vec![];
 
-        match &self.port {
-            Err(PortError::NotFound) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The port was not found.".into(),
-                    observed_generation: generation,
-                    reason: "NotFound".into(),
-                    status: "False".into(),
-                    type_: "Port".into(),
-                });
-            }
-            Ok(()) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The port is ready.".into(),
-                    observed_generation: generation,
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "Port".into(),
-                });
-            }
+        if let Err(PortError::NotFound) = self.port {
+            problems.push(Problem::new(
+                Reason::NoPortsConfigured,
+                "spec.service.ports has no SOCKS or HTTP_TUNNEL port.",
+            ));
         }
 
-        match &self.torrc {
-            Err(error) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: format!("The torrc template is invalid: {error}."),
-                    observed_generation: generation,
-                    reason: "TemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Torrc".into(),
-                });
-            }
-            Ok(_) => {
-                conditions.push(Condition {
-                    last_transition_time: Time(now),
-                    message: "The torrc is ready.".into(),
-                    observed_generation: generation,
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "Torrc".into(),
-                });
-            }
+        if let Err(error) = &self.torrc {
+            problems.push(Problem::new(
+                Reason::TorrcTemplateInvalid,
+                format!("The torrc template is invalid: {error}."),
+            ));
         }
 
-        conditions.push(match conditions.iter().find(|f| f.status == "False") {
-            Some(condition) => Condition {
-                last_transition_time: Time(now),
-                message: condition.message.clone(),
-                observed_generation: generation,
-                reason: format!("{}{}", condition.type_, condition.reason),
-                status: "False".into(),
-                type_: "Initialized".into(),
-            },
-            None => Condition {
-                last_transition_time: Time(now),
-                message: "The TorProxy is initialized.".into(),
-                observed_generation: generation,
-                reason: "Initialized".into(),
-                status: "True".into(),
-                type_: "Initialized".into(),
-            },
-        });
+        let deployment = match &self.deployment {
+            Ok(deployment) => deployment.as_ref(),
+            Err(failure) => {
+                problems.push(failure.problem.clone());
+                None
+            }
+        };
 
-        conditions
+        let deployment_name = object.deployment_name();
+        let generation = object.meta().generation;
+
+        if !problems.is_empty() {
+            let serving = deployment
+                .and_then(|deployment| deployment.status.as_ref())
+                .and_then(|status| status.available_replicas)
+                .is_some_and(|available| available > 0);
+            let current = if serving {
+                format!(
+                    "Deployment \"{deployment_name}\" is still serving the previous configuration."
+                )
+            } else {
+                String::new()
+            };
+            return conditions(&problems, &current, generation, now);
+        }
+
+        match deployment_outcome(&deployment_name, deployment) {
+            Ok(ready_message) => conditions(&[], &ready_message, generation, now),
+            Err(problem) => conditions(&[problem], "", generation, now),
+        }
     }
 }
 
@@ -706,6 +703,10 @@ impl State {
  * Reconciler
  * ============================================================================
  */
+#[expect(
+    clippy::too_many_lines,
+    reason = "applies every child in sequence; kept flat on purpose"
+)]
 #[tracing::instrument(skip_all)]
 async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> {
     let _timer = ctx
@@ -728,76 +729,117 @@ async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> 
         Ok(())
     };
 
-    if port.is_ok()
+    let deployment = if port.is_ok()
         && let Ok(torrc) = &torrc
     {
         let annotations = Annotations::new().add(torrc);
 
-        // ConfigMap
-        reconcile_config_map(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
-                ctx.metrics.clone(),
-            ),
-            &object,
-            &annotations,
-            &labels,
-            torrc,
-        )
-        .await?;
+        let applied: Result<_, Failure> = async {
+            // ConfigMap
+            reconcile_config_map(
+                &Api::new(
+                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    ctx.metrics.clone(),
+                ),
+                &object,
+                &annotations,
+                &labels,
+                torrc,
+            )
+            .await?;
 
-        // Deployment
-        reconcile_deployment(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
-                ctx.metrics.clone(),
-            ),
-            &ctx.config,
-            &object,
-            &annotations,
-            &labels,
-            &selector_labels,
-        )
-        .await?;
+            // Deployment
+            let deployment = reconcile_deployment(
+                &Api::new(
+                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    ctx.metrics.clone(),
+                ),
+                &ctx.config,
+                &object,
+                &annotations,
+                &labels,
+                &selector_labels,
+            )
+            .await?;
 
-        // HorizontalPodAutoscaler
-        reconcile_horizontal_pod_autoscaler(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
-                ctx.metrics.clone(),
-            ),
-            &object,
-            &annotations,
-            &labels,
-        )
-        .await?;
+            // HorizontalPodAutoscaler
+            reconcile_horizontal_pod_autoscaler(
+                &Api::new(
+                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    ctx.metrics.clone(),
+                ),
+                &object,
+                &annotations,
+                &labels,
+            )
+            .await?;
 
-        // Service
-        reconcile_service(
+            // Service
+            reconcile_service(
+                &Api::new(
+                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    ctx.metrics.clone(),
+                ),
+                &object,
+                &annotations,
+                &labels,
+                &selector_labels,
+            )
+            .await?;
+
+            Ok(deployment)
+        }
+        .await;
+
+        match applied {
+            Ok(deployment) => Ok(deployment),
+            Err(failure) => {
+                if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) {
+                    return Err(failure.error);
+                }
+
+                Err(failure)
+            }
+        }
+    } else {
+        Ok(Api::<Deployment>::new(
+            kube::Api::namespaced(ctx.client.clone(), &namespace),
+            ctx.metrics.clone(),
+        )
+        .get_opt(&object.deployment_name())
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
+        .ok()
+        .flatten())
+    };
+
+    // TorProxy
+    let state = State {
+        deployment,
+        port,
+        torrc: torrc.map(|_| ()),
+    };
+
+    let reported = state.deployment.as_ref().is_err_and(|failure| {
+        failure.is_reported(object.status_conditions(), object.meta().generation)
+    });
+
+    if !reported {
+        reconcile_tor_proxy(
             &Api::new(
                 kube::Api::namespaced(ctx.client.clone(), &namespace),
                 ctx.metrics.clone(),
             ),
+            &ctx.recorder,
             &object,
-            &annotations,
-            &labels,
-            &selector_labels,
+            &state,
         )
         .await?;
     }
 
-    // TorProxy
-    let state = State { port, torrc };
-
-    reconcile_tor_proxy(
-        &Api::new(
-            kube::Api::namespaced(ctx.client.clone(), &namespace),
-            ctx.metrics.clone(),
-        ),
-        &object,
-        &state,
-    )
-    .await?;
+    if let Err(failure) = state.deployment {
+        return Err(failure.error);
+    }
 
     ctx.error_backoff.reset(object.as_ref());
 
@@ -812,13 +854,13 @@ async fn reconcile_config_map(
     annotations: &Annotations,
     labels: &Labels,
     torrc: &Torrc,
-) -> Result<()> {
-    api.sync(
-        object,
-        [((), generate_config_map(object, annotations, labels, torrc)?)].into(),
-    )
-    .await
-    .map(|_| ())
+) -> Result<(), Failure> {
+    let failed = |error| Failure::new("ConfigMap", &object.config_map_name(), error);
+    let config_map = generate_config_map(object, annotations, labels, torrc).map_err(failed)?;
+    api.sync(object, [((), config_map)].into())
+        .await
+        .map_err(failed)?;
+    Ok(())
 }
 
 async fn reconcile_deployment(
@@ -828,17 +870,15 @@ async fn reconcile_deployment(
     annotations: &Annotations,
     labels: &Labels,
     selector_labels: &SelectorLabels,
-) -> Result<()> {
-    api.sync(
-        object,
-        [(
-            (),
-            generate_deployment(object, config, annotations, labels, selector_labels)?,
-        )]
-        .into(),
-    )
-    .await
-    .map(|_| ())
+) -> Result<Option<Deployment>, Failure> {
+    let failed = |error| Failure::new("Deployment", &object.deployment_name(), error);
+    let deployment = generate_deployment(object, config, annotations, labels, selector_labels)
+        .map_err(failed)?;
+    let mut deployments = api
+        .sync(object, [((), deployment)].into())
+        .await
+        .map_err(failed)?;
+    Ok(deployments.remove(&()))
 }
 
 async fn reconcile_horizontal_pod_autoscaler(
@@ -846,18 +886,26 @@ async fn reconcile_horizontal_pod_autoscaler(
     object: &TorProxy,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<()> {
-    let resources: HashMap<(), _> = if let Some(horizontal_pod_autoscaler) =
-        generate_horizontal_pod_autoscaler(object, annotations, labels)?
-    {
-        let mut map = HashMap::with_capacity(1);
-        map.insert((), horizontal_pod_autoscaler);
-        map
-    } else {
-        HashMap::new()
+) -> Result<(), Failure> {
+    let failed = |error| {
+        Failure::new(
+            "HorizontalPodAutoscaler",
+            &object.horizontal_pod_autoscaler_name(),
+            error,
+        )
     };
-
-    api.sync(object, resources).await.map(|_| ())
+    let horizontal_pod_autoscaler =
+        generate_horizontal_pod_autoscaler(object, annotations, labels).map_err(failed)?;
+    api.sync(
+        object,
+        horizontal_pod_autoscaler
+            .into_iter()
+            .map(|horizontal_pod_autoscaler| ((), horizontal_pod_autoscaler))
+            .collect(),
+    )
+    .await
+    .map_err(failed)?;
+    Ok(())
 }
 
 async fn reconcile_service(
@@ -866,47 +914,63 @@ async fn reconcile_service(
     annotations: &Annotations,
     labels: &Labels,
     selector_labels: &SelectorLabels,
-) -> Result<()> {
-    api.sync(
-        object,
-        [(
-            (),
-            generate_service(object, annotations, labels, selector_labels)?,
-        )]
-        .into(),
-    )
-    .await
-    .map(|_| ())
+) -> Result<(), Failure> {
+    let failed = |error| Failure::new("Service", &object.service_name(), error);
+    let service = generate_service(object, annotations, labels, selector_labels).map_err(failed)?;
+    api.sync(object, [((), service)].into())
+        .await
+        .map_err(failed)?;
+    Ok(())
 }
 
-async fn reconcile_tor_proxy(api: &Api<TorProxy>, object: &TorProxy, state: &State) -> Result<()> {
-    let conditions = object
-        .status_conditions()
-        .unwrap_or(&Vec::new())
-        .merge_from(&state.conditions(object.meta().generation));
+async fn reconcile_tor_proxy(
+    api: &Api<TorProxy>,
+    recorder: &Recorder,
+    object: &TorProxy,
+    state: &State,
+) -> Result<()> {
+    let previous = object.status_conditions();
 
-    let summary = conditions
-        .iter()
-        .fold(BTreeMap::new(), |mut summary, condition| {
-            summary.insert(condition.type_.clone(), condition.reason.clone());
-            summary
-        });
+    let (available_replicas, replicas) = match &state.deployment {
+        Ok(deployment) => {
+            let status = deployment
+                .as_ref()
+                .and_then(|deployment| deployment.status.as_ref());
+            (
+                status
+                    .and_then(|status| status.available_replicas)
+                    .unwrap_or(0),
+                status.and_then(|status| status.replicas).unwrap_or(0),
+            )
+        }
+        Err(_) => object.status.as_ref().map_or((0, 0), |status| {
+            (status.available_replicas, status.replicas)
+        }),
+    };
 
-    api.update_status(
-        object,
-        &TorProxyStatus {
-            conditions,
-            hostname: if state.port.is_ok() {
-                Some(object.service_name().into())
-            } else {
-                None
-            },
-            label_selector: object.try_label_selector::<TorProxy>()?,
-            replicas: object.deployment_replicas(),
-            summary,
+    let status = TorProxyStatus {
+        available_replicas,
+        conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
+        hostname: if state.deployment.is_ok() && state.port.is_ok() && state.torrc.is_ok() {
+            Some(object.service_name().into())
+        } else {
+            object
+                .status
+                .as_ref()
+                .and_then(|status| status.hostname.clone())
         },
-    )
-    .await
+        label_selector: object.try_label_selector::<TorProxy>()?,
+        observed_generation: object.meta().generation,
+        replicas,
+    };
+
+    api.update_status(object, &status).await?;
+
+    if let Some(event) = ReadyEvent::between(previous, &status.conditions) {
+        publish_event(recorder, object, &event.into()).await;
+    }
+
+    Ok(())
 }
 
 fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateError> {
@@ -984,6 +1048,7 @@ fn generate_deployment(
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
+            progress_deadline_seconds: object.deployment_progress_deadline_seconds(),
             replicas: Some(object.deployment_replicas()),
             selector: LabelSelector {
                 match_labels: Some(selector_labels.into()),
@@ -1275,6 +1340,11 @@ fn generate_service(
 
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::{
+        api::apps::v1::{DeploymentCondition, DeploymentStatus},
+        apimachinery::pkg::apis::meta::v1::Time,
+    };
+
     use super::*;
 
     #[test]
@@ -1453,6 +1523,336 @@ SocksPort 0.0.0.0:9050
 SocksPolicy accept *
 ",
             torrc.to_string()
+        );
+    }
+
+    #[test]
+    fn conditions_failure_returns_only_the_failure() {
+        // Arrange
+        let state = State {
+            deployment: Err(Failure {
+                error: crate::Error::MissingObjectKey("uid"),
+                problem: Problem::new(
+                    Reason::ApplyRejected,
+                    "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request.",
+                ),
+            }),
+            port: Ok(()),
+            torrc: Ok(()),
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request.".into(),
+                    observed_generation: Some(3),
+                    reason: "ApplyRejected".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request.".into(),
+                    observed_generation: Some(3),
+                    reason: "ApplyRejected".into(),
+                    status: "True".into(),
+                    type_: "Stalled".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_no_ports_and_invalid_torrc_returns_ready_false_and_stalled_with_both_problems() {
+        // Arrange
+        let state = State {
+            deployment: Ok(None),
+            port: Err(PortError::NotFound),
+            torrc: Err(TorrcTemplateError::PlaceholderNotFound),
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Also: The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
+                    observed_generation: Some(3),
+                    reason: "NoPortsConfigured".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Also: The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
+                    observed_generation: Some(3),
+                    reason: "NoPortsConfigured".into(),
+                    status: "True".into(),
+                    type_: "Stalled".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_no_ports_with_unavailable_deployment_returns_only_the_spec_problem() {
+        // Arrange
+        let state = State {
+            deployment: Ok(Some(Deployment {
+                metadata: ObjectMeta {
+                    generation: Some(1),
+                    ..Default::default()
+                },
+                spec: Some(DeploymentSpec {
+                    replicas: Some(1),
+                    ..Default::default()
+                }),
+                status: Some(DeploymentStatus {
+                    conditions: Some(vec![DeploymentCondition {
+                        reason: Some("NewReplicaSetAvailable".into()),
+                        status: "True".into(),
+                        type_: "Progressing".into(),
+                        ..Default::default()
+                    }]),
+                    observed_generation: Some(1),
+                    replicas: Some(1),
+                    updated_replicas: Some(1),
+                    ..Default::default()
+                }),
+            })),
+            port: Err(PortError::NotFound),
+            torrc: Ok(()),
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port.".into(),
+                    observed_generation: Some(3),
+                    reason: "NoPortsConfigured".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port.".into(),
+                    observed_generation: Some(3),
+                    reason: "NoPortsConfigured".into(),
+                    status: "True".into(),
+                    type_: "Stalled".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_no_ports_with_available_deployment_returns_the_still_serving_sentence() {
+        // Arrange
+        let state = State {
+            deployment: Ok(Some(Deployment {
+                status: Some(DeploymentStatus {
+                    available_replicas: Some(1),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })),
+            port: Err(PortError::NotFound),
+            torrc: Ok(()),
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Deployment \"proxy\" is still serving the previous configuration.".into(),
+                    observed_generation: Some(3),
+                    reason: "NoPortsConfigured".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Deployment \"proxy\" is still serving the previous configuration.".into(),
+                    observed_generation: Some(3),
+                    reason: "NoPortsConfigured".into(),
+                    status: "True".into(),
+                    type_: "Stalled".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_unavailable_deployment_returns_ready_false_and_reconciling() {
+        // Arrange
+        let state = State {
+            deployment: Ok(Some(Deployment {
+                metadata: ObjectMeta {
+                    generation: Some(1),
+                    ..Default::default()
+                },
+                spec: Some(DeploymentSpec {
+                    replicas: Some(1),
+                    ..Default::default()
+                }),
+                status: Some(DeploymentStatus {
+                    conditions: Some(vec![DeploymentCondition {
+                        reason: Some("NewReplicaSetAvailable".into()),
+                        status: "True".into(),
+                        type_: "Progressing".into(),
+                        ..Default::default()
+                    }]),
+                    observed_generation: Some(1),
+                    replicas: Some(1),
+                    updated_replicas: Some(1),
+                    ..Default::default()
+                }),
+            })),
+            port: Ok(()),
+            torrc: Ok(()),
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Deployment \"proxy\" has 0/1 available replicas.".into(),
+                    observed_generation: Some(3),
+                    reason: "Unavailable".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Deployment \"proxy\" has 0/1 available replicas.".into(),
+                    observed_generation: Some(3),
+                    reason: "Unavailable".into(),
+                    status: "True".into(),
+                    type_: "Reconciling".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_available_deployment_returns_ready_true_with_its_message() {
+        // Arrange
+        let state = State {
+            deployment: Ok(Some(Deployment {
+                metadata: ObjectMeta {
+                    generation: Some(1),
+                    ..Default::default()
+                },
+                spec: Some(DeploymentSpec {
+                    replicas: Some(1),
+                    ..Default::default()
+                }),
+                status: Some(DeploymentStatus {
+                    available_replicas: Some(1),
+                    conditions: Some(vec![DeploymentCondition {
+                        reason: Some("NewReplicaSetAvailable".into()),
+                        status: "True".into(),
+                        type_: "Progressing".into(),
+                        ..Default::default()
+                    }]),
+                    observed_generation: Some(1),
+                    replicas: Some(1),
+                    updated_replicas: Some(1),
+                    ..Default::default()
+                }),
+            })),
+            port: Ok(()),
+            torrc: Ok(()),
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(3),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![Condition {
+                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                message: "Deployment \"proxy\" has 1/1 available replicas.".into(),
+                observed_generation: Some(3),
+                reason: "Ready".into(),
+                status: "True".into(),
+                type_: "Ready".into(),
+            },]
         );
     }
 }
