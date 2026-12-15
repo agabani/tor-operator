@@ -10,9 +10,9 @@ use k8s_openapi::{
         },
         core::v1::{
             Affinity, Capabilities, ConfigMap, ConfigMapVolumeSource, Container,
-            EmptyDirVolumeSource, ExecAction, KeyToPath, LocalObjectReference, PodSecurityContext,
-            PodSpec, PodTemplateSpec, Probe, SecurityContext, Service, ServicePort, ServiceSpec,
-            Toleration, TopologySpreadConstraint, Volume,
+            EmptyDirVolumeSource, KeyToPath, LocalObjectReference, PodSecurityContext, PodSpec,
+            PodTemplateSpec, SecurityContext, Service, ServicePort, ServiceSpec, Toleration,
+            TopologySpreadConstraint, Volume,
         },
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
@@ -37,7 +37,8 @@ use crate::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Failure, Labels, Object, Problem,
         ReadyEvent, Reason, Resource as KubernetesResource, ResourceName, SelectorLabels,
         Torrc as KubernetesTorrc, TorrcTemplateEngine, conditions, deployment_outcome,
-        error_policy, owned_watcher_config, pod_security_context, publish_event, tor_env,
+        error_policy, owned_watcher_config, pod_security_context, publish_event,
+        tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
     },
     metrics::Metrics,
     tor::{Torrc, TorrcTemplateError},
@@ -1131,20 +1132,9 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.tor_image.uri.clone());
         container.image_pull_policy = Some(config.tor_image.pull_policy.clone());
-        container.liveness_probe = Some(Probe {
-            exec: Some(ExecAction {
-                command: Some(vec![
-                    "/bin/bash".to_string(),
-                    "-c".to_string(),
-                    "echo > /dev/tcp/127.0.0.1/9050".to_string(),
-                ]),
-            }),
-            failure_threshold: Some(3),
-            period_seconds: Some(10),
-            success_threshold: Some(1),
-            timeout_seconds: Some(1),
-            ..Default::default()
-        });
+        container
+            .liveness_probe
+            .get_or_insert_with(tor_container_liveness_probe);
 
         let ports = container.ports.get_or_insert_with(Default::default);
 
@@ -1168,20 +1158,9 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             port.protocol = Some("TCP".to_string());
         }
 
-        container.readiness_probe = Some(Probe {
-            exec: Some(ExecAction {
-                command: Some(vec![
-                    "/bin/bash".to_string(),
-                    "-c".to_string(),
-                    "echo > /dev/tcp/127.0.0.1/9050".to_string(),
-                ]),
-            }),
-            failure_threshold: Some(3),
-            period_seconds: Some(10),
-            success_threshold: Some(1),
-            timeout_seconds: Some(1),
-            ..Default::default()
-        });
+        container
+            .readiness_probe
+            .get_or_insert_with(tor_container_readiness_probe);
 
         let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
 
@@ -1408,7 +1387,7 @@ mod tests {
     use k8s_openapi::{
         api::{
             apps::v1::{DeploymentCondition, DeploymentStatus},
-            core::v1::{ResourceRequirements, VolumeMount},
+            core::v1::{ExecAction, Probe, ResourceRequirements, VolumeMount},
         },
         apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
     };
@@ -1988,6 +1967,44 @@ SocksPolicy accept *
     }
 
     #[test]
+    fn generate_deployment_containers_customer_readiness_probe_returns_kept() {
+        // Arrange
+        let probe = Probe {
+            exec: Some(ExecAction {
+                command: Some(vec!["customer".to_string()]),
+            }),
+            ..Default::default()
+        };
+        let object = &TorProxy {
+            spec: TorProxySpec {
+                deployment: Some(TorProxySpecDeployment {
+                    containers: Some(vec![Container {
+                        name: "tor".into(),
+                        readiness_probe: Some(probe.clone()),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
+
+        // Assert
+        assert_eq!(
+            (
+                actual.liveness_probe.clone(),
+                actual.readiness_probe.clone()
+            ),
+            (Some(tor_container_liveness_probe()), Some(probe))
+        );
+    }
+
+    #[test]
     fn generate_deployment_containers_default_returns_run_tor_mount() {
         // Arrange
         let object = &TorProxy::default();
@@ -2009,6 +2026,28 @@ SocksPolicy accept *
                 read_only: Some(false),
                 ..Default::default()
             })
+        );
+    }
+
+    #[test]
+    fn generate_deployment_containers_default_returns_tor_check_probes() {
+        // Arrange
+        let object = &TorProxy::default();
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
+
+        // Assert
+        assert_eq!(
+            (
+                actual.liveness_probe.clone(),
+                actual.readiness_probe.clone()
+            ),
+            (
+                Some(tor_container_liveness_probe()),
+                Some(tor_container_readiness_probe())
+            )
         );
     }
 
