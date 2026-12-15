@@ -10,6 +10,27 @@ pub struct Failure {
 }
 
 impl Failure {
+    /// A failure applying a group of objects, where the error, not the
+    /// operator, knows which one failed.
+    pub fn for_all(kinds: &str, error: Error) -> Self {
+        let reason = if is_rejection(&error) {
+            Reason::ApplyRejected
+        } else {
+            Reason::ReconcileError
+        };
+
+        Self {
+            problem: Problem::new(
+                reason,
+                format!(
+                    "Failed to reconcile {kinds}: {}.",
+                    error_message(&error).trim_end_matches('.')
+                ),
+            ),
+            error,
+        }
+    }
+
     pub fn new(kind: &str, name: &ResourceName, error: Error) -> Self {
         let reason = if is_rejection(&error) {
             Reason::ApplyRejected
@@ -57,6 +78,50 @@ mod tests {
     use kube::core::Status;
 
     use super::*;
+
+    #[test]
+    fn for_all_forbidden_returns_apply_rejected() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 403,
+            message: "onionservices \"shop-1\" is forbidden: exceeded quota: shop".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::for_all("OnionServices", error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile OnionServices: onionservices \"shop-1\" is forbidden: exceeded quota: shop.".into(),
+                reason: Reason::ApplyRejected,
+            }
+        );
+    }
+
+    #[test]
+    fn for_all_internal_server_error_returns_reconcile_error() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 500,
+            message: "Internal error occurred".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::for_all("OnionServices", error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile OnionServices: Internal error occurred.".into(),
+                reason: Reason::ReconcileError,
+            }
+        );
+    }
 
     #[test]
     fn new_bad_request_returns_apply_rejected() {

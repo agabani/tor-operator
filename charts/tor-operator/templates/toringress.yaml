@@ -22,17 +22,30 @@ spec:
       jsonPath: .status.hostname
       name: Hostname
       type: string
-    - description: Number of replicas
+    - description: Number of OnionServices that exist
       jsonPath: .status.replicas
       name: Replicas
       type: number
-    - description: Human readable description of state
-      jsonPath: .status.summary.Initialized
-      name: State
+    - description: Number of OnionServices that are Ready
+      jsonPath: .status.availableReplicas
+      name: Available
+      type: number
+    - description: Whether the TorIngress is ready
+      jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - description: Why the TorIngress is or isn't ready
+      jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
       type: string
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
+    - description: Details of the Ready condition
+      jsonPath: .status.conditions[?(@.type=="Ready")].message
+      name: Message
+      priority: 1
+      type: string
     name: v1
     schema:
       openAPIV3Schema:
@@ -3874,6 +3887,16 @@ spec:
                         description: "`NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>"
                         nullable: true
                         type: object
+                      progressDeadlineSeconds:
+                        description: >-
+                          The maximum time in seconds for a deployment to make progress before it is
+                          considered to be failed. The deployment controller will continue to process failed
+                          deployments and a condition with a `ProgressDeadlineExceeded` reason will be
+                          surfaced in the deployment status. Note that progress will not be estimated during the
+                          time a deployment is paused. Defaults to 600s.
+                        format: int32
+                        nullable: true
+                        type: integer
                       securityContext:
                         description: "`SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field."
                         nullable: true
@@ -9044,6 +9067,16 @@ spec:
                         description: "`NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>"
                         nullable: true
                         type: object
+                      progressDeadlineSeconds:
+                        description: >-
+                          The maximum time in seconds for a deployment to make progress before it is
+                          considered to be failed. The deployment controller will continue to process failed
+                          deployments and a condition with a `ProgressDeadlineExceeded` reason will be
+                          surfaced in the deployment status. Note that progress will not be estimated during the
+                          time a deployment is paused. Defaults to 600s.
+                        format: int32
+                        nullable: true
+                        type: integer
                       securityContext:
                         description: "`SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field."
                         nullable: true
@@ -11007,23 +11040,28 @@ spec:
           status:
             nullable: true
             properties:
+              availableReplicas:
+                default: 0
+                description: Number of `OnionServices` that are `Ready`.
+                format: int32
+                type: integer
               conditions:
                 description: |-
-                  Represents the latest available observations of a deployment's current state.
+                  Conditions describing the state of the `TorIngress`.
 
-                  ### Initialized
+                  `Ready` is always present. `Reconciling` and `Stalled` are present only
+                  when `True`.
 
-                  `OnionBalanceOnionKeyNotFound`, `OnionBalanceOnionKeyHostnameNotFound`,
-                  `OnionServiceOnionKeyHostnameNotFound`,
-                  `Initialized`
-
-                  ### `OnionBalanceOnionKey`
-
-                  `NotFound`, `HostnameNotFound`, `Ready`
-
-                  ### `OnionServiceOnionKey`
-
-                  `HostnameNotFound`, `Ready`
+                  - `Ready=True`: ready.
+                  - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
+                    by itself. Reasons: `OnionKeyPending`, `OnionBalancePending`,
+                    `OnionServicesPending`, `WaitingForReplicas`.
+                  - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
+                    a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
+                    `OnionBalanceNotReady`, `OnionServicesNotReady`, `ReconcileError`.
+                  - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
+                    `OnionKeyStalled`, `OnionBalanceStalled`, `OnionServicesStalled`,
+                    `ApplyRejected`.
                 items:
                   description: >-
                     Condition contains details for one aspect of the current state of this API
@@ -11072,25 +11110,24 @@ spec:
                 type: array
               hostname:
                 description: |-
-                  `OnionKey` hostname.
+                  The onion hostname being served.
 
-                  The hostname is only populated once the `OnionBalance` `OnionKey` is ready.
+                  Set once the `OnionBalance` `OnionKey` is ready, and kept while it is not.
                 nullable: true
                 type: string
               labelSelector:
                 default: ""
                 description: Label selector the Horizontal Pod Autoscaler will use to collect metrics.
                 type: string
+              observedGeneration:
+                description: The `metadata.generation` this status was computed from.
+                format: int64
+                nullable: true
+                type: integer
               replicas:
-                description: Number of replicas.
+                description: Number of `OnionServices` that exist.
                 format: int32
                 type: integer
-              summary:
-                additionalProperties:
-                  type: string
-                default: {}
-                description: Represents the latest available observations of a deployment's current state.
-                type: object
             required:
             - replicas
             type: object
