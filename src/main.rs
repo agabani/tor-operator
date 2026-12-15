@@ -1,20 +1,26 @@
 #![warn(clippy::pedantic)]
 
-use std::{borrow::Cow, fs::File, io::Write};
+use std::{borrow::Cow, fs::File, io::Write, process::ExitCode};
 
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt as _;
+
+use tokio::io::{AsyncRead, AsyncWrite};
 
 use tor_operator::{
     cli::{
         CliArgs, CliCommands, ControllerArgs, ControllerCommands, ControllerRunArgs, CrdArgs,
         CrdCommands, CrdGenerateArgs, CrdGenerateArgsFormat, MarkdownArgs, MarkdownCommands,
-        MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands, OnionKeyGenerateArgs, parse,
+        MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands, OnionKeyGenerateArgs, TorArgs,
+        TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, TorCommands, parse,
     },
     http_server,
     metrics::Metrics,
     onion_balance, onion_key, onion_service, otel,
-    tor::{ExpandedSecretKey, HiddenServicePublicKey, HiddenServiceSecretKey, Hostname, PublicKey},
+    tor::{
+        Control, ControlError, ExpandedSecretKey, HiddenServicePublicKey, HiddenServiceSecretKey,
+        Hostname, PublicKey,
+    },
     tor_ingress, tor_proxy,
 };
 
@@ -23,36 +29,47 @@ use tor_operator::{
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
+async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 'static>> {
     let cli = &parse();
 
     let provider = otel::Provider::new(cli)?;
     provider.init_tracing_subscriber();
 
-    match &cli.command {
+    let exit_code = match &cli.command {
         CliCommands::Controller(controller) => match &controller.command {
             ControllerCommands::Run(run) => {
                 controller_run(cli, controller, run, provider.meter()).await?;
+                ExitCode::SUCCESS
             }
         },
         CliCommands::Crd(crd) => match &crd.command {
-            CrdCommands::Generate(generate) => crd_generate(cli, crd, generate)?,
+            CrdCommands::Generate(generate) => {
+                crd_generate(cli, crd, generate)?;
+                ExitCode::SUCCESS
+            }
         },
         CliCommands::Markdown(markdown) => match &markdown.command {
-            MarkdownCommands::Generate(help) => markdown_generate(cli, markdown, help)?,
+            MarkdownCommands::Generate(help) => {
+                markdown_generate(cli, markdown, help)?;
+                ExitCode::SUCCESS
+            }
         },
         CliCommands::OnionKey(onion_address) => match &onion_address.command {
             OnionKeyCommands::Generate(generate) => {
                 onion_key_generate(cli, onion_address, generate)?;
+                ExitCode::SUCCESS
             }
         },
-    }
+        CliCommands::Tor(tor) => match &tor.command {
+            TorCommands::Check(check) => tor_check(cli, tor, check).await,
+        },
+    };
 
     if let Err(error) = provider.shutdown() {
         eprintln!("{error}");
     }
 
-    Ok(())
+    Ok(exit_code)
 }
 
 async fn controller_run(
@@ -238,4 +255,59 @@ fn onion_key_generate(
     secret_key.write_all(&Vec::<u8>::from(&hidden_service_secret_key))?;
 
     Ok(())
+}
+
+async fn tor_check(_cli: &CliArgs, _tor: &TorArgs, check: &TorCheckArgs) -> ExitCode {
+    match tor_check_condition(check).await {
+        Ok(message) => {
+            tracing::info!(condition =? check.condition, detail =% message, "tor check passed");
+            println!("{message}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            tracing::warn!(condition =? check.condition, error =% error, "tor check failed");
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn tor_check_condition(check: &TorCheckArgs) -> Result<String, ControlError> {
+    match &check.tor_control_port {
+        TorCheckArgsTorControlPort::Tcp(address) => {
+            tor_check_control(Control::connect_tcp(address).await?, &check.condition).await
+        }
+        TorCheckArgsTorControlPort::Unix(path) => {
+            tor_check_control(Control::connect_unix(path).await?, &check.condition).await
+        }
+    }
+}
+
+async fn tor_check_control<S: AsyncRead + AsyncWrite + Unpin>(
+    mut control: Control<S>,
+    condition: &TorCheckArgsCondition,
+) -> Result<String, ControlError> {
+    control.authenticate().await?;
+
+    match condition {
+        TorCheckArgsCondition::Bootstrapped => {
+            let phase = control.bootstrap_phase().await?;
+            if phase.progress < 100 {
+                return Err(format!("tor is bootstrapping: {phase}").into());
+            }
+            Ok(format!("tor has bootstrapped: {phase}"))
+        }
+        TorCheckArgsCondition::EnoughDirInfo => {
+            if !control.enough_dir_info().await? {
+                return Err("tor does not have enough directory information"
+                    .to_string()
+                    .into());
+            }
+            Ok("tor has enough directory information".to_string())
+        }
+        TorCheckArgsCondition::Responsive => {
+            let version = control.version().await?;
+            Ok(format!("tor is responsive: {version}"))
+        }
+    }
 }

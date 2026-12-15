@@ -181,6 +181,10 @@ pub enum CliCommands {
 
     /// Onion Key
     OnionKey(OnionKeyArgs),
+
+    /// Tor
+    #[command(hide = true)]
+    Tor(TorArgs),
 }
 
 /*
@@ -378,9 +382,76 @@ pub struct OnionKeyGenerateArgs {
     pub output: Option<PathBuf>,
 }
 
+/*
+ * ============================================================================
+ * Tor
+ * ============================================================================
+ */
+#[derive(Args, Debug)]
+pub struct TorArgs {
+    #[command(subcommand)]
+    pub command: TorCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum TorCommands {
+    /// Check a condition of a running Tor, exiting 0 if it holds and 1 if not
+    Check(TorCheckArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct TorCheckArgs {
+    /// Condition to check
+    #[arg(value_enum)]
+    pub condition: TorCheckArgsCondition,
+
+    /// Tor's control port, as HOST:PORT or unix:PATH
+    #[arg(long, env)]
+    pub tor_control_port: TorCheckArgsTorControlPort,
+}
+
+#[derive(ValueEnum, Debug, Clone)]
+pub enum TorCheckArgsCondition {
+    /// Tor has bootstrapped to 100%
+    Bootstrapped,
+
+    /// Tor has enough directory information to build circuits
+    EnoughDirInfo,
+
+    /// Tor answers on its control port
+    Responsive,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TorCheckArgsTorControlPort {
+    Tcp(String),
+    Unix(PathBuf),
+}
+
+impl std::str::FromStr for TorCheckArgsTorControlPort {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if let Some(path) = s.strip_prefix("unix:") {
+            if path.is_empty() {
+                return Err("expected a path after unix:".to_string());
+            }
+            return Ok(Self::Unix(path.into()));
+        }
+
+        if s.is_empty() {
+            return Err("expected HOST:PORT or unix:PATH".to_string());
+        }
+
+        Ok(Self::Tcp(s.to_string()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::image_uri;
+    use std::path::PathBuf;
+
+    use super::{TorCheckArgsTorControlPort, image_uri};
 
     #[test]
     fn image_uri_digest_and_repository_returns_repository_overridden() {
@@ -474,5 +545,49 @@ mod tests {
 
         // Assert
         assert_eq!(actual, "repository:tag");
+    }
+
+    #[test]
+    fn tor_check_args_tor_control_port_empty_returns_error() {
+        // Act
+        let actual = "".parse::<TorCheckArgsTorControlPort>();
+
+        // Assert
+        assert_eq!(Err("expected HOST:PORT or unix:PATH".to_string()), actual);
+    }
+
+    #[test]
+    fn tor_check_args_tor_control_port_host_port_returns_tcp() {
+        // Act
+        let actual = "example:1".parse::<TorCheckArgsTorControlPort>();
+
+        // Assert
+        assert_eq!(
+            Ok(TorCheckArgsTorControlPort::Tcp("example:1".to_string())),
+            actual
+        );
+    }
+
+    #[test]
+    fn tor_check_args_tor_control_port_unix_empty_returns_error() {
+        // Act
+        let actual = "unix:".parse::<TorCheckArgsTorControlPort>();
+
+        // Assert
+        assert_eq!(Err("expected a path after unix:".to_string()), actual);
+    }
+
+    #[test]
+    fn tor_check_args_tor_control_port_unix_path_returns_unix() {
+        // Act
+        let actual = "unix:/example/control".parse::<TorCheckArgsTorControlPort>();
+
+        // Assert
+        assert_eq!(
+            Ok(TorCheckArgsTorControlPort::Unix(PathBuf::from(
+                "/example/control"
+            ))),
+            actual
+        );
     }
 }
