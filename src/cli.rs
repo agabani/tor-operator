@@ -170,6 +170,10 @@ pub fn parse() -> CliArgs {
 #[allow(clippy::large_enum_variant, clippy::module_name_repetitions)]
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {
+    /// Binary
+    #[command(hide = true)]
+    Binary(BinaryArgs),
+
     /// Controller
     Controller(ControllerArgs),
 
@@ -185,6 +189,29 @@ pub enum CliCommands {
     /// Tor
     #[command(hide = true)]
     Tor(TorArgs),
+}
+
+/*
+ * ============================================================================
+ * Binary
+ * ============================================================================
+ */
+#[derive(Args, Debug)]
+pub struct BinaryArgs {
+    #[command(subcommand)]
+    pub command: BinaryCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum BinaryCommands {
+    /// Copy this executable to a path, replacing any file already there
+    Copy(BinaryCopyArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct BinaryCopyArgs {
+    /// Path to copy the executable to
+    pub path: PathBuf,
 }
 
 /*

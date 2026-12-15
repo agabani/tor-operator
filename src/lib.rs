@@ -1,5 +1,6 @@
 #![warn(clippy::pedantic)]
 
+pub mod binary;
 pub mod cli;
 mod collections;
 pub mod http_server;
