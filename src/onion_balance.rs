@@ -414,6 +414,12 @@ impl Object for OnionBalance {
 
     type Status = OnionBalanceStatus;
 
+    fn conditions(&self) -> &[Condition] {
+        self.status
+            .as_ref()
+            .map_or(&[], |status| &status.conditions)
+    }
+
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
     }
@@ -506,6 +512,7 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
         WatcherConfig::default(),
     );
     let store = controller.store();
+    metrics.observe_conditions(controller.store());
 
     controller
         .owns(
@@ -1756,6 +1763,7 @@ SafeLogging 1
             },]
         );
     }
+
     #[test]
     fn onion_balance_outcome_missing_returns_onion_balance_pending() {
         // Arrange

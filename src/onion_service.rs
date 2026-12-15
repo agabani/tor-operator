@@ -449,6 +449,12 @@ impl Object for OnionService {
 
     type Status = OnionServiceStatus;
 
+    fn conditions(&self) -> &[Condition] {
+        self.status
+            .as_ref()
+            .map_or(&[], |status| &status.conditions)
+    }
+
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
     }
@@ -584,6 +590,7 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
         WatcherConfig::default(),
     );
     let store = controller.store();
+    metrics.observe_conditions(controller.store());
 
     controller
         .owns(
@@ -1916,6 +1923,7 @@ HiddenServiceMaxStreams 32",
             },]
         );
     }
+
     #[test]
     fn onion_services_outcome_all_ready_returns_ready() {
         // Arrange
