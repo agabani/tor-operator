@@ -1502,6 +1502,7 @@ fn generate_onion_balance(
                         .into(),
                 ),
                 name: Some(object.onion_balance_deployment_name().into()),
+                progress_deadline_seconds: None,
                 node_selector: object.onion_balance_deployment_node_selector(),
                 security_context: Some(object.onion_balance_deployment_security_context()),
                 tolerations: object.onion_balance_deployment_tolerations(),

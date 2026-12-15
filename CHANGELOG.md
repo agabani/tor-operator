@@ -4,23 +4,23 @@
 
 ### Breaking
 
-- Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (OnionKey, OnionService, TorProxy)
+- Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (OnionBalance, OnionKey, OnionService, TorProxy)
 - `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
 
 ### Added
 
-- `status.observedGeneration`. (OnionKey, OnionService, TorProxy)
+- `status.observedGeneration`. (OnionBalance, OnionKey, OnionService, TorProxy)
 - `status.availableReplicas` and an `Available` printer column. (TorProxy)
-- `progressDeadlineSeconds` Deployment setting, past which the resource is `Stalled`. (OnionService, TorProxy)
-- `Ready` events, and `Warning` events when a resource becomes not ready. (OnionKey, OnionService, TorProxy)
+- `progressDeadlineSeconds` Deployment setting, past which the resource is `Stalled`. (OnionBalance, OnionService, TorProxy)
+- `Ready` events, and `Warning` events when a resource becomes not ready. (OnionBalance, OnionKey, OnionService, TorProxy)
 - `KeyGenerated` and `KeyReplaced` events. (OnionKey)
 - `--tor-operator-image-*` options for the operator's own image.
 
 ### Changed
 
-- Status updates when a referenced OnionKey or Secret changes. (OnionKey, OnionService)
-- Status message says when the previous configuration is still being served. (OnionService, TorProxy)
-- `status.hostname` is kept while the OnionKey is not ready. (OnionService)
+- Status updates when a referenced OnionKey or Secret changes. (OnionBalance, OnionKey, OnionService)
+- Status message says when the previous configuration is still being served. (OnionBalance, OnionService, TorProxy)
+- `status.hostname` is kept while the OnionKey is not ready. (OnionBalance, OnionService)
 - `status.hostname` is kept when the ports are removed. (TorProxy)
 - `status.replicas` is the observed number of replicas. (TorProxy)
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
