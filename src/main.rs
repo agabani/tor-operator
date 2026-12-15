@@ -247,7 +247,7 @@ async fn markdown_generate(
     _markdown: &MarkdownArgs,
     generate: &MarkdownGenerateArgs,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    let content = clap_markdown::help_markdown::<CliArgs>();
+    let content = clap_markdown::help_markdown::<CliArgs>().replace("###### **", "**");
 
     if let Some(output) = &generate.output {
         tokio::fs::write(output, content).await?;

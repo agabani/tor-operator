@@ -1,10 +1,8 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionKey
 metadata:
-  name: onion-service-{{ include "example.fullname" . }}-torrc-placeholder
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-service-example-torrc-placeholder
 spec:
   autoGenerate: true
   secret:
-    name: onion-service-{{ include "example.fullname" . }}-torrc-placeholder
+    name: onion-service-example-torrc-placeholder

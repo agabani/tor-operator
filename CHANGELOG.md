@@ -2,12 +2,16 @@
 
 ## [Unreleased] - ReleaseDate
 
+<!-- ANCHOR: releases -->
+
 ### Breaking
 
+[Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) says who each change affects and what to do.
+
+- `tor` container probes ask tor over its control socket instead of connecting to `127.0.0.1:9050`, and liveness restarts tor after 6 failed checks instead of 3. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (all kinds)
 - `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
 - Pods pull the operator's image for an init container: from a private registry, set `spec.deployment.imagePullSecrets`. (OnionBalance, OnionService, TorIngress, TorProxy)
-- `tor` container probes ask tor over its control socket instead of connecting to `127.0.0.1:9050`, and liveness restarts tor after 6 failed checks instead of 3. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Generated torrc closes tor's default SOCKS port, `127.0.0.1:9050`, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Cookie authentication is on by default for every control listener, including a `ControlPort` in the torrc template. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Generated torrc no longer has `ControlPort 127.0.0.1:6666`. (OnionBalance, TorIngress)
@@ -31,18 +35,18 @@
 - `status.hostname` is kept when the ports are removed. (TorProxy)
 - `status.replicas` is the observed number of replicas. (TorIngress, TorProxy)
 - A `livenessProbe` or `readinessProbe` set on the `tor` container is kept instead of replaced. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.
+- Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
 
 ### Fixed
 
 - `onionbalance` container restarting until tor has a consensus. (OnionBalance, TorIngress)
-- A telemetry shutdown failure changing the exit code.
-- Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
 - `OnionServices` printer column described as a hostname. (OnionBalance)
-- `crd generate` without `--output` printing the CRDs as one YAML document, so `kubectl apply -f -` applied only the last.
 - `onion-key generate` writing `hs_ed25519_secret_key` readable by other users.
+- `crd generate` without `--output` printing the CRDs as one YAML document, so `kubectl apply -f -` applied only the last.
+- Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
+- A telemetry shutdown failure changing the exit code.
 
 ## [1.1.0] - 2026-12-10
 
@@ -538,6 +542,8 @@
 - Tor Operator observability. (logs, metrics)
 - Third party Onion Balance v0.2.2 container image. (linux/amd64, linux/arm64)
 - Third party Tor v0.4.7.13 container image. (linux/amd64, linux/arm64)
+
+<!-- ANCHOR_END: releases -->
 
 <!-- next-url -->
 

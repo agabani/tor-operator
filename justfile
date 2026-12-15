@@ -173,18 +173,17 @@ license:
 lint:
   @cargo clippy
 
-# mkdocs build
-mkdocs-build:
-  @mkdocs build
+# mdbook build
+mdbook-build:
+  @mdbook build
 
-# mkdocs install
-mkdocs-install:
-  @pip3 install mkdocs
-  @pip3 install mkdocs-include-markdown-plugin
+# mdbook install
+mdbook-install:
+  @cargo install mdbook --locked --version 0.5.4
 
-# mkdocs serve
-mkdocs-serve:
-  @mkdocs serve
+# mdbook serve
+mdbook-serve:
+  @mdbook serve
 
 # release dryrun
 release-dryrun version: generate

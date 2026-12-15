@@ -24,15 +24,17 @@ jobs:
         uses: extractions/setup-just@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: "Toolchain: Python"
-        uses: actions/setup-python@v7
-        with:
-          python-version: 3.x
-      - name: "Toolchain: ghp-import"
-        run: pip3 install ghp-import
-      - name: "Toolchain: Mkdocs"
-        run: just mkdocs-install
+      - name: "Toolchain: mdBook"
+        run: just mdbook-install
       - name: "Build"
-        run: just mkdocs-build
+        run: just mdbook-build
       - name: Deploy
-        run: ghp-import site -p -x docs
+        run: |
+          git fetch origin gh-pages
+          git worktree add gh-pages origin/gh-pages
+          rm -rf gh-pages/docs
+          cp -r site gh-pages/docs
+          cd gh-pages
+          git add -A docs
+          git diff --cached --quiet || git commit -m "docs: $GITHUB_REF_NAME"
+          git push origin HEAD:gh-pages

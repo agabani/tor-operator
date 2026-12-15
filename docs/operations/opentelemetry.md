@@ -1,6 +1,22 @@
 # OpenTelemetry
 
-OpenTelemetry is configured through the [`--otel-*` CLI options](../installation/cli.md#options), [`OTEL_* environment variables`](../installation/cli.md#options) or the [`env` helm chart values](../installation/helm.md#values).
+The operator exports no telemetry until you choose exporters. To send logs, metrics and traces to an OpenTelemetry collector, set the [Helm values](../installation/helm.md#values):
+
+```yaml
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    value: http://otel-collector.observability:4317
+  OTEL_EXPORTER_OTLP_PROTOCOL:
+    value: grpc
+  OTEL_LOGS_EXPORTER:
+    value: otlp
+  OTEL_METRICS_EXPORTER:
+    value: otlp
+  OTEL_TRACES_EXPORTER:
+    value: otlp
+```
+
+Every `OTEL_*` option, such as per-signal endpoints, headers and compression, is in the [command-line help](../installation/cli_help.md#tor-operator).
 
 ## Metrics
 
@@ -34,7 +50,7 @@ Example alerts, in PromQL for an OTLP to Prometheus-compatible backend:
   for: 10m
 ```
 
-## Examples
+## Screenshots
 
 ### Logs
 

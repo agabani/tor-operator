@@ -1,6 +1,3 @@
 # Changelog
 
-{%
-   include-markdown "../CHANGELOG.md"
-   start="## [Unreleased] - ReleaseDate"
-%}
+{{#include ../CHANGELOG.md:releases}}

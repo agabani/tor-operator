@@ -14,17 +14,17 @@ This document contains the help content for the `tor-operator` command-line prog
 
 ## `tor-operator`
 
-Tor Operator is a Kubernetes Operator that manages Onion Balances, Onion Keys and Onion Services to provide a highly available, load balanced and fault tolerate Tor Ingress and Tor Proxy.
+Tor Operator publishes your Kubernetes services at onion addresses, with a TorIngress, and sends your workloads' traffic through Tor, with a TorProxy.
 
 **Usage:** `tor-operator [OPTIONS] <COMMAND>`
 
-###### **Subcommands:**
+**Subcommands:**
 
 * `controller` — Controller
 * `crd` — Custom Resource Definition
 * `onion-key` — Onion Key
 
-###### **Options:**
+**Options:**
 
 * `--otel-service-name <OTEL_SERVICE_NAME>` — Sets the value of the service.name resource attribute
 
@@ -97,7 +97,7 @@ Controller
 
 **Usage:** `tor-operator controller <COMMAND>`
 
-###### **Subcommands:**
+**Subcommands:**
 
 * `run` — Run the Tor Operator
 
@@ -109,7 +109,7 @@ Run the Tor Operator
 
 **Usage:** `tor-operator controller run [OPTIONS]`
 
-###### **Options:**
+**Options:**
 
 * `--onion-balance-image-pull-policy <ONION_BALANCE_IMAGE_PULL_POLICY>` — Onion Balance image pull policy
 
@@ -150,7 +150,7 @@ Custom Resource Definition
 
 **Usage:** `tor-operator crd <COMMAND>`
 
-###### **Subcommands:**
+**Subcommands:**
 
 * `generate` — Generate the Tor Operator CRDs
 
@@ -162,7 +162,7 @@ Generate the Tor Operator CRDs
 
 **Usage:** `tor-operator crd generate [OPTIONS]`
 
-###### **Options:**
+**Options:**
 
 * `--format <FORMAT>` — Format of the CRDs
 
@@ -180,7 +180,7 @@ Onion Key
 
 **Usage:** `tor-operator onion-key <COMMAND>`
 
-###### **Subcommands:**
+**Subcommands:**
 
 * `generate` — Generate a random Tor Onion Key
 
@@ -192,7 +192,7 @@ Generate a random Tor Onion Key
 
 **Usage:** `tor-operator onion-key generate [OPTIONS]`
 
-###### **Options:**
+**Options:**
 
 * `--output <OUTPUT>` — Output the Onion Keys into a directory
 

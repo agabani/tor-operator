@@ -1,13 +1,11 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: tor-ingress-{{ include "example.fullname" . }}-minimal
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-ingress-example-minimal
 spec:
   onionBalance:
     onionKey:
-      name: tor-ingress-{{ include "example.fullname" . }}-minimal
+      name: tor-ingress-example-minimal
   onionService:
     ports:
       - target: example:80

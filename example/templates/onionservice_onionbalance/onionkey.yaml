@@ -1,10 +1,8 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionKey
 metadata:
-  name: onion-service-{{ include "example.fullname" . }}-onion-balance
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-service-example-onion-balance
 spec:
   autoGenerate: true
   secret:
-    name: onion-service-{{ include "example.fullname" . }}-onion-balance
+    name: onion-service-example-onion-balance

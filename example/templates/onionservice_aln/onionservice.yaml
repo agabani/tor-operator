@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionService
 metadata:
-  name: onion-service-{{ include "example.fullname" . }}-aln
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-service-example-aln
 spec:
   configMap:
     annotations:
@@ -12,7 +10,7 @@ spec:
     labels:
       key-l-1: value-l-1
       key-l-2: value-l-2
-    name: onion-service-{{ include "example.fullname" . }}-aln
+    name: onion-service-example-aln
   deployment:
     annotations:
       key-a-3: value-a-3
@@ -20,9 +18,9 @@ spec:
     labels:
       key-l-3: value-l-3
       key-l-4: value-l-4
-    name: onion-service-{{ include "example.fullname" . }}-aln
+    name: onion-service-example-aln
   onionKey:
-    name: onion-service-{{ include "example.fullname" . }}-aln
+    name: onion-service-example-aln
   ports:
     - target: example:80
       virtport: 80

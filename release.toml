@@ -3,12 +3,15 @@ pre-release-replacements = [
   { file="charts/tor-operator/Chart.yaml", search="appVersion: .*", replace="appVersion: \"{{version}}\"" },
 
   { file="docs/installation/cli.md", search="--tag v.*", replace="--tag v{{version}}" },
-  { file="README.md", search="--tag v.*", replace="--tag v{{version}}" },
+  { file="README.md", search="ghcr\\.io/agabani/tor-operator:[0-9]+\\.[0-9]+\\.[0-9]+", replace="ghcr.io/agabani/tor-operator:{{version}}", exactly=1 },
+  { file="docs/custom_resource_definitions/onionkey.md", search="ghcr\\.io/agabani/tor-operator:[0-9]+\\.[0-9]+\\.[0-9]+", replace="ghcr.io/agabani/tor-operator:{{version}}", exactly=1 },
+  { file="docs/installation/cli.md", search="ghcr\\.io/agabani/tor-operator:[0-9]+\\.[0-9]+\\.[0-9]+", replace="ghcr.io/agabani/tor-operator:{{version}}", exactly=2 },
   { file="docs/installation/cli_help.md", search="ghcr\\.io/agabani/tor-operator:[0-9]+\\.[0-9]+\\.[0-9]+", replace="ghcr.io/agabani/tor-operator:{{version}}", exactly=1 },
 
   { file="CHANGELOG.md", search="Unreleased", replace="{{version}}" },
   { file="CHANGELOG.md", search="\\.\\.\\.HEAD", replace="...{{tag_name}}", exactly=1 },
   { file="CHANGELOG.md", search="ReleaseDate", replace="{{date}}" },
-  { file="CHANGELOG.md", search="<!-- next-header -->", replace="<!-- next-header -->\n\n## [Unreleased] - ReleaseDate", exactly=1 },
+  { file="CHANGELOG.md", search="\n\n<!-- ANCHOR: releases -->", replace="", exactly=1 },
+  { file="CHANGELOG.md", search="<!-- next-header -->", replace="<!-- next-header -->\n\n## [Unreleased] - ReleaseDate\n\n<!-- ANCHOR: releases -->", exactly=1 },
   { file="CHANGELOG.md", search="<!-- next-url -->", replace="<!-- next-url -->\n\n[Unreleased]: https://github.com/agabani/tor-operator/compare/{{tag_name}}...HEAD", exactly=1 },
 ]

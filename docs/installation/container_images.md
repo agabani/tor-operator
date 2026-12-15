@@ -1,23 +1,33 @@
 # Container Images
 
-All container images are built for `linux/amd64` and `linux/arm64` platforms and can be found at [https://github.com/agabani/tor-operator/pkgs/container/tor-operator](https://github.com/agabani/tor-operator/pkgs/container/tor-operator)
+Tor Operator runs three images, built for `linux/amd64` and `linux/arm64` and published at [ghcr.io/agabani/tor-operator](https://github.com/agabani/tor-operator/pkgs/container/tor-operator).
 
-## First Party
+| Image         | Tag                                            | Runs in                                                                                                                    |
+| ------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Tor Operator  | `<version>`                                    | The operator's pod, and the `tor-operator` init container of every OnionBalance, OnionService, TorIngress and TorProxy pod |
+| Tor           | `tor-<tor version>.<build>`                    | The `tor` container                                                                                                        |
+| Onion Balance | `onion-balance-<onionbalance version>.<build>` | The `onionbalance` container of OnionBalance and TorIngress pods                                                           |
 
-| Tor Operator                          | Type    |
-| ------------------------------------- | ------- |
-| ghcr.io/agabani/tor-operator:\*.\*.\* | Release |
+The build number goes up when an image is rebuilt for the same upstream version, for example with a newer OpenSSL. Each release of the operator uses the Tor and Onion Balance images it was tested with: the defaults of `--tor-image-uri` and `--onion-balance-image-uri` in the [command-line help](cli_help.md#tor-operator-controller-run).
 
-## Third Party
+## Using your own registry
 
-Tor Operator depends on third party images for Tor functionality.
+Copy the three images with their tags, then point the operator at your registry in the Helm values. The tags stay those of the release:
 
-The following images are provided as a convenience.
+```yaml
+image:
+  repository: registry.example.com/tor-operator
+imagePullSecrets:
+  - name: registry-example
+env:
+  ONION_BALANCE_IMAGE_REPOSITORY:
+    value: registry.example.com/tor-operator
+  TOR_IMAGE_REPOSITORY:
+    value: registry.example.com/tor-operator
+```
 
-| Onion Balance                                          | Type    |
-| ------------------------------------------------------ | ------- |
-| ghcr.io/agabani/tor-operator:onion-balance-\*.\*.\*.\* | Release |
+`imagePullSecrets` applies only to the operator's pod. Each resource's pods pull the images themselves: set its `spec.deployment.imagePullSecrets` too, or on a TorIngress both `spec.onionBalance.deployment.imagePullSecrets` and `spec.onionService.deployment.imagePullSecrets`.
 
-| Tor                                             | Type    |
-| ----------------------------------------------- | ------- |
-| ghcr.io/agabani/tor-operator:tor-\*.\*.\*.\*.\* | Release |
+## Using your own Tor or Onion Balance image
+
+Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with `/bin/bash -c`, so the image needs `bash`, `mkdir`, `cp`, `envsubst` (from gettext) and `tor` or `onionbalance` on its `PATH`.

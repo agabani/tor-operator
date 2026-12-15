@@ -1,14 +1,12 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorProxy
 metadata:
-  name: tor-proxy-{{ include "example.fullname" . }}-replica
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-proxy-example-replica
 spec:
   deployment:
-    replicas: 3
+    replicas: 5
   service:
-    name: tor-proxy-{{ include "example.fullname" . }}-replica
+    name: tor-proxy-example-replica
     ports:
       - name: http-tunnel
         port: 1080

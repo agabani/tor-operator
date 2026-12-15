@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionService
 metadata:
-  name: onion-service-{{ include "example.fullname" . }}-torrc-placeholder
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: onion-service-example-torrc-placeholder
 spec:
   deployment:
     containers:
@@ -14,10 +12,10 @@ spec:
           - name: TOR_METRIC_PORT_POLICY
             valueFrom:
               configMapKeyRef:
-                name: onion-service-{{ include "example.fullname" . }}-torrc-placeholder-env
+                name: onion-service-example-torrc-placeholder-env
                 key: metrics_port_policy
   onionKey:
-    name: onion-service-{{ include "example.fullname" . }}-torrc-placeholder
+    name: onion-service-example-torrc-placeholder
   ports:
     - target: example:80
       virtport: 80

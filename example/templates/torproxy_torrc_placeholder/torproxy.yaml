@@ -1,9 +1,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: TorProxy
 metadata:
-  name: tor-proxy-{{ include "example.fullname" . }}-torrc-placeholder
-  labels:
-    {{- include "example.labels" . | nindent 4 }}
+  name: tor-proxy-example-torrc-placeholder
 spec:
   deployment:
     containers:
@@ -14,7 +12,7 @@ spec:
           - name: TOR_METRIC_PORT_POLICY
             valueFrom:
               configMapKeyRef:
-                name: tor-proxy-{{ include "example.fullname" . }}-torrc-placeholder-env
+                name: tor-proxy-example-torrc-placeholder-env
                 key: metrics_port_policy
   service:
     ports:

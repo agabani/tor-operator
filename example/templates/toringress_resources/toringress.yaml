@@ -1,0 +1,40 @@
+apiVersion: tor.agabani.co.uk/v1
+kind: TorIngress
+metadata:
+  name: tor-ingress-example-resources
+spec:
+  onionBalance:
+    deployment:
+      containers:
+        - name: onionbalance
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+        - name: tor
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+    onionKey:
+      name: tor-ingress-example-resources
+  onionService:
+    deployment:
+      containers:
+        - name: tor
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+    ports:
+      - target: example:80
+        virtport: 80

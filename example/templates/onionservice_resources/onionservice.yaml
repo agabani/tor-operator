@@ -1,0 +1,20 @@
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionService
+metadata:
+  name: onion-service-example-resources
+spec:
+  deployment:
+    containers:
+      - name: tor
+        resources:
+          limits:
+            cpu: 200m
+            memory: 256Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+  onionKey:
+    name: onion-service-example-resources
+  ports:
+    - target: example:80
+      virtport: 80
