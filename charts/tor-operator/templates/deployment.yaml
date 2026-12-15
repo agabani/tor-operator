@@ -32,6 +32,14 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            {{- if not (hasKey (.Values.env | default dict) "TOR_OPERATOR_IMAGE_PULL_POLICY") }}
+            - name: "TOR_OPERATOR_IMAGE_PULL_POLICY"
+              value: "{{ .Values.image.pullPolicy }}"
+            {{- end }}
+            {{- if not (hasKey (.Values.env | default dict) "TOR_OPERATOR_IMAGE_URI") }}
+            - name: "TOR_OPERATOR_IMAGE_URI"
+              value: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- end }}
             {{- with .Values.env }}
             {{- range $name, $value := . }}
             - name: "{{ $name }}"

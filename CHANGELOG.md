@@ -2,6 +2,10 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- `--tor-operator-image-*` options for the operator's own image.
+
 ### Changed
 
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.

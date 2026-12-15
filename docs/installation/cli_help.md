@@ -133,6 +133,14 @@ Run the Tor Operator
 * `--tor-image-uri <TOR_IMAGE_URI>` — Tor image uri
 
   Default value: `ghcr.io/agabani/tor-operator:tor-0.4.9.18.0`
+* `--tor-operator-image-pull-policy <TOR_OPERATOR_IMAGE_PULL_POLICY>` — Tor Operator image pull policy
+
+  Default value: `IfNotPresent`
+* `--tor-operator-image-repository <TOR_OPERATOR_IMAGE_REPOSITORY>` — Tor Operator image repository
+* `--tor-operator-image-tag <TOR_OPERATOR_IMAGE_TAG>` — Tor Operator image tag
+* `--tor-operator-image-uri <TOR_OPERATOR_IMAGE_URI>` — Tor Operator image uri
+
+  Default value: `ghcr.io/agabani/tor-operator:1.1.0`
 
 
 

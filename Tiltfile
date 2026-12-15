@@ -65,7 +65,7 @@ local_resource(
 # =============================================================================
 # Tor Operator
 # =============================================================================
-docker_build('agabani/tor-operator:dev', '.')
+docker_build('agabani/tor-operator:dev', '.', match_in_env_vars=True)
 
 namespace_create('tor-operator')
 
