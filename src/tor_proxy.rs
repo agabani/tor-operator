@@ -894,7 +894,7 @@ async fn reconcile_tor_proxy(api: &Api<TorProxy>, object: &TorProxy, state: &Sta
 
     api.update_status(
         object,
-        TorProxyStatus {
+        &TorProxyStatus {
             conditions,
             hostname: if state.port.is_ok() {
                 Some(object.service_name().into())

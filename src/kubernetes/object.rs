@@ -29,7 +29,7 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
         PatchParams::apply(APP_KUBERNETES_IO_MANAGED_BY_VALUE).force()
     }
 
-    fn patch_status(&self, status: Self::Status) -> Patch<serde_json::Value> {
+    fn patch_status(&self, status: &Self::Status) -> Patch<serde_json::Value> {
         Patch::Merge(serde_json::json!({
             "status": nullify_removed(serde_json::json!(status), &serde_json::json!(self.status()))
         }))

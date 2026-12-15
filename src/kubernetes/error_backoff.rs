@@ -8,6 +8,8 @@ const BASE_DELAY: Duration = Duration::from_secs(5);
 const MAX_DELAY: Duration = Duration::from_mins(5);
 const STALE_THRESHOLD: Duration = Duration::from_mins(10);
 
+const REPORT_AFTER_FAILURES: u32 = 2;
+
 pub struct ErrorBackoff {
     state: Mutex<HashMap<String, (u32, Instant)>>,
 }
@@ -55,6 +57,22 @@ impl ErrorBackoff {
                 .expect("error backoff mutex poisoned")
                 .remove(&*uid);
         }
+    }
+
+    pub fn should_report<R>(&self, resource: &R) -> bool
+    where
+        R: super::Resource,
+    {
+        let Ok(uid) = resource.try_uid() else {
+            return false;
+        };
+
+        self.state
+            .lock()
+            .expect("error backoff mutex poisoned")
+            .get(&*uid)
+            .filter(|entry| entry.1.elapsed() < STALE_THRESHOLD)
+            .is_some_and(|entry| entry.0 >= REPORT_AFTER_FAILURES)
     }
 }
 
@@ -128,5 +146,65 @@ mod tests {
         let backoff = ErrorBackoff::default();
         let r = test_resource("never-seen".to_string());
         backoff.reset(&r);
+    }
+
+    #[test]
+    fn should_report_unknown_object_returns_false() {
+        // Arrange
+        let backoff = ErrorBackoff::default();
+        let resource = ConfigMap {
+            metadata: ObjectMeta {
+                uid: Some("uid-1".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = backoff.should_report(&resource);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn should_report_after_one_failure_returns_false() {
+        // Arrange
+        let backoff = ErrorBackoff::default();
+        let resource = ConfigMap {
+            metadata: ObjectMeta {
+                uid: Some("uid-1".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        backoff.next_delay(&resource);
+
+        // Act
+        let actual = backoff.should_report(&resource);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn should_report_after_two_failures_returns_true() {
+        // Arrange
+        let backoff = ErrorBackoff::default();
+        let resource = ConfigMap {
+            metadata: ObjectMeta {
+                uid: Some("uid-1".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        backoff.next_delay(&resource);
+        backoff.next_delay(&resource);
+
+        // Act
+        let actual = backoff.should_report(&resource);
+
+        // Assert
+        assert!(actual);
     }
 }

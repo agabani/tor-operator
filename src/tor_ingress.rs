@@ -1425,7 +1425,7 @@ async fn reconcile_tor_ingress(
 
     api.update_status(
         object,
-        TorIngressStatus {
+        &TorIngressStatus {
             conditions,
             hostname: if let Ok(onion_key) = &state.onion_balance_onion_key {
                 onion_key.hostname().as_ref().map(ToString::to_string)

@@ -36,12 +36,12 @@ where
     }
 
     #[tracing::instrument(skip_all)]
-    pub async fn update_status<O>(&self, object: &O, status: O::Status) -> Result<()>
+    pub async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
         O: Object + Resource,
     {
         match object.status() {
-            Some(api_status) if &status == api_status => {}
+            Some(api_status) if status == api_status => {}
             _ => {
                 self.patch_status(object, status).await?;
             }
@@ -119,7 +119,7 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), object.name_any())
         )
     )]
-    async fn patch_status<O>(&self, object: &O, status: O::Status) -> Result<()>
+    async fn patch_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
         O: Object + Resource,
     {
