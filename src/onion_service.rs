@@ -792,7 +792,7 @@ async fn reconcile_onion_service(
 
     api.update_status(
         object,
-        OnionServiceStatus {
+        &OnionServiceStatus {
             conditions,
             hostname: if let Ok(onion_key) = &state.onion_key {
                 onion_key.hostname().as_ref().map(ToString::to_string)

@@ -2,14 +2,24 @@
 
 ## [Unreleased] - ReleaseDate
 
+### Breaking
+
+- Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary` is removed, and the `State` printer column is replaced by `Ready` and `Reason`. (OnionKey)
+- `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
+
 ### Added
 
+- `status.observedGeneration`. (OnionKey)
+- `Ready` events, and `Warning` events when a resource becomes not ready. (OnionKey)
+- `KeyGenerated` and `KeyReplaced` events. (OnionKey)
 - `--tor-operator-image-*` options for the operator's own image.
 
 ### Changed
 
+- Status updates when a referenced Secret changes. (OnionKey)
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
+- Cluster role can create and patch `events.k8s.io` events.
 
 ### Fixed
 

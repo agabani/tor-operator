@@ -1,11 +1,11 @@
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 
 pub trait ConditionsExt {
-    fn merge_from(&self, other: &Self) -> Self;
+    fn merge_from(&self, other: &[Condition]) -> Vec<Condition>;
 }
 
-impl ConditionsExt for Vec<Condition> {
-    fn merge_from(&self, other: &Self) -> Self {
+impl ConditionsExt for [Condition] {
+    fn merge_from(&self, other: &[Condition]) -> Vec<Condition> {
         other
             .iter()
             .map(|o| match self.iter().find(|s| s.type_ == o.type_) {
@@ -38,7 +38,7 @@ mod tests {
 
     #[test]
     fn merge_from() {
-        let stored = vec![
+        let stored = [
             condition("Removed", "True", "Ready", 1, 100),
             condition("StatusKept", "False", "NotFound", 1, 100),
             condition("StatusChanged", "True", "Ready", 1, 100),
