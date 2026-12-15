@@ -1,6 +1,6 @@
 #![warn(clippy::pedantic)]
 
-use std::{borrow::Cow, fs::File, io::Write, process::ExitCode};
+use std::{borrow::Cow, fs::File, io::Write, process::ExitCode, time::Duration};
 
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -62,6 +62,7 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
         },
         CliCommands::Tor(tor) => match &tor.command {
             TorCommands::Check(check) => tor_check(cli, tor, check).await,
+            TorCommands::Wait(wait) => tor_wait(cli, tor, wait).await,
         },
     };
 
@@ -309,5 +310,29 @@ async fn tor_check_control<S: AsyncRead + AsyncWrite + Unpin>(
             let version = control.version().await?;
             Ok(format!("tor is responsive: {version}"))
         }
+    }
+}
+
+async fn tor_wait(_cli: &CliArgs, _tor: &TorArgs, wait: &TorCheckArgs) -> ExitCode {
+    let mut reason = None;
+
+    loop {
+        match tor_check_condition(wait).await {
+            Ok(message) => {
+                tracing::info!(condition =? wait.condition, detail =% message, "tor wait passed");
+                println!("{message}");
+                return ExitCode::SUCCESS;
+            }
+            Err(error) => {
+                let error = error.to_string();
+                if reason.as_ref() != Some(&error) {
+                    tracing::info!(condition =? wait.condition, error =% error, "tor wait waiting");
+                    eprintln!("{error}");
+                    reason = Some(error);
+                }
+            }
+        }
+
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
