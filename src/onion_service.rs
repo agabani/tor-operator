@@ -29,7 +29,7 @@ use crate::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Labels, Object,
         Resource as KubernetesResource, ResourceName, SelectorLabels, Subset,
         Torrc as KubernetesTorrc, TorrcTemplateEngine, error_policy, owned_watcher_config,
-        pod_security_context,
+        pod_security_context, tor_env,
     },
     metrics::Metrics,
     onion_key::OnionKey,
@@ -945,7 +945,7 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         container.args = Some(vec![
             "-c".into(),
             {
-                let mut commands = vec!["export TOR_TMP_DIR=${TOR_TMP_DIR:-$(mktemp -d --suffix=.tor -p /tmp)}"];
+                let mut commands = vec!["mkdir -p -m 700 $TOR_TMP_DIR"];
 
                 // hidden_service
                 commands.push("mkdir -p $TOR_TMP_DIR/var/lib/tor/hidden_service");
@@ -972,6 +972,7 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
             .join(" && "),
         ]);
         container.command = Some(vec!["/bin/bash".into()]);
+        container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.tor_image.uri.clone());
         container.image_pull_policy = Some(config.tor_image.pull_policy.clone());
         container.liveness_probe = Some(Probe {
