@@ -249,7 +249,7 @@ pub struct ControllerRunArgs {
     #[arg(
         long,
         env,
-        default_value = "ghcr.io/agabani/tor-operator:onion-balance-0.2.4.0"
+        default_value = "ghcr.io/agabani/tor-operator:onion-balance-0.2.4.1"
     )]
     onion_balance_image_uri: String,
 

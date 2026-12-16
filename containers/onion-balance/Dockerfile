@@ -22,6 +22,17 @@ RUN mkdir /sources && \
     git archive --format=tar.gz --prefix=onionbalance-${ONIONBALANCE_VERSION}/ \
     -o /sources/onionbalance-${ONIONBALANCE_VERSION}.tar.gz ${ONIONBALANCE_COMMIT}
 
+# Publish changed instances within 2 minutes instead of up to 15.
+RUN sed -i \
+    -e 's/^INITIAL_CALLBACK_DELAY = 45$/INITIAL_CALLBACK_DELAY = 30/' \
+    -e 's/^FETCH_DESCRIPTOR_FREQUENCY = 10 \* 60$/FETCH_DESCRIPTOR_FREQUENCY = 60/' \
+    -e 's/^PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = 5 \* 60$/PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = 30/' \
+    onionbalance/hs_v3/params.py && \
+    grep -qx 'INITIAL_CALLBACK_DELAY = 30' onionbalance/hs_v3/params.py && \
+    grep -qx 'FETCH_DESCRIPTOR_FREQUENCY = 60' onionbalance/hs_v3/params.py && \
+    grep -qx 'PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = 30' onionbalance/hs_v3/params.py && \
+    git diff > /sources/onionbalance-${ONIONBALANCE_VERSION}-timings.patch
+
 RUN python3 -m pip install . --break-system-packages
 
 FROM scratch AS rootfs

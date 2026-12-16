@@ -167,6 +167,18 @@ Places your own tor options around the generated ones. See [Torrc](../templating
 {{#include ../../example/templates/toringress_torrc_placeholder/toringress.yaml}}
 ```
 
+## Scaling
+
+Changing the number of OnionServices, by hand or with a HorizontalPodAutoscaler, restarts the OnionBalance's pod with the new list. Clients keep using the published address throughout.
+
+| When                           | What happens                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| An OnionService is added       | It takes connections once the OnionBalance publishes it, usually within 2 minutes.               |
+| An OnionService is removed     | It keeps serving for 2 minutes, so requests in flight can finish, while new ones go to the rest. |
+| An OnionService's pod restarts | The OnionBalance publishes its new introduction points within 2 minutes.                         |
+
+To change the 2 minutes, set your own `lifecycle.preStop` on the `tor` container in `spec.onionService.deployment.containers`. The pod has 150 seconds to stop.
+
 ## Status
 
 [Troubleshooting](../operations/troubleshooting.md#toringress) says what to do about each reason.

@@ -26,6 +26,7 @@
 - `tor_operator_resource_condition` metric.
 - Control socket at `/run/tor/control/socket`, for your own containers to control tor. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `--tor-operator-image-*` options for the operator's own image.
+- 2-minute drain on the `tor` container, so requests in flight finish when an OnionService is removed or restarted, and a 150-second termination grace period. (OnionService with an OnionBalance, TorIngress)
 
 ### Changed
 
@@ -38,6 +39,7 @@
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
+- Onion Balance image `onion-balance-0.2.4.1` publishes a changed OnionService within 2 minutes instead of up to 15. (OnionBalance, TorIngress)
 
 ### Fixed
 

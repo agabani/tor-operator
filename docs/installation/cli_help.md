@@ -118,7 +118,7 @@ Run the Tor Operator
 * `--onion-balance-image-tag <ONION_BALANCE_IMAGE_TAG>` — Onion Balance image tag
 * `--onion-balance-image-uri <ONION_BALANCE_IMAGE_URI>` — Onion Balance image uri
 
-  Default value: `ghcr.io/agabani/tor-operator:onion-balance-0.2.4.0`
+  Default value: `ghcr.io/agabani/tor-operator:onion-balance-0.2.4.1`
 * `--host <HOST>` — Host the web server binds to
 
   Default value: `127.0.0.1`

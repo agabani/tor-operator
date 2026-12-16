@@ -6,9 +6,9 @@ use k8s_openapi::{
         apps::v1::{Deployment, DeploymentSpec},
         core::v1::{
             Affinity, Capabilities, ConfigMap, ConfigMapVolumeSource, Container,
-            EmptyDirVolumeSource, KeyToPath, LocalObjectReference, PodSecurityContext, PodSpec,
-            PodTemplateSpec, SecretVolumeSource, SecurityContext, Toleration,
-            TopologySpreadConstraint, Volume,
+            EmptyDirVolumeSource, KeyToPath, LifecycleHandler, LocalObjectReference,
+            PodSecurityContext, PodSpec, PodTemplateSpec, SecretVolumeSource, SecurityContext,
+            SleepAction, Toleration, TopologySpreadConstraint, Volume,
         },
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
@@ -387,6 +387,13 @@ impl OnionService {
             .and_then(|f| f.volumes.as_ref())
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Long enough for the tor container's drain, and then for tor to stop.
+    #[must_use]
+    pub fn deployment_termination_grace_period_seconds(&self) -> Option<i64> {
+        self.onion_balanced()
+            .then_some(TOR_CONTAINER_DRAIN_SECONDS + TOR_CONTAINER_STOP_SECONDS)
     }
 
     #[must_use]
@@ -1026,6 +1033,23 @@ fn generate_config_map(
     })
 }
 
+/// How long the tor container keeps serving after its pod is told to stop.
+const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
+
+/// How long tor gets to stop after its drain.
+const TOR_CONTAINER_STOP_SECONDS: i64 = 30;
+
+/// Keeps tor serving after the pod is told to stop, so requests in flight can
+/// finish while the `OnionBalance` publishes a descriptor without it.
+fn tor_container_drain() -> LifecycleHandler {
+    LifecycleHandler {
+        sleep: Some(SleepAction {
+            seconds: TOR_CONTAINER_DRAIN_SECONDS,
+        }),
+        ..Default::default()
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn generate_deployment(
     object: &OnionService,
@@ -1087,6 +1111,8 @@ fn generate_deployment(
                     init_containers: Some(generate_deployment_init_containers(object, config)),
                     node_selector: object.deployment_node_selector(),
                     security_context: Some(object.deployment_security_context()),
+                    termination_grace_period_seconds: object
+                        .deployment_termination_grace_period_seconds(),
                     tolerations: object.deployment_tolerations(),
                     topology_spread_constraints: object.deployment_topology_spread_constraints(),
                     volumes: Some(generate_deployment_volumes(object, onion_key)),
@@ -1148,6 +1174,14 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         container
             .readiness_probe
             .get_or_insert_with(tor_container_readiness_probe);
+
+        if object.onion_balanced() {
+            container
+                .lifecycle
+                .get_or_insert_with(Default::default)
+                .pre_stop
+                .get_or_insert_with(tor_container_drain);
+        }
 
         let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
 
@@ -1306,7 +1340,7 @@ mod tests {
     use k8s_openapi::{
         api::{
             apps::v1::{DeploymentCondition, DeploymentStatus},
-            core::v1::{ExecAction, Probe, ResourceRequirements, VolumeMount},
+            core::v1::{ExecAction, Lifecycle, Probe, ResourceRequirements, VolumeMount},
         },
         apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
     };
@@ -1644,6 +1678,84 @@ HiddenServiceMaxStreams 32",
     }
 
     #[test]
+    fn deployment_termination_grace_period_seconds_default_returns_none() {
+        // Arrange
+        let object = &OnionService::default();
+
+        // Act
+        let actual = object.deployment_termination_grace_period_seconds();
+
+        // Assert
+        assert_eq!(actual, None);
+    }
+
+    #[test]
+    fn deployment_termination_grace_period_seconds_onion_balanced_returns_drain_and_stop() {
+        // Arrange
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: "hostname.onion".into(),
+                    },
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = object.deployment_termination_grace_period_seconds();
+
+        // Assert
+        assert_eq!(actual, Some(150));
+    }
+
+    #[test]
+    fn generate_deployment_containers_customer_pre_stop_returns_kept() {
+        // Arrange
+        let pre_stop = LifecycleHandler {
+            exec: Some(ExecAction {
+                command: Some(vec!["customer".to_string()]),
+            }),
+            ..Default::default()
+        };
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                deployment: Some(OnionServiceSpecDeployment {
+                    containers: Some(vec![Container {
+                        name: "tor".into(),
+                        lifecycle: Some(Lifecycle {
+                            pre_stop: Some(pre_stop.clone()),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: "hostname.onion".into(),
+                    },
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers
+            .iter()
+            .find(|f| f.name == "tor")
+            .and_then(|f| f.lifecycle.as_ref())
+            .and_then(|f| f.pre_stop.as_ref());
+
+        // Assert
+        assert_eq!(actual, Some(&pre_stop));
+    }
+
+    #[test]
     fn generate_deployment_containers_customer_readiness_probe_returns_kept() {
         // Arrange
         let probe = Probe {
@@ -1679,6 +1791,19 @@ HiddenServiceMaxStreams 32",
             ),
             (Some(tor_container_liveness_probe()), Some(probe))
         );
+    }
+
+    #[test]
+    fn generate_deployment_containers_default_returns_no_lifecycle() {
+        // Arrange
+        let object = &OnionService::default();
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
+
+        // Assert
+        assert_eq!(actual.lifecycle, None);
     }
 
     #[test]
@@ -1725,6 +1850,39 @@ HiddenServiceMaxStreams 32",
                 Some(tor_container_liveness_probe()),
                 Some(tor_container_readiness_probe())
             )
+        );
+    }
+
+    #[test]
+    fn generate_deployment_containers_onion_balanced_returns_drain() {
+        // Arrange
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: "hostname.onion".into(),
+                    },
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers
+            .iter()
+            .find(|f| f.name == "tor")
+            .and_then(|f| f.lifecycle.as_ref())
+            .and_then(|f| f.pre_stop.as_ref());
+
+        // Assert
+        assert_eq!(
+            actual,
+            Some(&LifecycleHandler {
+                sleep: Some(SleepAction { seconds: 120 }),
+                ..Default::default()
+            })
         );
     }
 
