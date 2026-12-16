@@ -9,10 +9,9 @@ use k8s_openapi::{
             HorizontalPodAutoscalerSpec, MetricSpec,
         },
         core::v1::{
-            Affinity, Capabilities, ConfigMap, ConfigMapVolumeSource, Container,
-            EmptyDirVolumeSource, KeyToPath, LocalObjectReference, PodSecurityContext, PodSpec,
-            PodTemplateSpec, SecurityContext, Service, ServicePort, ServiceSpec, Toleration,
-            TopologySpreadConstraint, Volume,
+            Affinity, ConfigMap, ConfigMapVolumeSource, Container, EmptyDirVolumeSource, KeyToPath,
+            LocalObjectReference, PodSecurityContext, PodSpec, PodTemplateSpec, Service,
+            ServicePort, ServiceSpec, Toleration, TopologySpreadConstraint, Volume,
         },
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
@@ -36,9 +35,9 @@ use crate::{
     kubernetes::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Failure, Labels, Object, Problem,
         ReadyEvent, Reason, Resource as KubernetesResource, ResourceName, SelectorLabels,
-        Torrc as KubernetesTorrc, TorrcTemplateEngine, conditions, deployment_outcome,
-        error_policy, owned_watcher_config, pod_security_context, publish_event,
-        tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
+        Torrc as KubernetesTorrc, TorrcTemplateEngine, conditions, container_security_context,
+        deployment_outcome, error_policy, owned_watcher_config, pod_security_context,
+        publish_event, tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
     },
     metrics::Metrics,
     tor::{Torrc, TorrcTemplateError},
@@ -1189,13 +1188,9 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
     }
 
     for container in &mut containers {
-        container.security_context = Some(SecurityContext {
-            capabilities: Some(Capabilities {
-                drop: Some(vec!["ALL".to_string()]),
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        container.security_context = Some(container_security_context(
+            container.security_context.take(),
+        ));
     }
 
     containers
@@ -1227,13 +1222,9 @@ fn generate_deployment_init_containers(object: &TorProxy, config: &Config) -> Ve
     }
 
     for container in &mut containers {
-        container.security_context = Some(SecurityContext {
-            capabilities: Some(Capabilities {
-                drop: Some(vec!["ALL".to_string()]),
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        container.security_context = Some(container_security_context(
+            container.security_context.take(),
+        ));
     }
 
     containers
@@ -1389,7 +1380,9 @@ mod tests {
     use k8s_openapi::{
         api::{
             apps::v1::{DeploymentCondition, DeploymentStatus},
-            core::v1::{ExecAction, Probe, ResourceRequirements, VolumeMount},
+            core::v1::{
+                Capabilities, ExecAction, Probe, ResourceRequirements, SecurityContext, VolumeMount,
+            },
         },
         apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
     };
@@ -1954,6 +1947,7 @@ SocksPolicy accept *
             name: "tor-operator".into(),
             resources,
             security_context: Some(SecurityContext {
+                allow_privilege_escalation: Some(false),
                 capabilities: Some(Capabilities {
                     drop: Some(vec!["ALL".into()]),
                     ..Default::default()

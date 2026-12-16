@@ -11,6 +11,7 @@ pub const APP_KUBERNETES_IO_NAME_VALUE: &str = "tor";
 pub const POD_SECURITY_CONTEXT_FS_GROUP: i64 = 20002;
 pub const POD_SECURITY_CONTEXT_RUN_AS_NON_ROOT: bool = true;
 pub const POD_SECURITY_CONTEXT_RUN_AS_USER: i64 = 10001;
+pub const POD_SECURITY_CONTEXT_SECCOMP_PROFILE_TYPE: &str = "RuntimeDefault";
 
 pub const TOR_AGABANI_CO_UK: &str = "tor.agabani.co.uk";
 

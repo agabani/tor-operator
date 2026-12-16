@@ -5,10 +5,9 @@ use k8s_openapi::{
     api::{
         apps::v1::{Deployment, DeploymentSpec},
         core::v1::{
-            Affinity, Capabilities, ConfigMap, ConfigMapVolumeSource, Container,
-            EmptyDirVolumeSource, KeyToPath, LifecycleHandler, LocalObjectReference,
-            PodSecurityContext, PodSpec, PodTemplateSpec, SecretVolumeSource, SecurityContext,
-            SleepAction, Toleration, TopologySpreadConstraint, Volume,
+            Affinity, ConfigMap, ConfigMapVolumeSource, Container, EmptyDirVolumeSource, KeyToPath,
+            LifecycleHandler, LocalObjectReference, PodSecurityContext, PodSpec, PodTemplateSpec,
+            SecretVolumeSource, SleepAction, Toleration, TopologySpreadConstraint, Volume,
         },
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
@@ -33,9 +32,9 @@ use crate::{
         self, Annotations, Api, ConditionsExt, ErrorBackoff, Failure, Labels, Object, Problem,
         Readiness, ReadyEvent, Reason, Resource as KubernetesResource, ResourceName,
         SelectorLabels, Subset, Torrc as KubernetesTorrc, TorrcTemplateEngine, conditions,
-        deployment_outcome, error_policy, owned_watcher_config, pod_security_context,
-        publish_event, readiness, tor_container_liveness_probe, tor_container_readiness_probe,
-        tor_env,
+        container_security_context, deployment_outcome, error_policy, owned_watcher_config,
+        pod_security_context, publish_event, readiness, tor_container_liveness_probe,
+        tor_container_readiness_probe, tor_env,
     },
     metrics::Metrics,
     onion_key::{OnionKey, onion_key_outcome},
@@ -1215,13 +1214,9 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
     }
 
     for container in &mut containers {
-        container.security_context = Some(SecurityContext {
-            capabilities: Some(Capabilities {
-                drop: Some(vec!["ALL".to_string()]),
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        container.security_context = Some(container_security_context(
+            container.security_context.take(),
+        ));
     }
 
     containers
@@ -1253,13 +1248,9 @@ fn generate_deployment_init_containers(object: &OnionService, config: &Config) -
     }
 
     for container in &mut containers {
-        container.security_context = Some(SecurityContext {
-            capabilities: Some(Capabilities {
-                drop: Some(vec!["ALL".to_string()]),
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
+        container.security_context = Some(container_security_context(
+            container.security_context.take(),
+        ));
     }
 
     containers
@@ -1340,7 +1331,10 @@ mod tests {
     use k8s_openapi::{
         api::{
             apps::v1::{DeploymentCondition, DeploymentStatus},
-            core::v1::{ExecAction, Lifecycle, Probe, ResourceRequirements, VolumeMount},
+            core::v1::{
+                Capabilities, ExecAction, Lifecycle, Probe, ResourceRequirements, SecurityContext,
+                VolumeMount,
+            },
         },
         apimachinery::pkg::{api::resource::Quantity, apis::meta::v1::Time},
     };
@@ -1661,6 +1655,7 @@ HiddenServiceMaxStreams 32",
             name: "tor-operator".into(),
             resources,
             security_context: Some(SecurityContext {
+                allow_privilege_escalation: Some(false),
                 capabilities: Some(Capabilities {
                     drop: Some(vec!["ALL".into()]),
                     ..Default::default()
