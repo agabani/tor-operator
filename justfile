@@ -155,14 +155,16 @@ kube-run: cli-onion-key-generate-example
 
 # kube test
 kube-test:
+  @kubectl create namespace tor-operator --dry-run=client --output yaml | kubectl apply --filename -
+  @kubectl label namespace tor-operator --overwrite pod-security.kubernetes.io/enforce=restricted
   @helm upgrade tor-operator ./charts/tor-operator/ \
-    --create-namespace \
     --install \
     --namespace tor-operator \
     --set env.ONION_BALANCE_IMAGE_URI.value=agabani/onion-balance:{{GIT_COMMIT}} \
     --set env.TOR_IMAGE_URI.value=agabani/tor:{{GIT_COMMIT}} \
     --set image.repository=agabani/tor-operator \
-    --set image.tag={{GIT_COMMIT}}
+    --set image.tag={{GIT_COMMIT}} \
+    --set tests.timeoutSeconds=840
   @helm test tor-operator --namespace tor-operator --timeout 15m0s
 
 # license

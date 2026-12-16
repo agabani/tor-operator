@@ -86,3 +86,10 @@ nodeSelector: {}
 tolerations: []
 
 affinity: {}
+
+# `helm test` publishes the operator's HTTP port at a new onion address with a
+# TorIngress, and requests /readyz through each port of a TorProxy.
+tests:
+  # Seconds each request keeps trying. On a cluster where a new address takes
+  # longer to become reachable, raise it and `helm test --timeout` together.
+  timeoutSeconds: 270
