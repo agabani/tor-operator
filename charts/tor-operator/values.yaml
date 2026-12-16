@@ -90,6 +90,20 @@ affinity: {}
 # `helm test` publishes the operator's HTTP port at a new onion address with a
 # TorIngress, and requests /readyz through each port of a TorProxy.
 tests:
-  # Seconds each request keeps trying. On a cluster where a new address takes
+  # Also wait for the test's OnionKey, TorIngress and TorProxy to report Ready,
+  # before the requests. Adds a ServiceAccount, and a Role that can get those
+  # three resources by name, for the length of the test.
+  extended: false
+
+  # Scheduling and resources of the test's pods, and of the pods its
+  # TorIngress and TorProxy create.
+  affinity: {}
+  nodeSelector: {}
+  resources:
+    requests:
+      cpu: 100m
+  tolerations: []
+
+  # Seconds each check keeps trying. On a cluster where a new address takes
   # longer to become reachable, raise it and `helm test --timeout` together.
   timeoutSeconds: 270

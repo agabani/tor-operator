@@ -164,6 +164,7 @@ kube-test:
     --set env.TOR_IMAGE_URI.value=agabani/tor:{{GIT_COMMIT}} \
     --set image.repository=agabani/tor-operator \
     --set image.tag={{GIT_COMMIT}} \
+    --set tests.extended=true \
     --set tests.timeoutSeconds=840
   @helm test tor-operator --namespace tor-operator --timeout 15m0s
 

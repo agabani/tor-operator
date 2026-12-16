@@ -11,12 +11,12 @@ use tor_operator::{
         ControllerCommands, ControllerRunArgs, CrdArgs, CrdCommands, CrdGenerateArgs,
         CrdGenerateArgsFormat, HttpArgs, HttpCommands, HttpWaitArgs, InternalCommands,
         MarkdownArgs, MarkdownCommands, MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands,
-        OnionKeyGenerateArgs, TorArgs, TorCheckArgs, TorCheckArgsCondition,
-        TorCheckArgsTorControlPort, TorCommands, parse,
+        OnionKeyGenerateArgs, ResourceArgs, ResourceCommands, ResourceWaitArgs, TorArgs,
+        TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, TorCommands, parse,
     },
     http_client, http_server,
     metrics::Metrics,
-    onion_balance, onion_key, onion_service, otel,
+    onion_balance, onion_key, onion_service, otel, resource_client,
     tor::{
         Control, ControlError, ExpandedSecretKey, HiddenServicePublicKey, HiddenServiceSecretKey,
         Hostname, PublicKey,
@@ -60,6 +60,9 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
                     markdown_generate(cli, markdown, help).await?;
                     ExitCode::SUCCESS
                 }
+            },
+            InternalCommands::Resource(resource) => match &resource.command {
+                ResourceCommands::Wait(wait) => resource_wait(cli, resource, wait).await?,
             },
             InternalCommands::Tor(tor) => match &tor.command {
                 TorCommands::Check(check) => tor_check(cli, tor, check).await,
@@ -341,6 +344,51 @@ async fn onion_key_generate(
     secret_key.flush().await?;
 
     Ok(())
+}
+
+async fn resource_wait(
+    _cli: &CliArgs,
+    _resource: &ResourceArgs,
+    wait: &ResourceWaitArgs,
+) -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    let client = kube::Client::try_default().await?;
+    let namespace = wait
+        .namespace
+        .clone()
+        .unwrap_or_else(|| client.default_namespace().to_string());
+    let mut reason = None;
+
+    let result = resource_client::wait(
+        &client,
+        &namespace,
+        &wait.resources,
+        Duration::from_secs(wait.timeout),
+        Duration::from_secs(5),
+        |error| {
+            let error = error.to_string();
+            if reason.as_ref() != Some(&error) {
+                tracing::info!(error =% error, "resource wait waiting");
+                eprintln!("{error}");
+                reason = Some(error);
+            }
+        },
+    )
+    .await;
+
+    match result {
+        Ok(messages) => {
+            tracing::info!(resources =? wait.resources, "resource wait passed");
+            for message in messages {
+                println!("{message}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(error) => {
+            tracing::warn!(error =% error, "resource wait failed");
+            eprintln!("{error}");
+            Ok(ExitCode::FAILURE)
+        }
+    }
 }
 
 async fn tor_check(_cli: &CliArgs, _tor: &TorArgs, check: &TorCheckArgs) -> ExitCode {

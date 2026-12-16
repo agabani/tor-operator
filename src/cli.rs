@@ -2,7 +2,10 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use crate::http_client::{Proxy, Url};
+use crate::{
+    http_client::{Proxy, Url},
+    resource_client::Resource,
+};
 
 /*
  * ============================================================================
@@ -438,6 +441,9 @@ pub enum InternalCommands {
     /// Markdown
     Markdown(MarkdownArgs),
 
+    /// Resource
+    Resource(ResourceArgs),
+
     /// Tor
     Tor(TorArgs),
 }
@@ -488,6 +494,38 @@ pub struct OnionKeyGenerateArgs {
     /// Output the Onion Keys into a directory
     #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
     pub output: Option<PathBuf>,
+}
+
+/*
+ * ============================================================================
+ * Resource
+ * ============================================================================
+ */
+#[derive(Args, Debug)]
+pub struct ResourceArgs {
+    #[command(subcommand)]
+    pub command: ResourceCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ResourceCommands {
+    /// Wait until resources are Ready, checking every 5 seconds
+    Wait(ResourceWaitArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct ResourceWaitArgs {
+    /// Resources to check, as `KIND/NAME` like `toringress/web`
+    #[arg(required = true)]
+    pub resources: Vec<Resource>,
+
+    /// Namespace of the resources, instead of the client's default
+    #[arg(long)]
+    pub namespace: Option<String>,
+
+    /// Seconds to keep trying before exiting 1 with the last error
+    #[arg(long, default_value_t = 270)]
+    pub timeout: u64,
 }
 
 /*
