@@ -8,7 +8,7 @@ Tor Operator runs three images, built for `linux/amd64` and `linux/arm64` and pu
 | Tor           | `tor-<tor version>.<build>`                    | The `tor` container                                                                                                        |
 | Onion Balance | `onion-balance-<onionbalance version>.<build>` | The `onionbalance` container of OnionBalance and TorIngress pods                                                           |
 
-The build number goes up when an image is rebuilt for the same upstream version, for example with a newer OpenSSL. Each release of the operator uses the Tor and Onion Balance images it was tested with: the defaults of `--tor-image-uri` and `--onion-balance-image-uri` in the [command-line help](cli_help.md#tor-operator-controller-run).
+The build number goes up when an image is rebuilt for the same upstream version, for example with a newer OpenSSL. The Onion Balance image shortens onionbalance's timings, so it publishes a changed OnionService within 2 minutes instead of up to 15; the patch is in the image at `/usr/src/onionbalance`. Each release of the operator uses the Tor and Onion Balance images it was tested with: the defaults of `--tor-image-uri` and `--onion-balance-image-uri` in the [command-line help](cli_help.md#tor-operator-controller-run).
 
 ## Using your own registry
 
@@ -30,4 +30,4 @@ env:
 
 ## Using your own Tor or Onion Balance image
 
-Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with `/bin/bash -c`, so the image needs `bash`, `mkdir`, `cp`, `envsubst` (from gettext) and `tor` or `onionbalance` on its `PATH`.
+Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with `/bin/bash -c`, so the image needs `bash`, `mkdir`, `cp`, `envsubst` (from gettext) and `tor` or `onionbalance` on its `PATH`. Without the timings patch, onionbalance publishes a changed OnionService only after up to 15 minutes.
