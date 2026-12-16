@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::http_client::{Proxy, Url};
+
 /*
  * ============================================================================
  * Cli
@@ -179,6 +181,10 @@ pub enum CliCommands {
 
     /// Custom Resource Definition
     Crd(CrdArgs),
+
+    /// HTTP
+    #[command(hide = true)]
+    Http(HttpArgs),
 
     /// Markdown
     Markdown(MarkdownArgs),
@@ -387,6 +393,37 @@ pub enum CrdGenerateArgsFormat {
     Helm,
     Json,
     Yaml,
+}
+
+/*
+ * ============================================================================
+ * Http
+ * ============================================================================
+ */
+#[derive(Args, Debug)]
+pub struct HttpArgs {
+    #[command(subcommand)]
+    pub command: HttpCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum HttpCommands {
+    /// Wait until a URL answers with a 2xx status through a proxy, trying every 5 seconds
+    Wait(HttpWaitArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct HttpWaitArgs {
+    /// URL to request, as `http://HOST[:PORT][/PATH]`
+    pub url: Url,
+
+    /// Proxy to request it through, as `socks5h://HOST:PORT` or `http://HOST:PORT`
+    #[arg(long)]
+    pub proxy: Proxy,
+
+    /// Seconds to keep trying before exiting 1 with the last error
+    #[arg(long, default_value_t = 270)]
+    pub timeout: u64,
 }
 
 /*

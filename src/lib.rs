@@ -3,6 +3,7 @@
 pub mod binary;
 pub mod cli;
 mod collections;
+pub mod http_client;
 pub mod http_server;
 mod kubernetes;
 pub mod metrics;
