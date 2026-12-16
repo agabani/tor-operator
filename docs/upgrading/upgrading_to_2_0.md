@@ -10,6 +10,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [Tor's default SOCKS port](#tors-default-socks-port)                        | Containers that use `127.0.0.1:9050` next to tor                         | Yes                      |
 | [A ControlPort in the torrc template](#a-controlport-in-the-torrc-template) | Templates with a `ControlPort` and no password                           | Yes, except OnionBalance |
 | [The onionbalance ControlPort](#the-onionbalance-controlport-1270016666)    | Containers that use `127.0.0.1:6666` in OnionBalance pods                | No                       |
+| [Pod Security](#pod-security)                                               | Your containers that set a `securityContext` or escalate privileges      | Yes                      |
 
 The [changelog](../changelog.md) lists every change.
 
@@ -250,3 +251,38 @@ kubectl get onionbalances -A -o json \
 ```
 
 **What to do, after upgrading:** move the container to the control socket, or to a `ControlPort` with a password in the template, as in [A ControlPort in the torrc template](#a-controlport-in-the-torrc-template). Neither can be prepared on 1.1: the control socket needs 2.0, and on 1.1 a password stops the `onionbalance` container. Change the OnionBalance, or a TorIngress's `spec.onionBalance`, right after upgrading the operator: until then, the container can't control tor.
+
+## Pod Security
+
+**Who is affected:** your own containers and init containers in OnionBalance, OnionService and TorProxy pods, and so in TorIngress pods, that set a `securityContext`, run setuid programs, or make system calls that the container runtime's default seccomp profile blocks.
+
+In 1.1, the operator replaced each container's `securityContext` with its own, which only dropped all capabilities. In 2.0, it keeps the container's `securityContext` and fills in only what is unset: `allowPrivilegeEscalation: false`, and dropping all capabilities. Pods also get the `RuntimeDefault` seccomp profile unless they set their own. Pods then meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/).
+
+**How to find out:** this lists the containers each resource adds or changes, and the ones that set a `securityContext`:
+
+```shell
+kubectl get onionbalances,onionservices,torproxies -A \
+  -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,CONTAINERS:.spec.deployment.containers[*].name,INIT_CONTAINERS:.spec.deployment.initContainers[*].name,SECURITY_CONTEXT:.spec.deployment.containers[?(@.securityContext)].name'
+```
+
+A `securityContext` that 1.1 ignored applies in 2.0. Check that it still runs the container as tor's user if it uses the [control socket](../templating/control_socket.md). On the `tor` or `onionbalance` container, `readOnlyRootFilesystem: true` stops the container from starting, because it writes to `/tmp/tor`: mount an `emptyDir` volume there.
+
+**What to do, on 1.1:** set what the container needs on the resource. 1.1 ignores the container's `securityContext` and keeps the pod's, so nothing changes until the upgrade.
+
+```yaml
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionService
+metadata:
+  name: example
+spec:
+  deployment:
+    containers:
+      - name: example
+        securityContext:
+          allowPrivilegeEscalation: true
+    securityContext:
+      seccompProfile:
+        type: Unconfined
+```
+
+A TorIngress sets it in `spec.onionBalance.deployment` or `spec.onionService.deployment`.

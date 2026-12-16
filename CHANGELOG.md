@@ -15,6 +15,8 @@
 - Generated torrc closes tor's default SOCKS port, `127.0.0.1:9050`, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Cookie authentication is on by default for every control listener, including a `ControlPort` in the torrc template. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Generated torrc no longer has `ControlPort 127.0.0.1:6666`. (OnionBalance, TorIngress)
+- Containers default to `allowPrivilegeEscalation: false`, and pods to the `RuntimeDefault` seccomp profile, so pods meet the `restricted` Pod Security Standard. (operator, OnionBalance, OnionService, TorIngress, TorProxy)
+- A container's own `securityContext` is kept, with only unset fields filled in, instead of being replaced. (OnionBalance, OnionService, TorIngress, TorProxy)
 
 ### Added
 
