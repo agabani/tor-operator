@@ -37,7 +37,7 @@
 - `status.hostname` is kept while the OnionKey is not ready. (OnionBalance, OnionService, TorIngress)
 - `status.hostname` is kept when the ports are removed. (TorProxy)
 - `status.replicas` is the observed number of replicas. (TorIngress, TorProxy)
-- A `livenessProbe` or `readinessProbe` set on the `tor` container is kept instead of replaced. (OnionBalance, OnionService, TorIngress, TorProxy)
+- A `livenessProbe` or `readinessProbe` set on the `tor` container is kept instead of replaced. Without its own handler, the operator fills in its check and any timing left unset. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.

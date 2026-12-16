@@ -1040,7 +1040,7 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
                 "mkdir -p $TOR_TMP_DIR/usr/local/etc/onionbalance",
                 "envsubst < /etc/configs/config.yaml > $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml",
                 // tor has a consensus
-                "/opt/tor-operator/tor-operator tor wait enough-dir-info",
+                "/opt/tor-operator/tor-operator internal tor wait enough-dir-info",
                 // executable
                 "onionbalance -v info -c $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml -s /run/tor/control/socket"]
             .join(" && "),
@@ -1111,12 +1111,12 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.tor_image.uri.clone());
         container.image_pull_policy = Some(config.tor_image.pull_policy.clone());
-        container
-            .liveness_probe
-            .get_or_insert_with(tor_container_liveness_probe);
-        container
-            .readiness_probe
-            .get_or_insert_with(tor_container_readiness_probe);
+        container.liveness_probe = Some(tor_container_liveness_probe(
+            container.liveness_probe.take(),
+        ));
+        container.readiness_probe = Some(tor_container_readiness_probe(
+            container.readiness_probe.take(),
+        ));
 
         let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
 
@@ -1165,6 +1165,7 @@ fn generate_deployment_init_containers(object: &OnionBalance, config: &Config) -
         let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
         container.name = "tor-operator".to_string();
         container.args = Some(vec![
+            "internal".into(),
             "binary".into(),
             "copy".into(),
             "/opt/tor-operator/tor-operator".into(),
@@ -1422,6 +1423,7 @@ SafeLogging 1
     fn tor_operator_init_container(resources: Option<ResourceRequirements>) -> Container {
         Container {
             args: Some(vec![
+                "internal".into(),
                 "binary".into(),
                 "copy".into(),
                 "/opt/tor-operator/tor-operator".into(),
@@ -1483,7 +1485,7 @@ SafeLogging 1
                 actual.liveness_probe.clone(),
                 actual.readiness_probe.clone()
             ),
-            (Some(tor_container_liveness_probe()), Some(probe))
+            (Some(tor_container_liveness_probe(None)), Some(probe))
         );
     }
 
@@ -1540,8 +1542,8 @@ SafeLogging 1
                 actual.readiness_probe.clone()
             ),
             (
-                Some(tor_container_liveness_probe()),
-                Some(tor_container_readiness_probe())
+                Some(tor_container_liveness_probe(None)),
+                Some(tor_container_readiness_probe(None))
             )
         );
     }

@@ -9,9 +9,9 @@ use tor_operator::{
     cli::{
         BinaryArgs, BinaryCommands, BinaryCopyArgs, CliArgs, CliCommands, ControllerArgs,
         ControllerCommands, ControllerRunArgs, CrdArgs, CrdCommands, CrdGenerateArgs,
-        CrdGenerateArgsFormat, MarkdownArgs, MarkdownCommands, MarkdownGenerateArgs, OnionKeyArgs,
-        OnionKeyCommands, OnionKeyGenerateArgs, TorArgs, TorCheckArgs, TorCheckArgsCondition,
-        TorCheckArgsTorControlPort, TorCommands, parse,
+        CrdGenerateArgsFormat, InternalCommands, MarkdownArgs, MarkdownCommands,
+        MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands, OnionKeyGenerateArgs, TorArgs,
+        TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, TorCommands, parse,
     },
     http_server,
     metrics::Metrics,
@@ -35,9 +35,6 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
     provider.init_tracing_subscriber();
 
     let exit_code = match &cli.command {
-        CliCommands::Binary(binary) => match &binary.command {
-            BinaryCommands::Copy(copy) => binary_copy(cli, binary, copy).await,
-        },
         CliCommands::Controller(controller) => match &controller.command {
             ControllerCommands::Run(run) => {
                 controller_run(cli, controller, run, provider.meter()).await?;
@@ -50,21 +47,26 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
                 ExitCode::SUCCESS
             }
         },
-        CliCommands::Markdown(markdown) => match &markdown.command {
-            MarkdownCommands::Generate(help) => {
-                markdown_generate(cli, markdown, help).await?;
-                ExitCode::SUCCESS
-            }
+        CliCommands::Internal(internal) => match &internal.command {
+            InternalCommands::Binary(binary) => match &binary.command {
+                BinaryCommands::Copy(copy) => binary_copy(cli, binary, copy).await,
+            },
+            InternalCommands::Markdown(markdown) => match &markdown.command {
+                MarkdownCommands::Generate(help) => {
+                    markdown_generate(cli, markdown, help).await?;
+                    ExitCode::SUCCESS
+                }
+            },
+            InternalCommands::Tor(tor) => match &tor.command {
+                TorCommands::Check(check) => tor_check(cli, tor, check).await,
+                TorCommands::Wait(wait) => tor_wait(cli, tor, wait).await,
+            },
         },
         CliCommands::OnionKey(onion_address) => match &onion_address.command {
             OnionKeyCommands::Generate(generate) => {
                 onion_key_generate(cli, onion_address, generate).await?;
                 ExitCode::SUCCESS
             }
-        },
-        CliCommands::Tor(tor) => match &tor.command {
-            TorCommands::Check(check) => tor_check(cli, tor, check).await,
-            TorCommands::Wait(wait) => tor_wait(cli, tor, wait).await,
         },
     };
 
