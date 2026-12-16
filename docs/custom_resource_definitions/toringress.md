@@ -89,7 +89,7 @@ Sets the resources of the operator's containers.
 
 ### Containers
 
-Adds your own containers to each pod: here a container that checks tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share. The `opt-tor-operator` volume holds the `tor-operator` binary, for `tor check`.
+Adds your own containers to each pod: here a container that can control tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share.
 
 ```yaml
 # onionkey.yaml

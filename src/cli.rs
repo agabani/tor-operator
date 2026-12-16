@@ -170,25 +170,18 @@ pub fn parse() -> CliArgs {
 #[allow(clippy::large_enum_variant, clippy::module_name_repetitions)]
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {
-    /// Binary
-    #[command(hide = true)]
-    Binary(BinaryArgs),
-
     /// Controller
     Controller(ControllerArgs),
 
     /// Custom Resource Definition
     Crd(CrdArgs),
 
-    /// Markdown
-    Markdown(MarkdownArgs),
+    /// Internal commands, for the operator's own pods and the Helm chart: they can change in any release
+    #[command(hide = true)]
+    Internal(InternalArgs),
 
     /// Onion Key
     OnionKey(OnionKeyArgs),
-
-    /// Tor
-    #[command(hide = true)]
-    Tor(TorArgs),
 }
 
 /*
@@ -391,11 +384,34 @@ pub enum CrdGenerateArgsFormat {
 
 /*
  * ============================================================================
+ * Internal
+ * ============================================================================
+ */
+#[derive(Args, Debug)]
+pub struct InternalArgs {
+    #[command(subcommand)]
+    pub command: InternalCommands,
+}
+
+#[allow(clippy::module_name_repetitions)]
+#[derive(Subcommand, Debug)]
+pub enum InternalCommands {
+    /// Binary
+    Binary(BinaryArgs),
+
+    /// Markdown
+    Markdown(MarkdownArgs),
+
+    /// Tor
+    Tor(TorArgs),
+}
+
+/*
+ * ============================================================================
  * Markdown
  * ============================================================================
  */
 #[derive(Args, Debug)]
-#[clap(hide = true)]
 pub struct MarkdownArgs {
     #[command(subcommand)]
     pub command: MarkdownCommands,

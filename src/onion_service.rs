@@ -1167,12 +1167,12 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.tor_image.uri.clone());
         container.image_pull_policy = Some(config.tor_image.pull_policy.clone());
-        container
-            .liveness_probe
-            .get_or_insert_with(tor_container_liveness_probe);
-        container
-            .readiness_probe
-            .get_or_insert_with(tor_container_readiness_probe);
+        container.liveness_probe = Some(tor_container_liveness_probe(
+            container.liveness_probe.take(),
+        ));
+        container.readiness_probe = Some(tor_container_readiness_probe(
+            container.readiness_probe.take(),
+        ));
 
         if object.onion_balanced() {
             container
@@ -1229,6 +1229,7 @@ fn generate_deployment_init_containers(object: &OnionService, config: &Config) -
         let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
         container.name = "tor-operator".to_string();
         container.args = Some(vec![
+            "internal".into(),
             "binary".into(),
             "copy".into(),
             "/opt/tor-operator/tor-operator".into(),
@@ -1645,6 +1646,7 @@ HiddenServiceMaxStreams 32",
     fn tor_operator_init_container(resources: Option<ResourceRequirements>) -> Container {
         Container {
             args: Some(vec![
+                "internal".into(),
                 "binary".into(),
                 "copy".into(),
                 "/opt/tor-operator/tor-operator".into(),
@@ -1784,7 +1786,7 @@ HiddenServiceMaxStreams 32",
                 actual.liveness_probe.clone(),
                 actual.readiness_probe.clone()
             ),
-            (Some(tor_container_liveness_probe()), Some(probe))
+            (Some(tor_container_liveness_probe(None)), Some(probe))
         );
     }
 
@@ -1842,8 +1844,8 @@ HiddenServiceMaxStreams 32",
                 actual.readiness_probe.clone()
             ),
             (
-                Some(tor_container_liveness_probe()),
-                Some(tor_container_readiness_probe())
+                Some(tor_container_liveness_probe(None)),
+                Some(tor_container_readiness_probe(None))
             )
         );
     }

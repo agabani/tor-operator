@@ -22,11 +22,11 @@ Upgrading changes every pod template, so every Deployment rolls out new pods. Ev
 
 The `tor` container's probes change:
 
-| Probe     | 1.1                                                              | 2.0                                                                                             |
-| --------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Readiness | tor accepts connections on `127.0.0.1:9050`                      | tor has bootstrapped, `tor check bootstrapped`                                                  |
-| Liveness  | the same, and tor is restarted after 3 failed checks, about 30 s | tor answers on its control socket, `tor check responsive`, and is restarted after 6, about 60 s |
-| Timeout   | 1 s                                                              | 5 s                                                                                             |
+| Probe     | 1.1                                                              | 2.0                                                                     |
+| --------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Readiness | tor accepts connections on `127.0.0.1:9050`                      | tor has bootstrapped                                                    |
+| Liveness  | the same, and tor is restarted after 3 failed checks, about 30 s | tor answers on its control socket, and is restarted after 6, about 60 s |
+| Timeout   | 1 s                                                              | 5 s                                                                     |
 
 A pod is therefore Ready only once tor has bootstrapped, and a rollout waits for it.
 
@@ -37,13 +37,13 @@ kubectl get onionbalances,onionservices,torproxies -A -o json \
   | jq -r '.items[] | select(any(.spec.deployment.containers[]?; .name == "tor" and (.livenessProbe or .readinessProbe))) | "\(.kind)\t\(.metadata.namespace)\t\(.metadata.name)"'
 ```
 
-**What to do, on 1.1:** check each probe it lists. A probe on `127.0.0.1:9050` fails in 2.0 unless the template keeps [tor's default SOCKS port](#tors-default-socks-port), and a failing liveness probe keeps restarting tor. Remove it, or use `tor check` instead. For a TorIngress's OnionBalance or OnionServices, change `spec.onionBalance` or `spec.onionService` on the TorIngress, which overwrites them.
+**What to do, on 1.1:** check each probe it lists. A probe on `127.0.0.1:9050` fails in 2.0 unless the template keeps [tor's default SOCKS port](#tors-default-socks-port), and a failing liveness probe keeps restarting tor. Remove it, or keep only its timings, such as `failureThreshold`: 2.0 fills in its own check and any timing left unset. For a TorIngress's OnionBalance or OnionServices, change `spec.onionBalance` or `spec.onionService` on the TorIngress, which overwrites them.
 
-To make a pod Ready before tor has bootstrapped, as in 1.1, set the readiness probe yourself. 1.1 ignores it, so it can be set before upgrading:
+To make a TorProxy Ready once tor accepts connections, before it has bootstrapped, as in 1.1, probe its `SOCKS` port. 1.1 ignores the probe, so it can be set before upgrading:
 
 ```yaml
 apiVersion: tor.agabani.co.uk/v1
-kind: OnionService
+kind: TorProxy
 metadata:
   name: example
 spec:
@@ -51,10 +51,13 @@ spec:
     containers:
       - name: tor
         readinessProbe:
-          exec:
-            command: ["/opt/tor-operator/tor-operator", "tor", "check", "responsive"]
-          periodSeconds: 10
-          timeoutSeconds: 5
+          tcpSocket:
+            port: socks
+  service:
+    ports:
+      - name: socks
+        port: 9050
+        protocol: SOCKS
 ```
 
 ## Status readers

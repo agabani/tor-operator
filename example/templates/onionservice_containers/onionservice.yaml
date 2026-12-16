@@ -11,14 +11,7 @@ spec:
         env:
           - name: TOR_CONTROL_PORT
             value: unix:/run/tor/control/socket
-        readinessProbe:
-          exec:
-            command: ["/opt/tor-operator/tor-operator", "tor", "check", "responsive"]
-          timeoutSeconds: 5
         volumeMounts:
-          - name: opt-tor-operator
-            mountPath: /opt/tor-operator
-            readOnly: true
           - name: run-tor
             mountPath: /run/tor
           - name: shared
