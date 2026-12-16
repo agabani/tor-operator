@@ -14,8 +14,25 @@ Put the values you change in a file, and pass it to `helm upgrade` with `-f valu
 | `env.OTEL_*`                                          | [OpenTelemetry](../operations/opentelemetry.md)                  |
 | `env.RUST_LOG`                                        | [Logs](../operations/logs.md)                                    |
 | `customResourceDefinition.annotations`                | [Keeping your resources on uninstall](#uninstall)                |
+| `tests.timeoutSeconds`                                | [Testing the installation](#test)                                |
 
 Every other option of the operator can be set in `env` too, as in the [command-line help](cli_help.md#tor-operator-controller-run).
+
+## Test
+
+Check that the operator publishes a service and proxies traffic, end to end over Tor:
+
+```shell
+helm test tor-operator --namespace tor-operator
+```
+
+The test publishes the operator's HTTP port at a new onion address with a TorIngress, then requests `/readyz` through the HTTP tunnel and SOCKS ports of a TorProxy. Its pods run the operator's image and need no extra permissions, but the cluster needs to reach the Tor network. Helm deletes the test's resources when it passes.
+
+A new address usually answers within 2 minutes. Each request keeps trying for `tests.timeoutSeconds`, 270 by default; to give it longer, raise that value and pass a longer `--timeout` to `helm test`. When a request fails, its pod's log says which step failed:
+
+```shell
+kubectl logs --namespace tor-operator tor-operator-test-tor-connection-socks
+```
 
 ## Uninstall
 

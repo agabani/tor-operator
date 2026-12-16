@@ -9,11 +9,12 @@ use tor_operator::{
     cli::{
         BinaryArgs, BinaryCommands, BinaryCopyArgs, CliArgs, CliCommands, ControllerArgs,
         ControllerCommands, ControllerRunArgs, CrdArgs, CrdCommands, CrdGenerateArgs,
-        CrdGenerateArgsFormat, InternalCommands, MarkdownArgs, MarkdownCommands,
-        MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands, OnionKeyGenerateArgs, TorArgs,
-        TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, TorCommands, parse,
+        CrdGenerateArgsFormat, HttpArgs, HttpCommands, HttpWaitArgs, InternalCommands,
+        MarkdownArgs, MarkdownCommands, MarkdownGenerateArgs, OnionKeyArgs, OnionKeyCommands,
+        OnionKeyGenerateArgs, TorArgs, TorCheckArgs, TorCheckArgsCondition,
+        TorCheckArgsTorControlPort, TorCommands, parse,
     },
-    http_server,
+    http_client, http_server,
     metrics::Metrics,
     onion_balance, onion_key, onion_service, otel,
     tor::{
@@ -50,6 +51,9 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
         CliCommands::Internal(internal) => match &internal.command {
             InternalCommands::Binary(binary) => match &binary.command {
                 BinaryCommands::Copy(copy) => binary_copy(cli, binary, copy).await,
+            },
+            InternalCommands::Http(http) => match &http.command {
+                HttpCommands::Wait(wait) => http_wait(cli, http, wait).await,
             },
             InternalCommands::Markdown(markdown) => match &markdown.command {
                 MarkdownCommands::Generate(help) => {
@@ -242,6 +246,38 @@ async fn crd_generate(
     }
 
     Ok(())
+}
+
+async fn http_wait(_cli: &CliArgs, _http: &HttpArgs, wait: &HttpWaitArgs) -> ExitCode {
+    let mut reason = None;
+
+    let result = http_client::wait(
+        Duration::from_secs(wait.timeout),
+        Duration::from_secs(5),
+        || http_client::get(&wait.proxy, &wait.url),
+        |error| {
+            let error = error.to_string();
+            if reason.as_ref() != Some(&error) {
+                tracing::info!(url =% wait.url, error =% error, "http wait waiting");
+                eprintln!("{error}");
+                reason = Some(error);
+            }
+        },
+    )
+    .await;
+
+    match result {
+        Ok(status_line) => {
+            tracing::info!(url =% wait.url, status_line =% status_line, "http wait passed");
+            println!("{} answered {status_line}", wait.url);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            tracing::warn!(url =% wait.url, error =% error, "http wait failed");
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 async fn markdown_generate(

@@ -51,63 +51,16 @@ spec:
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
-        - name: ubuntu
-          args:
-            - -c
-            - sleep infinity
-          command:
-            - /bin/bash
-          image: ubuntu:latest
-          imagePullPolicy: IfNotPresent
-          env:
-            - name: TOR_CONTROL_PORT
-              value: "unix:/run/tor/control/socket"
-          livenessProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - internal
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          readinessProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - internal
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          resources:
-            requests:
-              cpu: 100m
-          startupProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - internal
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
-            - name: opt-tor-operator
-              mountPath: /opt/tor-operator
-              readOnly: true
-            - name: run-tor
-              mountPath: /run/tor
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       initContainers:
-        - name: ubuntu-file
+        - name: version
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
-            - -c
-            - echo "content" > /tmp/shared/file
-          command:
-            - /bin/bash
-          image: ubuntu:latest
+            - --version
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -136,63 +89,16 @@ spec:
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
-        - name: ubuntu
-          args:
-            - -c
-            - sleep infinity
-          command:
-            - /bin/bash
-          image: ubuntu:latest
-          imagePullPolicy: IfNotPresent
-          env:
-            - name: TOR_CONTROL_PORT
-              value: "unix:/run/tor/control/socket"
-          livenessProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - internal
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          readinessProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - internal
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          resources:
-            requests:
-              cpu: 100m
-          startupProbe:
-            exec:
-              command:
-                - /opt/tor-operator/tor-operator
-                - internal
-                - tor
-                - check
-                - responsive
-            timeoutSeconds: 5
-          volumeMounts:
-            - name: tmp-shared
-              mountPath: /tmp/shared
-            - name: opt-tor-operator
-              mountPath: /opt/tor-operator
-              readOnly: true
-            - name: run-tor
-              mountPath: /run/tor
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       initContainers:
-        - name: ubuntu-file
+        - name: version
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
-            - -c
-            - echo "content" > /tmp/shared/file
-          command:
-            - /bin/bash
-          image: ubuntu:latest
+            - --version
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -237,51 +143,16 @@ spec:
         volumeMounts:
           - name: tmp-shared
             mountPath: /tmp/shared
-      - name: ubuntu
-        args:
-          - -c
-          - sleep infinity
-        command:
-          - /bin/bash
-        image: ubuntu:latest
-        imagePullPolicy: IfNotPresent
-        env:
-          - name: HOST
-            value: "127.0.0.1"
-          - name: PORT
-            value: "9050"
-        livenessProbe:
-          exec:
-            command:
-              - /bin/bash
-              - -c
-              - echo > /dev/tcp/$${HOST}/$${PORT}
-        readinessProbe:
-          exec:
-            command:
-              - /bin/bash
-              - -c
-              - echo > /dev/tcp/$${HOST}/$${PORT}
-        resources:
-          requests:
-            cpu: 100m
-        startupProbe:
-          exec:
-            command:
-              - /bin/bash
-              - -c
-              - echo > /dev/tcp/$${HOST}/$${PORT}
-        volumeMounts:
-          - name: tmp-shared
-            mountPath: /tmp/shared
+    {{- with .Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     initContainers:
-      - name: ubuntu-file
+      - name: version
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
         args:
-          - -c
-          - echo "content" > /tmp/shared/file
-        command:
-          - /bin/bash
-        image: ubuntu:latest
+          - --version
         volumeMounts:
           - name: tmp-shared
             mountPath: /tmp/shared
@@ -304,84 +175,47 @@ spec:
     template: |
       MetricsPort ${TOR_METRIC_PORT}
       MetricsPortPolicy ${TOR_METRIC_PORT_POLICY}
+{{- range $name, $proxy := dict "http-tunnel" "http://%s:1080" "socks" "socks5h://%s:9050" }}
 
 ---
 apiVersion: v1
 kind: Pod
 metadata:
-  name: "{{ include "tor-operator.fullname" . }}-test-tor-connection-http-tunnel"
+  name: "{{ include "tor-operator.fullname" $ }}-test-tor-connection-{{ $name }}"
   labels:
-    {{- include "tor-operator.labels" . | nindent 4 }}
+    {{- include "tor-operator.labels" $ | nindent 4 }}
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
     "helm.sh/hook-weight": "0"
 spec:
+  automountServiceAccountToken: false
+  {{- with $.Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml $.Values.podSecurityContext | nindent 4 }}
   containers:
-    - name: curl
-      image: curlimages/curl
-      command: ["curl"]
+    - name: http-wait
+      image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag | default $.Chart.AppVersion }}"
+      imagePullPolicy: {{ $.Values.image.pullPolicy }}
       args:
-        - "-v"
-        - "-f"
-        - "--max-time"
-        - "30"
-        - "--retry"
-        - "30"
-        - "--retry-all-errors"
-        - "--retry-delay"
-        - "10"
-        - "--retry-max-time"
-        - "300"
-        - "-p"
-        - "--proxy"
-        - "{{ include "tor-operator.fullname" . }}-test-tor-proxy:1080"
-        - "$(ONION_HOSTNAME)/readyz"
+        - internal
+        - http
+        - wait
+        - "http://$(ONION_HOSTNAME)/readyz"
+        - --proxy
+        - "{{ printf $proxy (printf "%s-test-tor-proxy" (include "tor-operator.fullname" $)) }}"
+        - --timeout
+        - "{{ $.Values.tests.timeoutSeconds }}"
       env:
         - name: ONION_HOSTNAME
           valueFrom:
             secretKeyRef:
               key: hostname
-              name: {{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
+              name: {{ include "tor-operator.fullname" $ }}-test-tor-ingress-onion-key
+      securityContext:
+        {{- toYaml $.Values.securityContext | nindent 8 }}
   restartPolicy: Never
-
----
-apiVersion: v1
-kind: Pod
-metadata:
-  name: "{{ include "tor-operator.fullname" . }}-test-tor-connection-socks"
-  labels:
-    {{- include "tor-operator.labels" . | nindent 4 }}
-  annotations:
-    "helm.sh/hook": test
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
-    "helm.sh/hook-weight": "0"
-spec:
-  containers:
-    - name: curl
-      image: curlimages/curl
-      command: ["curl"]
-      args:
-        - "-v"
-        - "-f"
-        - "--max-time"
-        - "30"
-        - "--retry"
-        - "30"
-        - "--retry-all-errors"
-        - "--retry-delay"
-        - "10"
-        - "--retry-max-time"
-        - "300"
-        - "--socks5"
-        - "{{ include "tor-operator.fullname" . }}-test-tor-proxy:9050"
-        - "--socks5-hostname"
-        - "{{ include "tor-operator.fullname" . }}-test-tor-proxy:9050"
-        - "$(ONION_HOSTNAME)/readyz"
-      env:
-        - name: ONION_HOSTNAME
-          valueFrom:
-            secretKeyRef:
-              key: hostname
-              name: {{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
-  restartPolicy: Never
+{{- end }}
