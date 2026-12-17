@@ -16,7 +16,10 @@ use tracing_subscriber::{
 
 use crate::{
     Error, Result,
-    cli::{CliArgs, CliArgsOtelExporter},
+    cli::{
+        CliArgs, CliArgsOtelExporter, CliArgsOtelExporterOtlpCompression,
+        CliArgsOtelExporterOtlpProtocol,
+    },
 };
 
 pub struct Provider {
@@ -119,229 +122,169 @@ fn service_name(cli: &CliArgs) -> String {
     cli.otel_service_name.clone()
 }
 
-/*
- * ============================================================================
- * Compressions
- * ============================================================================
- */
-
-fn logs_compression(cli: &CliArgs) -> Option<Compression> {
-    cli.otel_exporter_otlp_logs_compression
-        .or(cli.otel_exporter_otlp_compression)
-        .map(Into::into)
+#[derive(Clone, Copy, Debug)]
+enum Signal {
+    Logs,
+    Metrics,
+    Traces,
 }
 
-fn metrics_compression(cli: &CliArgs) -> Option<Compression> {
-    cli.otel_exporter_otlp_metrics_compression
-        .or(cli.otel_exporter_otlp_compression)
-        .map(Into::into)
-}
-
-fn traces_compression(cli: &CliArgs) -> Option<Compression> {
-    cli.otel_exporter_otlp_traces_compression
-        .or(cli.otel_exporter_otlp_compression)
-        .map(Into::into)
-}
-
-/*
- * ============================================================================
- * Endpoints
- * ============================================================================
- */
-
-fn logs_endpoint(cli: &CliArgs, protocol: Protocol) -> Result<String> {
-    if let Some(endpoint) = &cli.otel_exporter_otlp_logs_endpoint {
-        return Ok(endpoint.clone());
+impl Signal {
+    fn endpoint_path(self) -> &'static str {
+        match self {
+            Signal::Logs => "/v1/logs",
+            Signal::Metrics => "/v1/metrics",
+            Signal::Traces => "/v1/traces",
+        }
     }
 
-    if let Some(endpoint) = &cli.otel_exporter_otlp_endpoint {
-        return Ok(match protocol {
-            Protocol::Grpc => endpoint.clone(),
-            Protocol::HttpBinary | Protocol::HttpJson => format!("{endpoint}/v1/logs"),
-            _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
-        });
+    fn missing_endpoint(self) -> &'static str {
+        match self {
+            Signal::Logs => {
+                "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
+            }
+            Signal::Metrics => {
+                "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
+            }
+            Signal::Traces => {
+                "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
+            }
+        }
     }
 
-    Err(Error::MissingConfiguration(
-        "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set",
-    ))
-}
-
-fn metrics_endpoint(cli: &CliArgs, protocol: Protocol) -> Result<String> {
-    if let Some(endpoint) = &cli.otel_exporter_otlp_metrics_endpoint {
-        return Ok(endpoint.clone());
+    fn missing_protocol(self) -> &'static str {
+        match self {
+            Signal::Logs => {
+                "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
+            }
+            Signal::Metrics => {
+                "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
+            }
+            Signal::Traces => {
+                "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
+            }
+        }
     }
 
-    if let Some(endpoint) = &cli.otel_exporter_otlp_endpoint {
-        return Ok(match protocol {
-            Protocol::Grpc => endpoint.clone(),
-            Protocol::HttpBinary | Protocol::HttpJson => format!("{endpoint}/v1/metrics"),
-            _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
-        });
+    fn options(self, cli: &CliArgs) -> OtlpOptions<'_> {
+        match self {
+            Signal::Logs => OtlpOptions {
+                compression: cli.otel_exporter_otlp_logs_compression,
+                endpoint: cli.otel_exporter_otlp_logs_endpoint.as_deref(),
+                headers: cli.otel_exporter_otlp_logs_headers.as_deref(),
+                protocol: cli.otel_exporter_otlp_logs_protocol,
+                timeout: cli.otel_exporter_otlp_logs_timeout,
+            },
+            Signal::Metrics => OtlpOptions {
+                compression: cli.otel_exporter_otlp_metrics_compression,
+                endpoint: cli.otel_exporter_otlp_metrics_endpoint.as_deref(),
+                headers: cli.otel_exporter_otlp_metrics_headers.as_deref(),
+                protocol: cli.otel_exporter_otlp_metrics_protocol,
+                timeout: cli.otel_exporter_otlp_metrics_timeout,
+            },
+            Signal::Traces => OtlpOptions {
+                compression: cli.otel_exporter_otlp_traces_compression,
+                endpoint: cli.otel_exporter_otlp_traces_endpoint.as_deref(),
+                headers: cli.otel_exporter_otlp_traces_headers.as_deref(),
+                protocol: cli.otel_exporter_otlp_traces_protocol,
+                timeout: cli.otel_exporter_otlp_traces_timeout,
+            },
+        }
+    }
+}
+
+/// The OTLP exporter options as given, for one signal or shared by all of them.
+#[derive(Clone, Copy, Default)]
+struct OtlpOptions<'a> {
+    compression: Option<CliArgsOtelExporterOtlpCompression>,
+    endpoint: Option<&'a str>,
+    headers: Option<&'a str>,
+    protocol: Option<CliArgsOtelExporterOtlpProtocol>,
+    timeout: Option<u64>,
+}
+
+impl<'a> OtlpOptions<'a> {
+    fn shared(cli: &'a CliArgs) -> Self {
+        Self {
+            compression: cli.otel_exporter_otlp_compression,
+            endpoint: cli.otel_exporter_otlp_endpoint.as_deref(),
+            headers: cli.otel_exporter_otlp_headers.as_deref(),
+            protocol: cli.otel_exporter_otlp_protocol,
+            timeout: Some(cli.otel_exporter_otlp_timeout),
+        }
+    }
+}
+
+/// One signal's OTLP exporter settings: each is the signal's own option when
+/// set, otherwise the shared one.
+#[derive(Debug)]
+struct OtlpSettings<'a> {
+    compression: Option<Compression>,
+    endpoint: String,
+    headers: Option<&'a str>,
+    protocol: Protocol,
+    timeout: Duration,
+}
+
+impl<'a> OtlpSettings<'a> {
+    fn from_cli(cli: &'a CliArgs, signal: Signal) -> Result<Self> {
+        Self::new(signal, signal.options(cli), OtlpOptions::shared(cli))
     }
 
-    Err(Error::MissingConfiguration(
-        "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set",
-    ))
-}
+    fn new(signal: Signal, own: OtlpOptions<'a>, shared: OtlpOptions<'a>) -> Result<Self> {
+        let protocol: Protocol = own
+            .protocol
+            .or(shared.protocol)
+            .ok_or(Error::MissingConfiguration(signal.missing_protocol()))?
+            .into();
 
-fn traces_endpoint(cli: &CliArgs, protocol: Protocol) -> Result<String> {
-    if let Some(endpoint) = &cli.otel_exporter_otlp_traces_endpoint {
-        return Ok(endpoint.clone());
+        let endpoint = match (own.endpoint, shared.endpoint) {
+            (Some(endpoint), _) => endpoint.to_string(),
+            (None, Some(endpoint)) => match protocol {
+                Protocol::Grpc => endpoint.to_string(),
+                Protocol::HttpBinary | Protocol::HttpJson => {
+                    format!("{endpoint}{}", signal.endpoint_path())
+                }
+                _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
+            },
+            (None, None) => return Err(Error::MissingConfiguration(signal.missing_endpoint())),
+        };
+
+        Ok(Self {
+            compression: own.compression.or(shared.compression).map(Into::into),
+            endpoint,
+            headers: own.headers.or(shared.headers),
+            protocol,
+            timeout: Duration::from_millis(own.timeout.or(shared.timeout).unwrap_or_default()),
+        })
     }
-
-    if let Some(endpoint) = &cli.otel_exporter_otlp_endpoint {
-        return Ok(match protocol {
-            Protocol::Grpc => endpoint.clone(),
-            Protocol::HttpBinary | Protocol::HttpJson => format!("{endpoint}/v1/traces"),
-            _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
-        });
-    }
-
-    Err(Error::MissingConfiguration(
-        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set",
-    ))
 }
-
-/*
- * ============================================================================
- * Headers
- * ============================================================================
- */
-
-fn log_headers(cli: &CliArgs) -> Option<&str> {
-    cli.otel_exporter_otlp_logs_headers
-        .as_ref()
-        .or(cli.otel_exporter_otlp_headers.as_ref())
-        .map(String::as_str)
-}
-
-fn metrics_headers(cli: &CliArgs) -> Option<&str> {
-    cli.otel_exporter_otlp_metrics_headers
-        .as_ref()
-        .or(cli.otel_exporter_otlp_headers.as_ref())
-        .map(String::as_str)
-}
-
-fn traces_headers(cli: &CliArgs) -> Option<&str> {
-    cli.otel_exporter_otlp_traces_headers
-        .as_ref()
-        .or(cli.otel_exporter_otlp_headers.as_ref())
-        .map(String::as_str)
-}
-
-/*
- * ============================================================================
- * Protocols
- * ============================================================================
- */
-
-fn logs_protocol(cli: &CliArgs) -> Result<Protocol> {
-    cli.otel_exporter_otlp_logs_protocol
-        .or(cli.otel_exporter_otlp_protocol)
-        .ok_or(Error::MissingConfiguration(
-            "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set",
-        ))
-        .map(Into::into)
-}
-
-fn metrics_protocol(cli: &CliArgs) -> Result<Protocol> {
-    cli.otel_exporter_otlp_metrics_protocol
-        .or(cli.otel_exporter_otlp_protocol)
-        .ok_or(Error::MissingConfiguration(
-            "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set",
-        ))
-        .map(Into::into)
-}
-
-fn traces_protocol(cli: &CliArgs) -> Result<Protocol> {
-    cli.otel_exporter_otlp_traces_protocol
-        .or(cli.otel_exporter_otlp_protocol)
-        .ok_or(Error::MissingConfiguration(
-            "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set",
-        ))
-        .map(Into::into)
-}
-
-/*
- * ============================================================================
- * Timeouts
- * ============================================================================
- */
-
-fn logs_timeout(cli: &CliArgs) -> u64 {
-    cli.otel_exporter_otlp_logs_timeout
-        .unwrap_or(cli.otel_exporter_otlp_timeout)
-}
-
-fn metrics_timeout(cli: &CliArgs) -> u64 {
-    cli.otel_exporter_otlp_metrics_timeout
-        .unwrap_or(cli.otel_exporter_otlp_timeout)
-}
-
-fn traces_timeout(cli: &CliArgs) -> u64 {
-    cli.otel_exporter_otlp_traces_timeout
-        .unwrap_or(cli.otel_exporter_otlp_timeout)
-}
-
-/*
- * ============================================================================
- * Providers
- * ============================================================================
- */
 
 fn logger_provider(cli: &CliArgs) -> Result<SdkLoggerProvider> {
     let mut provider_builder = SdkLoggerProvider::builder().with_resource(resource(cli));
 
-    if let Some(exporter) = &cli.otel_logs_exporter {
-        if exporter.contains(&CliArgsOtelExporter::Console) {
-            let exporter_builder = opentelemetry_stdout::LogExporter::default();
-            provider_builder = provider_builder.with_simple_exporter(exporter_builder);
-        }
+    let Some(exporter) = &cli.otel_logs_exporter else {
+        return Ok(provider_builder.build());
+    };
 
-        if exporter.contains(&CliArgsOtelExporter::Otlp) {
-            let compression = logs_compression(cli);
-            let protocol = logs_protocol(cli)?;
-            let endpoint = logs_endpoint(cli, protocol)?;
-            let headers = log_headers(cli);
-            let timeout = logs_timeout(cli);
+    if exporter.contains(&CliArgsOtelExporter::Console) {
+        let exporter_builder = opentelemetry_stdout::LogExporter::default();
+        provider_builder = provider_builder.with_simple_exporter(exporter_builder);
+    }
 
-            match protocol {
-                Protocol::Grpc => {
-                    let tls_config = grpc_tls_config(&endpoint);
+    if exporter.contains(&CliArgsOtelExporter::Otlp) {
+        let settings = OtlpSettings::from_cli(cli, Signal::Logs)?;
+        let builder = opentelemetry_otlp::LogExporter::builder();
 
-                    let mut exporter_builder = opentelemetry_otlp::LogExporter::builder()
-                        .with_tonic()
-                        .with_endpoint(endpoint)
-                        .with_metadata(parse_headers_metadata_map(headers))
-                        .with_protocol(Protocol::Grpc)
-                        .with_timeout(Duration::from_millis(timeout));
-
-                    if let Some(compression) = compression {
-                        exporter_builder = exporter_builder.with_compression(compression);
-                    }
-
-                    if let Some(tls_config) = tls_config {
-                        exporter_builder = exporter_builder.with_tls_config(tls_config);
-                    }
-
-                    provider_builder =
-                        provider_builder.with_batch_exporter(exporter_builder.build()?);
-                }
-                Protocol::HttpBinary | Protocol::HttpJson => {
-                    let exporter_builder = opentelemetry_otlp::LogExporter::builder()
-                        .with_http()
-                        .with_endpoint(endpoint)
-                        .with_headers(parse_headers_hashmap(headers))
-                        .with_protocol(protocol)
-                        .with_timeout(Duration::from_millis(timeout));
-
-                    provider_builder =
-                        provider_builder.with_batch_exporter(exporter_builder.build()?);
-                }
-                _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
+        let exporter = match settings.protocol {
+            Protocol::Grpc => grpc_exporter(builder.with_tonic(), &settings).build()?,
+            Protocol::HttpBinary | Protocol::HttpJson => {
+                http_exporter(builder.with_http(), &settings).build()?
             }
-        }
+            _ => return Err(Error::UnsupportedOtlpProtocol(settings.protocol)),
+        };
+
+        provider_builder = provider_builder.with_batch_exporter(exporter);
     }
 
     Ok(provider_builder.build())
@@ -350,55 +293,28 @@ fn logger_provider(cli: &CliArgs) -> Result<SdkLoggerProvider> {
 fn meter_provider(cli: &CliArgs) -> Result<SdkMeterProvider> {
     let mut provider_builder = SdkMeterProvider::builder().with_resource(resource(cli));
 
-    if let Some(exporter) = &cli.otel_metrics_exporter {
-        if exporter.contains(&CliArgsOtelExporter::Console) {
-            let exporter_builder = opentelemetry_stdout::MetricExporterBuilder::default();
-            provider_builder = provider_builder.with_periodic_exporter(exporter_builder.build());
-        }
+    let Some(exporter) = &cli.otel_metrics_exporter else {
+        return Ok(provider_builder.build());
+    };
 
-        if exporter.contains(&CliArgsOtelExporter::Otlp) {
-            let compression = metrics_compression(cli);
-            let protocol = metrics_protocol(cli)?;
-            let endpoint = metrics_endpoint(cli, protocol)?;
-            let headers = metrics_headers(cli);
-            let timeout = metrics_timeout(cli);
+    if exporter.contains(&CliArgsOtelExporter::Console) {
+        let exporter_builder = opentelemetry_stdout::MetricExporterBuilder::default();
+        provider_builder = provider_builder.with_periodic_exporter(exporter_builder.build());
+    }
 
-            match protocol {
-                Protocol::Grpc => {
-                    let tls_config = grpc_tls_config(&endpoint);
+    if exporter.contains(&CliArgsOtelExporter::Otlp) {
+        let settings = OtlpSettings::from_cli(cli, Signal::Metrics)?;
+        let builder = opentelemetry_otlp::MetricExporter::builder();
 
-                    let mut exporter_builder = opentelemetry_otlp::MetricExporter::builder()
-                        .with_tonic()
-                        .with_endpoint(endpoint)
-                        .with_metadata(parse_headers_metadata_map(headers))
-                        .with_protocol(Protocol::Grpc)
-                        .with_timeout(Duration::from_millis(timeout));
-
-                    if let Some(compression) = compression {
-                        exporter_builder = exporter_builder.with_compression(compression);
-                    }
-
-                    if let Some(tls_config) = tls_config {
-                        exporter_builder = exporter_builder.with_tls_config(tls_config);
-                    }
-
-                    provider_builder =
-                        provider_builder.with_periodic_exporter(exporter_builder.build()?);
-                }
-                Protocol::HttpBinary | Protocol::HttpJson => {
-                    let exporter_builder = opentelemetry_otlp::MetricExporter::builder()
-                        .with_http()
-                        .with_endpoint(endpoint)
-                        .with_headers(parse_headers_hashmap(headers))
-                        .with_protocol(protocol)
-                        .with_timeout(Duration::from_millis(timeout));
-
-                    provider_builder =
-                        provider_builder.with_periodic_exporter(exporter_builder.build()?);
-                }
-                _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
+        let exporter = match settings.protocol {
+            Protocol::Grpc => grpc_exporter(builder.with_tonic(), &settings).build()?,
+            Protocol::HttpBinary | Protocol::HttpJson => {
+                http_exporter(builder.with_http(), &settings).build()?
             }
-        }
+            _ => return Err(Error::UnsupportedOtlpProtocol(settings.protocol)),
+        };
+
+        provider_builder = provider_builder.with_periodic_exporter(exporter);
     }
 
     Ok(provider_builder.build())
@@ -407,65 +323,58 @@ fn meter_provider(cli: &CliArgs) -> Result<SdkMeterProvider> {
 fn tracer_provider(cli: &CliArgs) -> Result<SdkTracerProvider> {
     let mut provider_builder = SdkTracerProvider::builder().with_resource(resource(cli));
 
-    if let Some(exporter) = &cli.otel_traces_exporter {
-        if exporter.contains(&CliArgsOtelExporter::Console) {
-            let exporter_builder = opentelemetry_stdout::SpanExporter::default();
-            provider_builder = provider_builder.with_simple_exporter(exporter_builder);
-        }
+    let Some(exporter) = &cli.otel_traces_exporter else {
+        return Ok(provider_builder.build());
+    };
 
-        if exporter.contains(&CliArgsOtelExporter::Otlp) {
-            let compression = traces_compression(cli);
-            let protocol = traces_protocol(cli)?;
-            let endpoint = traces_endpoint(cli, protocol)?;
-            let headers = traces_headers(cli);
-            let timeout = traces_timeout(cli);
+    if exporter.contains(&CliArgsOtelExporter::Console) {
+        let exporter_builder = opentelemetry_stdout::SpanExporter::default();
+        provider_builder = provider_builder.with_simple_exporter(exporter_builder);
+    }
 
-            match protocol {
-                Protocol::Grpc => {
-                    let tls_config = grpc_tls_config(&endpoint);
+    if exporter.contains(&CliArgsOtelExporter::Otlp) {
+        let settings = OtlpSettings::from_cli(cli, Signal::Traces)?;
+        let builder = opentelemetry_otlp::SpanExporter::builder();
 
-                    let mut exporter_builder = opentelemetry_otlp::SpanExporter::builder()
-                        .with_tonic()
-                        .with_endpoint(endpoint)
-                        .with_metadata(parse_headers_metadata_map(headers))
-                        .with_protocol(Protocol::Grpc)
-                        .with_timeout(Duration::from_millis(timeout));
-
-                    if let Some(compression) = compression {
-                        exporter_builder = exporter_builder.with_compression(compression);
-                    }
-
-                    if let Some(tls_config) = tls_config {
-                        exporter_builder = exporter_builder.with_tls_config(tls_config);
-                    }
-
-                    provider_builder =
-                        provider_builder.with_batch_exporter(exporter_builder.build()?);
-                }
-                Protocol::HttpBinary | Protocol::HttpJson => {
-                    let exporter_builder = opentelemetry_otlp::SpanExporter::builder()
-                        .with_http()
-                        .with_endpoint(endpoint)
-                        .with_headers(parse_headers_hashmap(headers))
-                        .with_protocol(protocol)
-                        .with_timeout(Duration::from_millis(timeout));
-
-                    provider_builder =
-                        provider_builder.with_batch_exporter(exporter_builder.build()?);
-                }
-                _ => return Err(Error::UnsupportedOtlpProtocol(protocol)),
+        let exporter = match settings.protocol {
+            Protocol::Grpc => grpc_exporter(builder.with_tonic(), &settings).build()?,
+            Protocol::HttpBinary | Protocol::HttpJson => {
+                http_exporter(builder.with_http(), &settings).build()?
             }
-        }
+            _ => return Err(Error::UnsupportedOtlpProtocol(settings.protocol)),
+        };
+
+        provider_builder = provider_builder.with_batch_exporter(exporter);
     }
 
     Ok(provider_builder.build())
 }
 
-/*
- * ============================================================================
- * Parsers
- * ============================================================================
- */
+fn grpc_exporter<B: WithExportConfig + WithTonicConfig>(builder: B, settings: &OtlpSettings) -> B {
+    let mut builder = builder
+        .with_endpoint(settings.endpoint.clone())
+        .with_metadata(parse_headers_metadata_map(settings.headers))
+        .with_protocol(settings.protocol)
+        .with_timeout(settings.timeout);
+
+    if let Some(compression) = settings.compression {
+        builder = builder.with_compression(compression);
+    }
+
+    if let Some(tls_config) = grpc_tls_config(&settings.endpoint) {
+        builder = builder.with_tls_config(tls_config);
+    }
+
+    builder
+}
+
+fn http_exporter<B: WithExportConfig + WithHttpConfig>(builder: B, settings: &OtlpSettings) -> B {
+    builder
+        .with_endpoint(settings.endpoint.clone())
+        .with_headers(parse_headers_hashmap(settings.headers))
+        .with_protocol(settings.protocol)
+        .with_timeout(settings.timeout)
+}
 
 fn parse_headers_hashmap(headers: Option<&str>) -> HashMap<String, String> {
     headers.map_or_default(|headers| {
@@ -498,12 +407,6 @@ fn parse_headers<'a>(
     })
 }
 
-/*
- * ============================================================================
- * TLS
- * ============================================================================
- */
-
 /// The gRPC exporter's default TLS config enables no trust roots, so every certificate fails verification.
 /// Enable the platform's trusted certs.
 fn grpc_tls_config(endpoint: &str) -> Option<ClientTlsConfig> {
@@ -533,6 +436,156 @@ mod test {
         let actual = grpc_tls_config("HTTPS://localhost:4317");
 
         assert!(actual.is_some());
+    }
+
+    #[test]
+    fn otlp_settings_new_no_endpoint_returns_missing_configuration() {
+        // Arrange
+        let shared = OtlpOptions {
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::Grpc),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = OtlpSettings::new(Signal::Logs, OtlpOptions::default(), shared);
+
+        // Assert
+        assert_eq!(
+            actual.unwrap_err().to_string(),
+            "missing configuration: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
+        );
+    }
+
+    #[test]
+    fn otlp_settings_new_no_protocol_returns_missing_configuration() {
+        // Arrange
+        let shared = OtlpOptions {
+            endpoint: Some("http://shared:4317"),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = OtlpSettings::new(Signal::Traces, OtlpOptions::default(), shared);
+
+        // Assert
+        assert_eq!(
+            actual.unwrap_err().to_string(),
+            "missing configuration: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
+        );
+    }
+
+    #[test]
+    fn otlp_settings_new_own_endpoint_returns_it_unchanged() {
+        // Arrange
+        let own = OtlpOptions {
+            endpoint: Some("http://own:4318/custom"),
+            ..Default::default()
+        };
+        let shared = OtlpOptions {
+            endpoint: Some("http://shared:4318"),
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::HttpProtobuf),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = OtlpSettings::new(Signal::Logs, own, shared).unwrap();
+
+        // Assert
+        assert_eq!(actual.endpoint, "http://own:4318/custom");
+    }
+
+    #[test]
+    fn otlp_settings_new_own_options_returns_them_over_the_shared_ones() {
+        // Arrange
+        let own = OtlpOptions {
+            compression: Some(CliArgsOtelExporterOtlpCompression::Zstd),
+            endpoint: Some("http://own:4317"),
+            headers: Some("own=1"),
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::Grpc),
+            timeout: Some(1),
+        };
+        let shared = OtlpOptions {
+            compression: Some(CliArgsOtelExporterOtlpCompression::Gzip),
+            endpoint: Some("http://shared:4318"),
+            headers: Some("shared=1"),
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::HttpJson),
+            timeout: Some(2),
+        };
+
+        // Act
+        let actual = OtlpSettings::new(Signal::Metrics, own, shared).unwrap();
+
+        // Assert
+        assert_eq!(actual.compression, Some(Compression::Zstd));
+        assert_eq!(actual.endpoint, "http://own:4317");
+        assert_eq!(actual.headers, Some("own=1"));
+        assert_eq!(actual.protocol, Protocol::Grpc);
+        assert_eq!(actual.timeout, Duration::from_millis(1));
+    }
+
+    #[test]
+    fn otlp_settings_new_shared_endpoint_with_grpc_returns_it_unchanged() {
+        // Arrange
+        let shared = OtlpOptions {
+            endpoint: Some("http://shared:4317"),
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::Grpc),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = OtlpSettings::new(Signal::Metrics, OtlpOptions::default(), shared).unwrap();
+
+        // Assert
+        assert_eq!(actual.endpoint, "http://shared:4317");
+    }
+
+    #[test]
+    fn otlp_settings_new_shared_endpoint_with_http_returns_the_signal_path() {
+        // Arrange
+        let shared = OtlpOptions {
+            endpoint: Some("http://shared:4318"),
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::HttpProtobuf),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = [Signal::Logs, Signal::Metrics, Signal::Traces].map(|signal| {
+            OtlpSettings::new(signal, OtlpOptions::default(), shared)
+                .unwrap()
+                .endpoint
+        });
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                "http://shared:4318/v1/logs",
+                "http://shared:4318/v1/metrics",
+                "http://shared:4318/v1/traces",
+            ]
+        );
+    }
+
+    #[test]
+    fn otlp_settings_new_shared_options_returns_them() {
+        // Arrange
+        let shared = OtlpOptions {
+            compression: Some(CliArgsOtelExporterOtlpCompression::Gzip),
+            endpoint: Some("http://shared:4318"),
+            headers: Some("shared=1"),
+            protocol: Some(CliArgsOtelExporterOtlpProtocol::HttpJson),
+            timeout: Some(2),
+        };
+
+        // Act
+        let actual = OtlpSettings::new(Signal::Traces, OtlpOptions::default(), shared).unwrap();
+
+        // Assert
+        assert_eq!(actual.compression, Some(Compression::Gzip));
+        assert_eq!(actual.endpoint, "http://shared:4318/v1/traces");
+        assert_eq!(actual.headers, Some("shared=1"));
+        assert_eq!(actual.protocol, Protocol::HttpJson);
+        assert_eq!(actual.timeout, Duration::from_millis(2));
     }
 
     #[test]
