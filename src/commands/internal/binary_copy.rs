@@ -1,10 +1,34 @@
-use std::{env, io, path::Path};
+use std::{
+    env, io,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
-/*
- * ============================================================================
- * Copy
- * ============================================================================
- */
+use clap::Args;
+
+#[derive(Args, Debug)]
+pub struct BinaryCopyArgs {
+    /// Path to copy the executable to
+    pub path: PathBuf,
+}
+
+pub async fn run(args: &BinaryCopyArgs) -> ExitCode {
+    let path = args.path.display();
+
+    match copy(&args.path).await {
+        Ok(()) => {
+            tracing::info!(path =% path, "binary copied");
+            println!("copied tor-operator to {path}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            tracing::error!(path =% path, error =% error, "binary copy failed");
+            eprintln!("could not copy tor-operator to {path}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// Copies the running executable to `path`, replacing any file already there.
 ///
 /// # Errors
@@ -37,11 +61,6 @@ fn set_executable(_path: &Path) -> impl Future<Output = io::Result<()>> {
     std::future::ready(Ok(()))
 }
 
-/*
- * ============================================================================
- * Tests
- * ============================================================================
- */
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf};

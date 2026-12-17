@@ -1,10 +1,14 @@
-use std::path::PathBuf;
-
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use crate::{
-    http_client::{Proxy, Url},
-    resource_client::Resource,
+use crate::commands::{
+    controller_run::ControllerRunArgs,
+    crd_generate::CrdGenerateArgs,
+    internal::{
+        binary_copy::BinaryCopyArgs, http_wait::HttpWaitArgs,
+        markdown_generate::MarkdownGenerateArgs, resource_wait::ResourceWaitArgs,
+        tor_check::TorCheckArgs,
+    },
+    onion_key_generate::OnionKeyGenerateArgs,
 };
 
 /*
@@ -206,12 +210,6 @@ pub enum BinaryCommands {
     Copy(BinaryCopyArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct BinaryCopyArgs {
-    /// Path to copy the executable to
-    pub path: PathBuf,
-}
-
 /*
  * ============================================================================
  * Controller
@@ -227,129 +225,6 @@ pub struct ControllerArgs {
 pub enum ControllerCommands {
     /// Run the Tor Operator
     Run(ControllerRunArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct ControllerRunArgs {
-    /// Onion Balance image pull policy
-    #[arg(long, env, default_value = "IfNotPresent")]
-    pub onion_balance_image_pull_policy: String,
-
-    /// Onion Balance image repository
-    #[arg(long, env)]
-    onion_balance_image_repository: Option<String>,
-
-    /// Onion Balance image tag
-    #[arg(long, env)]
-    onion_balance_image_tag: Option<String>,
-
-    /// Onion Balance image uri
-    #[arg(
-        long,
-        env,
-        default_value = "ghcr.io/agabani/tor-operator:onion-balance-0.2.4.1"
-    )]
-    onion_balance_image_uri: String,
-
-    /// Host the web server binds to
-    #[arg(long, env, default_value = "127.0.0.1")]
-    pub host: String,
-
-    /// Port the web server binds to
-    #[arg(long, env, default_value_t = 8080)]
-    pub port: u16,
-
-    /// Tor image pull policy
-    #[arg(long, env, default_value = "IfNotPresent")]
-    pub tor_image_pull_policy: String,
-
-    /// Tor image repository
-    #[arg(long, env)]
-    tor_image_repository: Option<String>,
-
-    /// Tor image tag
-    #[arg(long, env)]
-    tor_image_tag: Option<String>,
-
-    /// Tor image uri
-    #[arg(
-        long,
-        env,
-        default_value = "ghcr.io/agabani/tor-operator:tor-0.4.9.18.0"
-    )]
-    tor_image_uri: String,
-
-    /// Tor Operator image pull policy
-    #[arg(long, env, default_value = "IfNotPresent")]
-    pub tor_operator_image_pull_policy: String,
-
-    /// Tor Operator image repository
-    #[arg(long, env)]
-    tor_operator_image_repository: Option<String>,
-
-    /// Tor Operator image tag
-    #[arg(long, env)]
-    tor_operator_image_tag: Option<String>,
-
-    /// Tor Operator image uri
-    #[arg(
-        long,
-        env,
-        default_value = concat!("ghcr.io/agabani/tor-operator:", env!("CARGO_PKG_VERSION"))
-    )]
-    tor_operator_image_uri: String,
-}
-
-impl ControllerRunArgs {
-    #[must_use]
-    pub fn onion_balance_image_uri(&self) -> String {
-        image_uri(
-            &self.onion_balance_image_uri,
-            self.onion_balance_image_repository.as_deref(),
-            self.onion_balance_image_tag.as_deref(),
-        )
-    }
-
-    #[must_use]
-    pub fn tor_image_uri(&self) -> String {
-        image_uri(
-            &self.tor_image_uri,
-            self.tor_image_repository.as_deref(),
-            self.tor_image_tag.as_deref(),
-        )
-    }
-
-    #[must_use]
-    pub fn tor_operator_image_uri(&self) -> String {
-        image_uri(
-            &self.tor_operator_image_uri,
-            self.tor_operator_image_repository.as_deref(),
-            self.tor_operator_image_tag.as_deref(),
-        )
-    }
-}
-
-fn image_uri(uri: &str, repository: Option<&str>, tag: Option<&str>) -> String {
-    let (name, digest) = match uri.split_once('@') {
-        Some((name, digest)) => (name, Some(digest)),
-        None => (uri, None),
-    };
-
-    let (name_repository, name_tag) = match name.rsplit_once(':') {
-        Some((repository, tag)) if !tag.contains('/') => (repository, Some(tag)),
-        _ => (name, None),
-    };
-
-    let mut uri = repository.unwrap_or(name_repository).to_string();
-    if let Some(tag) = tag.or(name_tag) {
-        uri.push(':');
-        uri.push_str(tag);
-    }
-    if let Some(digest) = digest {
-        uri.push('@');
-        uri.push_str(digest);
-    }
-    uri
 }
 
 /*
@@ -369,24 +244,6 @@ pub enum CrdCommands {
     Generate(CrdGenerateArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct CrdGenerateArgs {
-    /// Format of the CRDs
-    #[arg(long, env, value_enum, default_value_t = CrdGenerateArgsFormat::Yaml)]
-    pub format: CrdGenerateArgsFormat,
-
-    /// Output the CRDs into a directory
-    #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
-    pub output: Option<PathBuf>,
-}
-
-#[derive(ValueEnum, Debug, Clone)]
-pub enum CrdGenerateArgsFormat {
-    Helm,
-    Json,
-    Yaml,
-}
-
 /*
  * ============================================================================
  * Http
@@ -402,20 +259,6 @@ pub struct HttpArgs {
 pub enum HttpCommands {
     /// Wait until a URL answers with a 2xx status through a proxy, trying every 5 seconds
     Wait(HttpWaitArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct HttpWaitArgs {
-    /// URL to request, as `http://HOST[:PORT][/PATH]`
-    pub url: Url,
-
-    /// Proxy to request it through, as `socks5h://HOST:PORT` or `http://HOST:PORT`
-    #[arg(long)]
-    pub proxy: Proxy,
-
-    /// Seconds to keep trying before exiting 1 with the last error
-    #[arg(long, default_value_t = 270)]
-    pub timeout: u64,
 }
 
 /*
@@ -465,13 +308,6 @@ pub enum MarkdownCommands {
     Generate(MarkdownGenerateArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct MarkdownGenerateArgs {
-    /// Output the CLI help docs to a file
-    #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
-    pub output: Option<PathBuf>,
-}
-
 /*
  * ============================================================================
  * Onion Address
@@ -489,13 +325,6 @@ pub enum OnionKeyCommands {
     Generate(OnionKeyGenerateArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct OnionKeyGenerateArgs {
-    /// Output the Onion Keys into a directory
-    #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
-    pub output: Option<PathBuf>,
-}
-
 /*
  * ============================================================================
  * Resource
@@ -511,21 +340,6 @@ pub struct ResourceArgs {
 pub enum ResourceCommands {
     /// Wait until resources are Ready, checking every 5 seconds
     Wait(ResourceWaitArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct ResourceWaitArgs {
-    /// Resources to check, as `KIND/NAME` like `toringress/web`
-    #[arg(required = true)]
-    pub resources: Vec<Resource>,
-
-    /// Namespace of the resources, instead of the client's default
-    #[arg(long)]
-    pub namespace: Option<String>,
-
-    /// Seconds to keep trying before exiting 1 with the last error
-    #[arg(long, default_value_t = 270)]
-    pub timeout: u64,
 }
 
 /*
@@ -546,243 +360,4 @@ pub enum TorCommands {
 
     /// Wait until a condition of a running Tor holds, checking every second
     Wait(TorCheckArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct TorCheckArgs {
-    /// Condition to check
-    #[arg(value_enum)]
-    pub condition: TorCheckArgsCondition,
-
-    /// Tor's control port, as HOST:PORT or unix:PATH
-    #[arg(long, env)]
-    pub tor_control_port: TorCheckArgsTorControlPort,
-}
-
-#[derive(ValueEnum, Debug, Clone)]
-pub enum TorCheckArgsCondition {
-    /// Tor has bootstrapped to 100%
-    Bootstrapped,
-
-    /// Tor has enough directory information to build circuits
-    EnoughDirInfo,
-
-    /// Tor answers on its control port
-    Responsive,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TorCheckArgsTorControlPort {
-    Tcp(String),
-    Unix(PathBuf),
-}
-
-impl std::str::FromStr for TorCheckArgsTorControlPort {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if let Some(path) = s.strip_prefix("unix:") {
-            if path.is_empty() {
-                return Err("expected a path after unix:".to_string());
-            }
-            return Ok(Self::Unix(path.into()));
-        }
-
-        if s.is_empty() {
-            return Err("expected HOST:PORT or unix:PATH".to_string());
-        }
-
-        Ok(Self::Tcp(s.to_string()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::{ControllerRunArgs, TorCheckArgsTorControlPort, image_uri};
-
-    fn controller_run_args(
-        tor_operator_image_repository: Option<&str>,
-        tor_operator_image_tag: Option<&str>,
-    ) -> ControllerRunArgs {
-        ControllerRunArgs {
-            onion_balance_image_pull_policy: "onion-balance-pull-policy".to_string(),
-            onion_balance_image_repository: None,
-            onion_balance_image_tag: None,
-            onion_balance_image_uri: "onion-balance:tag".to_string(),
-            host: "host".to_string(),
-            port: 1,
-            tor_image_pull_policy: "tor-pull-policy".to_string(),
-            tor_image_repository: None,
-            tor_image_tag: None,
-            tor_image_uri: "tor:tag".to_string(),
-            tor_operator_image_pull_policy: "tor-operator-pull-policy".to_string(),
-            tor_operator_image_repository: tor_operator_image_repository.map(str::to_string),
-            tor_operator_image_tag: tor_operator_image_tag.map(str::to_string),
-            tor_operator_image_uri: "tor-operator:tag".to_string(),
-        }
-    }
-
-    #[test]
-    fn image_uri_digest_and_repository_returns_repository_overridden() {
-        // Act
-        let actual = image_uri("repository:tag@sha256:digest", Some("mirror"), None);
-
-        // Assert
-        assert_eq!(actual, "mirror:tag@sha256:digest");
-    }
-
-    #[test]
-    fn image_uri_digest_returns_digest_kept() {
-        // Act
-        let actual = image_uri("repository@sha256:digest", None, None);
-
-        // Assert
-        assert_eq!(actual, "repository@sha256:digest");
-    }
-
-    #[test]
-    fn image_uri_no_tag_and_tag_returns_tag_added() {
-        // Act
-        let actual = image_uri("repository", None, Some("version"));
-
-        // Assert
-        assert_eq!(actual, "repository:version");
-    }
-
-    #[test]
-    fn image_uri_no_tag_returns_uri() {
-        // Act
-        let actual = image_uri("repository", None, None);
-
-        // Assert
-        assert_eq!(actual, "repository");
-    }
-
-    #[test]
-    fn image_uri_registry_port_and_repository_returns_repository_overridden() {
-        // Act
-        let actual = image_uri(
-            "registry:1/repository:tag",
-            Some("mirror:2/repository"),
-            None,
-        );
-
-        // Assert
-        assert_eq!(actual, "mirror:2/repository:tag");
-    }
-
-    #[test]
-    fn image_uri_registry_port_and_tag_returns_tag_overridden() {
-        // Act
-        let actual = image_uri("registry:1/repository:tag", None, Some("version"));
-
-        // Assert
-        assert_eq!(actual, "registry:1/repository:version");
-    }
-
-    #[test]
-    fn image_uri_registry_port_no_tag_returns_uri() {
-        // Act
-        let actual = image_uri("registry:1/repository", None, None);
-
-        // Assert
-        assert_eq!(actual, "registry:1/repository");
-    }
-
-    #[test]
-    fn image_uri_registry_port_returns_uri() {
-        // Act
-        let actual = image_uri("registry:1/repository:tag", None, None);
-
-        // Assert
-        assert_eq!(actual, "registry:1/repository:tag");
-    }
-
-    #[test]
-    fn image_uri_repository_and_tag_returns_overridden() {
-        // Act
-        let actual = image_uri("repository:tag", Some("mirror"), Some("version"));
-
-        // Assert
-        assert_eq!(actual, "mirror:version");
-    }
-
-    #[test]
-    fn image_uri_unset_returns_uri() {
-        // Act
-        let actual = image_uri("repository:tag", None, None);
-
-        // Assert
-        assert_eq!(actual, "repository:tag");
-    }
-
-    #[test]
-    fn tor_check_args_tor_control_port_empty_returns_error() {
-        // Act
-        let actual = "".parse::<TorCheckArgsTorControlPort>();
-
-        // Assert
-        assert_eq!(Err("expected HOST:PORT or unix:PATH".to_string()), actual);
-    }
-
-    #[test]
-    fn tor_check_args_tor_control_port_host_port_returns_tcp() {
-        // Act
-        let actual = "example:1".parse::<TorCheckArgsTorControlPort>();
-
-        // Assert
-        assert_eq!(
-            Ok(TorCheckArgsTorControlPort::Tcp("example:1".to_string())),
-            actual
-        );
-    }
-
-    #[test]
-    fn tor_check_args_tor_control_port_unix_empty_returns_error() {
-        // Act
-        let actual = "unix:".parse::<TorCheckArgsTorControlPort>();
-
-        // Assert
-        assert_eq!(Err("expected a path after unix:".to_string()), actual);
-    }
-
-    #[test]
-    fn tor_check_args_tor_control_port_unix_path_returns_unix() {
-        // Act
-        let actual = "unix:/example/control".parse::<TorCheckArgsTorControlPort>();
-
-        // Assert
-        assert_eq!(
-            Ok(TorCheckArgsTorControlPort::Unix(PathBuf::from(
-                "/example/control"
-            ))),
-            actual
-        );
-    }
-
-    #[test]
-    fn tor_operator_image_uri_repository_and_tag_returns_overridden() {
-        // Arrange
-        let args = controller_run_args(Some("repository"), Some("version"));
-
-        // Act
-        let actual = args.tor_operator_image_uri();
-
-        // Assert
-        assert_eq!(actual, "repository:version");
-    }
-
-    #[test]
-    fn tor_operator_image_uri_unset_returns_uri() {
-        // Arrange
-        let args = controller_run_args(None, None);
-
-        // Act
-        let actual = args.tor_operator_image_uri();
-
-        // Assert
-        assert_eq!(actual, "tor-operator:tag");
-    }
 }

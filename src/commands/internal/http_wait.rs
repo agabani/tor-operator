@@ -1,5 +1,6 @@
-use std::{future::Future, str::FromStr, time::Duration};
+use std::{future::Future, process::ExitCode, str::FromStr, time::Duration};
 
+use clap::Args;
 use hyper::Uri;
 use tokio::{
     io::{
@@ -10,11 +11,52 @@ use tokio::{
     time::Instant,
 };
 
-/*
- * ============================================================================
- * Error
- * ============================================================================
- */
+#[derive(Args, Debug)]
+pub struct HttpWaitArgs {
+    /// URL to request, as `http://HOST[:PORT][/PATH]`
+    pub url: Url,
+
+    /// Proxy to request it through, as `socks5h://HOST:PORT` or `http://HOST:PORT`
+    #[arg(long)]
+    pub proxy: Proxy,
+
+    /// Seconds to keep trying before exiting 1 with the last error
+    #[arg(long, default_value_t = 270)]
+    pub timeout: u64,
+}
+
+pub async fn run(args: &HttpWaitArgs) -> ExitCode {
+    let mut reason = None;
+
+    let result = wait(
+        Duration::from_secs(args.timeout),
+        Duration::from_secs(5),
+        || get(&args.proxy, &args.url),
+        |error| {
+            let error = error.to_string();
+            if reason.as_ref() != Some(&error) {
+                tracing::info!(url =% args.url, error =% error, "http wait waiting");
+                eprintln!("{error}");
+                reason = Some(error);
+            }
+        },
+    )
+    .await;
+
+    match result {
+        Ok(status_line) => {
+            tracing::info!(url =% args.url, status_line =% status_line, "http wait passed");
+            println!("{} answered {status_line}", args.url);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            tracing::warn!(url =% args.url, error =% error, "http wait failed");
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     /// The proxy could not be reached.
@@ -82,11 +124,6 @@ impl std::fmt::Display for Error {
     }
 }
 
-/*
- * ============================================================================
- * Proxy
- * ============================================================================
- */
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Proxy {
     /// An HTTP proxy, asked to open a tunnel with `CONNECT`.
@@ -127,11 +164,6 @@ impl FromStr for Proxy {
     }
 }
 
-/*
- * ============================================================================
- * Url
- * ============================================================================
- */
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Url {
     host: String,
@@ -182,11 +214,6 @@ impl FromStr for Url {
     }
 }
 
-/*
- * ============================================================================
- * Request
- * ============================================================================
- */
 /// Requests the URL through the proxy, returning the status line of a 2xx
 /// answer.
 ///
@@ -338,11 +365,6 @@ async fn socks5h<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(())
 }
 
-/*
- * ============================================================================
- * Wait
- * ============================================================================
- */
 /// Runs `attempt` every `interval` until it succeeds or `timeout` has passed,
 /// calling `on_error` with each failure.
 ///
@@ -381,11 +403,6 @@ where
     }
 }
 
-/*
- * ============================================================================
- * Helpers
- * ============================================================================
- */
 fn is_success(status_line: &str) -> bool {
     status_line
         .split_whitespace()
