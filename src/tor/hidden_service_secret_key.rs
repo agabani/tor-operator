@@ -69,11 +69,6 @@ impl From<&ExpandedSecretKey> for HiddenServiceSecretKey {
     }
 }
 
-/*
- * ============================================================================
- *
- * ============================================================================
- */
 impl From<&HiddenServiceSecretKey> for Vec<u8> {
     fn from(value: &HiddenServiceSecretKey) -> Self {
         match value.0 {

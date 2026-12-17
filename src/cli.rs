@@ -11,11 +11,6 @@ use crate::commands::{
     onion_key_generate::OnionKeyGenerateArgs,
 };
 
-/*
- * ============================================================================
- * Cli
- * ============================================================================
- */
 #[allow(clippy::module_name_repetitions)]
 #[derive(Parser, Debug)]
 #[command(about, version)]
@@ -193,11 +188,6 @@ pub enum CliCommands {
     OnionKey(OnionKeyArgs),
 }
 
-/*
- * ============================================================================
- * Binary
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct BinaryArgs {
     #[command(subcommand)]
@@ -210,11 +200,6 @@ pub enum BinaryCommands {
     Copy(BinaryCopyArgs),
 }
 
-/*
- * ============================================================================
- * Controller
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct ControllerArgs {
     #[command(subcommand)]
@@ -227,11 +212,6 @@ pub enum ControllerCommands {
     Run(ControllerRunArgs),
 }
 
-/*
- * ============================================================================
- * Custom Resource Document
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct CrdArgs {
     #[command(subcommand)]
@@ -244,11 +224,6 @@ pub enum CrdCommands {
     Generate(CrdGenerateArgs),
 }
 
-/*
- * ============================================================================
- * Http
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct HttpArgs {
     #[command(subcommand)]
@@ -261,11 +236,6 @@ pub enum HttpCommands {
     Wait(HttpWaitArgs),
 }
 
-/*
- * ============================================================================
- * Internal
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct InternalArgs {
     #[command(subcommand)]
@@ -291,11 +261,6 @@ pub enum InternalCommands {
     Tor(TorArgs),
 }
 
-/*
- * ============================================================================
- * Markdown
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct MarkdownArgs {
     #[command(subcommand)]
@@ -308,11 +273,6 @@ pub enum MarkdownCommands {
     Generate(MarkdownGenerateArgs),
 }
 
-/*
- * ============================================================================
- * Onion Address
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct OnionKeyArgs {
     #[command(subcommand)]
@@ -325,11 +285,6 @@ pub enum OnionKeyCommands {
     Generate(OnionKeyGenerateArgs),
 }
 
-/*
- * ============================================================================
- * Resource
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct ResourceArgs {
     #[command(subcommand)]
@@ -342,11 +297,6 @@ pub enum ResourceCommands {
     Wait(ResourceWaitArgs),
 }
 
-/*
- * ============================================================================
- * Tor
- * ============================================================================
- */
 #[derive(Args, Debug)]
 pub struct TorArgs {
     #[command(subcommand)]

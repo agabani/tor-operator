@@ -21,11 +21,6 @@ const SAFECOOKIE_SERVER_TO_CONTROLLER: &[u8] =
 
 const DEADLINE: Duration = Duration::from_secs(4);
 
-/*
- * ============================================================================
- * Control
- * ============================================================================
- */
 pub struct Control<S> {
     deadline: Instant,
     stream: BufReader<S>,
@@ -326,11 +321,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
     }
 }
 
-/*
- * ============================================================================
- * Bootstrap Phase
- * ============================================================================
- */
 #[derive(Debug, PartialEq, Eq)]
 pub struct BootstrapPhase {
     pub progress: u8,
@@ -374,11 +364,6 @@ impl fmt::Display for BootstrapPhase {
     }
 }
 
-/*
- * ============================================================================
- * Control Error
- * ============================================================================
- */
 #[derive(Debug)]
 pub struct ControlError(String);
 
@@ -398,21 +383,11 @@ impl From<String> for ControlError {
 
 type Result<T, E = ControlError> = std::result::Result<T, E>;
 
-/*
- * ============================================================================
- * Reply
- * ============================================================================
- */
 struct Reply {
     code: u16,
     lines: Vec<String>,
 }
 
-/*
- * ============================================================================
- * Helpers
- * ============================================================================
- */
 fn argument<'a>(arguments: &'a [(String, String)], key: &str) -> Option<&'a str> {
     arguments
         .iter()
