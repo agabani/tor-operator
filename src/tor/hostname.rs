@@ -78,11 +78,6 @@ impl TryFrom<&Vec<u8>> for Hostname {
     }
 }
 
-/*
- * ============================================================================
- *
- * ============================================================================
- */
 impl<'a> From<&'a Hostname> for std::borrow::Cow<'a, str> {
     fn from(value: &'a Hostname) -> Self {
         std::borrow::Cow::Borrowed(&value.0)

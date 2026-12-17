@@ -44,11 +44,7 @@ mod tests {
 
     #[test]
     fn auto_generated() {
-        /*
-         * ====================================================================
-         * Hidden Service Secret Key
-         * ====================================================================
-         */
+        // Hidden Service Secret Key
         let data = std::fs::read(
             "./src/test/hidden_service_examples/auto_generated/hidden_service/hs_ed25519_secret_key",
         )
@@ -56,11 +52,7 @@ mod tests {
 
         let hidden_service_secret_key: HiddenServiceSecretKey = data.as_slice().try_into().unwrap();
 
-        /*
-         * ====================================================================
-         * Expanded Secret Key
-         * ====================================================================
-         */
+        // Expanded Secret Key
         let secret: ExpandedSecretKey = (&hidden_service_secret_key).try_into().unwrap();
 
         assert_eq!(
@@ -74,11 +66,7 @@ mod tests {
             "unable to create secret key from hs_ed25519_secret_key"
         );
 
-        /*
-         * ====================================================================
-         * Hidden Service Secret Key (Round Trip)
-         * ====================================================================
-         */
+        // Hidden Service Secret Key (Round Trip)
         let hidden_service_secret_key_round_trip = HiddenServiceSecretKey::from(&secret);
 
         assert_eq!(
@@ -87,11 +75,7 @@ mod tests {
             "unable to create secret key from hs_ed25519_secret_key"
         );
 
-        /*
-         * ====================================================================
-         * Hidden Service Public Key
-         * ====================================================================
-         */
+        // Hidden Service Public Key
         let data = std::fs::read(
             "./src/test/hidden_service_examples/auto_generated/hidden_service/hs_ed25519_public_key",
         )
@@ -99,11 +83,7 @@ mod tests {
 
         let hidden_service_public_key = HiddenServicePublicKey::try_from(&data).unwrap();
 
-        /*
-         * ====================================================================
-         * Public Key
-         * ====================================================================
-         */
+        // Public Key
         let public: PublicKey = (&hidden_service_public_key).try_into().unwrap();
 
         assert_eq!(
@@ -121,11 +101,7 @@ mod tests {
             "keys are different"
         );
 
-        /*
-         * ====================================================================
-         * Hidden Service Secret Key (Round Trip)
-         * ====================================================================
-         */
+        // Hidden Service Secret Key (Round Trip)
         let hidden_service_public_key_round_trip = HiddenServicePublicKey::from(&public);
 
         assert_eq!(
@@ -134,11 +110,7 @@ mod tests {
             "unable to create secret key from hs_ed25519_secret_key"
         );
 
-        /*
-         * ====================================================================
-         * Hostname
-         * ====================================================================
-         */
+        // Hostname
         let data = std::fs::read(
             "./src/test/hidden_service_examples/auto_generated/hidden_service/hostname",
         )

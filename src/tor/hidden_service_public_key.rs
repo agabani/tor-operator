@@ -69,11 +69,6 @@ impl TryFrom<&Vec<u8>> for HiddenServicePublicKey {
     }
 }
 
-/*
- * ============================================================================
- *
- * ============================================================================
- */
 impl From<&HiddenServicePublicKey> for Vec<u8> {
     fn from(value: &HiddenServicePublicKey) -> Self {
         match value.0 {
