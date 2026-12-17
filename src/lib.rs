@@ -4,10 +4,8 @@ pub mod cli;
 mod collections;
 pub mod commands;
 pub mod controllers;
-pub mod http_server;
 mod kubernetes;
-pub mod metrics;
-pub mod otel;
+pub mod telemetry;
 pub mod tor;
 
 /*

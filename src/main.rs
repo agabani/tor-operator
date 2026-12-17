@@ -12,7 +12,7 @@ use tor_operator::{
         internal::{binary_copy, http_wait, markdown_generate, resource_wait, tor_check, tor_wait},
         onion_key_generate,
     },
-    otel,
+    telemetry::otel,
 };
 
 #[cfg(target_env = "musl")]

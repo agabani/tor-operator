@@ -13,7 +13,7 @@ use kube::{
 use super::{crd::OnionKey, reconciler::reconciler};
 use crate::{
     kubernetes::{self, ErrorBackoff, error_policy},
-    metrics::Metrics,
+    telemetry::metrics::Metrics,
 };
 
 pub struct Config {}

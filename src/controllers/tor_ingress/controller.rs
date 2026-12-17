@@ -11,7 +11,7 @@ use super::{crd::TorIngress, reconciler::reconciler};
 use crate::{
     controllers::{onion_balance::OnionBalance, onion_key::OnionKey, onion_service::OnionService},
     kubernetes::{self, ErrorBackoff, error_policy, owned_watcher_config},
-    metrics::Metrics,
+    telemetry::metrics::Metrics,
 };
 
 pub struct Config {}

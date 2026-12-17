@@ -14,7 +14,7 @@ use kube::{
 use super::{crd::TorProxy, reconciler::reconciler};
 use crate::{
     kubernetes::{self, ErrorBackoff, error_policy, owned_watcher_config},
-    metrics::Metrics,
+    telemetry::metrics::Metrics,
 };
 
 pub struct Config {

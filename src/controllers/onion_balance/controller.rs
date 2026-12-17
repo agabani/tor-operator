@@ -14,7 +14,7 @@ use super::{crd::OnionBalance, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
     kubernetes::{self, ErrorBackoff, error_policy, owned_watcher_config},
-    metrics::Metrics,
+    telemetry::metrics::Metrics,
 };
 
 pub struct Config {
