@@ -151,3 +151,235 @@ async fn reconcile_onion_key(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeMap, time::Duration};
+
+    use hyper::{Method, StatusCode};
+    use k8s_openapi::ByteString;
+    use kube::core::ObjectMeta;
+    use opentelemetry_sdk::metrics::SdkMeterProvider;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::{
+        controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, controller::Config},
+        kubernetes::ApiServer,
+        telemetry::metrics::Metrics,
+    };
+
+    const EVENTS: &str = "/apis/events.k8s.io/v1/namespaces/shop/events?";
+    const ONION_KEY_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionkeys/web/status?&fieldManager=tor-operator";
+    const SECRET: &str = "/api/v1/namespaces/shop/secrets/web-key";
+    const SECRET_APPLY: &str =
+        "/api/v1/namespaces/shop/secrets/web-key?&force=true&fieldManager=tor-operator";
+    const SECRETS_OWNED: &str = "/api/v1/namespaces/shop/secrets?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11";
+
+    fn context(client: kube::Client) -> Arc<Context> {
+        Arc::new(Context::new(
+            client,
+            Config {},
+            Metrics::new(&SdkMeterProvider::default()),
+        ))
+    }
+
+    fn fixture(name: &str) -> ByteString {
+        ByteString(std::fs::read(format!("./tests/fixtures/hidden_service/{name}")).unwrap())
+    }
+
+    fn onion_key(auto_generate: bool) -> Arc<OnionKey> {
+        Arc::new(OnionKey {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some("web".into()),
+                namespace: Some("shop".into()),
+                uid: Some("4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11".into()),
+                ..Default::default()
+            },
+            spec: OnionKeySpec {
+                auto_generate,
+                secret: OnionKeySpecSecret {
+                    annotations: None,
+                    labels: None,
+                    name: "web-key".into(),
+                },
+            },
+            status: None,
+        })
+    }
+
+    fn ready(status_patch: &Value) -> (&Value, &Value) {
+        let ready = &status_patch["status"]["conditions"][0];
+        (&ready["status"], &ready["reason"])
+    }
+
+    #[tokio::test]
+    async fn reconciler_auto_generate_without_secret_returns_ready_with_a_new_key() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(true);
+
+        // Act
+        let (actual, (secret, key_event, status, ready_event)) = tokio::join!(
+            reconciler(onion_key(true), ctx.clone()),
+            async {
+                api_server
+                    .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
+                    .await;
+                api_server
+                    .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
+                    .await;
+                let secret = api_server.echo(Method::PATCH, SECRET_APPLY).await;
+                let secrets = json!({ "apiVersion": "v1", "items": [secret], "kind": "SecretList", "metadata": {} });
+                api_server.ok(Method::GET, SECRETS_OWNED, &secrets).await;
+                let key_event = api_server.echo(Method::POST, EVENTS).await;
+                let status = api_server
+                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (secret, key_event, status, ready_event)
+            }
+        );
+
+        // Assert
+        let secret: Secret = serde_json::from_value(secret).unwrap();
+        let hostname = String::from_utf8(secret.data.unwrap()["hostname"].0.clone()).unwrap();
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
+        assert_eq!(key_event["reason"], "KeyGenerated");
+        assert_eq!(status["status"]["hostname"], hostname.trim());
+        assert_eq!(ready(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_event["reason"], "Ready");
+    }
+
+    #[tokio::test]
+    async fn reconciler_api_error_reported_returns_error_with_reconcile_error_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(true);
+        ctx.error_backoff.next_delay(object.as_ref());
+        ctx.error_backoff.next_delay(object.as_ref());
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server
+                    .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
+                    .await;
+                let status = api_server
+                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        assert!(actual.is_err());
+        assert_eq!(ready(&status), (&json!("False"), &json!("ReconcileError")));
+        assert_eq!(status["status"]["hostname"], Value::Null);
+        assert_eq!(
+            (&ready_event["type"], &ready_event["reason"]),
+            (&json!("Warning"), &json!("ReconcileError"))
+        );
+    }
+
+    #[tokio::test]
+    async fn reconciler_api_error_unreported_returns_error_without_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(true);
+
+        // Act
+        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+            api_server
+                .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn reconciler_valid_secret_returns_ready_without_changing_it() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(false);
+        let secret = serde_json::to_value(Secret {
+            data: Some(BTreeMap::from([
+                ("hostname".into(), fixture("hostname")),
+                (
+                    "hs_ed25519_public_key".into(),
+                    fixture("hs_ed25519_public_key"),
+                ),
+                (
+                    "hs_ed25519_secret_key".into(),
+                    fixture("hs_ed25519_secret_key"),
+                ),
+            ])),
+            metadata: ObjectMeta {
+                name: Some("web-key".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .unwrap();
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server.ok(Method::GET, SECRET, &secret).await;
+                let status = api_server
+                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        let hostname = String::from_utf8(fixture("hostname").0).unwrap();
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
+        assert_eq!(status["status"]["hostname"], hostname.trim());
+        assert_eq!(ready(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_event["reason"], "Ready");
+    }
+
+    #[tokio::test]
+    async fn reconciler_without_secret_returns_secret_not_found_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(false);
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server
+                    .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
+                    .await;
+                let status = api_server
+                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
+        assert_eq!(ready(&status), (&json!("False"), &json!("SecretNotFound")));
+        assert_eq!(
+            (&ready_event["type"], &ready_event["reason"]),
+            (&json!("Warning"), &json!("SecretNotFound"))
+        );
+    }
+}
