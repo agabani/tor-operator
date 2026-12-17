@@ -30,6 +30,8 @@
 - `--tor-operator-image-*` options for the operator's own image.
 - 2-minute drain on the `tor` container, so requests in flight finish when an OnionService is removed or restarted, and a 150-second termination grace period. (OnionService with an OnionBalance, TorIngress)
 - `tests.timeoutSeconds` Helm value, for how long each `helm test` request keeps trying.
+- `tests.extended` Helm value, for `helm test` to also wait for its resources to report `Ready`, with a Role that can only read them.
+- `tests.affinity`, `tests.nodeSelector`, `tests.resources` and `tests.tolerations` Helm values, for the pods `helm test` runs.
 
 ### Changed
 

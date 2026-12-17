@@ -2,7 +2,7 @@
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionKey
 metadata:
-  name: {{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
+  name: {{ include "tor-operator.testOnionKeyName" . }}
   labels:
     {{- include "tor-operator.labels" . | nindent 4 }}
   annotations:
@@ -12,13 +12,13 @@ metadata:
 spec:
   autoGenerate: true
   secret:
-    name: {{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
+    name: {{ include "tor-operator.testOnionKeyName" . }}
 
 ---
 apiVersion: tor.agabani.co.uk/v1
 kind: TorIngress
 metadata:
-  name: {{ include "tor-operator.fullname" . }}-test-tor-ingress
+  name: {{ include "tor-operator.testTorIngressName" . }}
   labels:
     {{- include "tor-operator.labels" . | nindent 4 }}
   annotations:
@@ -31,11 +31,10 @@ spec:
     minReplicas: 2
   onionBalance:
     deployment:
+      {{- with include "tor-operator.testScheduling" . }}{{ . | trim | nindent 6 }}{{ end }}
       containers:
         - name: onionbalance
-          resources:
-            requests:
-              cpu: 100m
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -45,9 +44,7 @@ spec:
               value: "127.0.0.1:9035"
             - name: TOR_METRIC_PORT_POLICY
               value: "accept 127.0.0.1"
-          resources:
-            requests:
-              cpu: 100m
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -56,11 +53,14 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
+        - name: tor-operator
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
         - name: version
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --version
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -69,13 +69,14 @@ spec:
           emptyDir:
             sizeLimit: 32Mi
     onionKey:
-      name: {{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
+      name: {{ include "tor-operator.testOnionKeyName" . }}
     torrc:
       template: |
         MetricsPort ${TOR_METRIC_PORT}
         MetricsPortPolicy ${TOR_METRIC_PORT_POLICY}
   onionService:
     deployment:
+      {{- with include "tor-operator.testScheduling" . }}{{ . | trim | nindent 6 }}{{ end }}
       containers:
         - name: tor
           env:
@@ -83,9 +84,7 @@ spec:
               value: "127.0.0.1:9035"
             - name: TOR_METRIC_PORT_POLICY
               value: "accept 127.0.0.1"
-          resources:
-            requests:
-              cpu: 100m
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -94,11 +93,14 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
+        - name: tor-operator
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
         - name: version
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --version
+          {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
           volumeMounts:
             - name: tmp-shared
               mountPath: /tmp/shared
@@ -121,7 +123,7 @@ spec:
 apiVersion: tor.agabani.co.uk/v1
 kind: TorProxy
 metadata:
-  name: {{ include "tor-operator.fullname" . }}-test-tor-proxy
+  name: {{ include "tor-operator.testTorProxyName" . }}
   labels:
     {{- include "tor-operator.labels" . | nindent 4 }}
   annotations:
@@ -130,6 +132,7 @@ metadata:
     "helm.sh/hook-weight": "-1"
 spec:
   deployment:
+    {{- with include "tor-operator.testScheduling" . }}{{ . | trim | nindent 4 }}{{ end }}
     containers:
       - name: tor
         env:
@@ -137,9 +140,7 @@ spec:
             value: "127.0.0.1:9035"
           - name: TOR_METRIC_PORT_POLICY
             value: "accept 127.0.0.1"
-        resources:
-          requests:
-            cpu: 100m
+        {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 8 }}{{ end }}
         volumeMounts:
           - name: tmp-shared
             mountPath: /tmp/shared
@@ -148,11 +149,14 @@ spec:
       {{- toYaml . | nindent 6 }}
     {{- end }}
     initContainers:
+      - name: tor-operator
+        {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 8 }}{{ end }}
       - name: version
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         args:
           - --version
+        {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 8 }}{{ end }}
         volumeMounts:
           - name: tmp-shared
             mountPath: /tmp/shared
@@ -187,8 +191,9 @@ metadata:
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
-    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-weight": "1"
 spec:
+  {{- with include "tor-operator.testScheduling" $ }}{{ . | trim | nindent 2 }}{{ end }}
   automountServiceAccountToken: false
   {{- with $.Values.imagePullSecrets }}
   imagePullSecrets:
@@ -206,7 +211,7 @@ spec:
         - wait
         - "http://$(ONION_HOSTNAME)/readyz"
         - --proxy
-        - "{{ printf $proxy (printf "%s-test-tor-proxy" (include "tor-operator.fullname" $)) }}"
+        - "{{ printf $proxy (include "tor-operator.testTorProxyName" $) }}"
         - --timeout
         - "{{ $.Values.tests.timeoutSeconds }}"
       env:
@@ -214,7 +219,8 @@ spec:
           valueFrom:
             secretKeyRef:
               key: hostname
-              name: {{ include "tor-operator.fullname" $ }}-test-tor-ingress-onion-key
+              name: {{ include "tor-operator.testOnionKeyName" $ }}
+      {{- with include "tor-operator.testResources" $ }}{{ . | trim | nindent 6 }}{{ end }}
       securityContext:
         {{- toYaml $.Values.securityContext | nindent 8 }}
   restartPolicy: Never

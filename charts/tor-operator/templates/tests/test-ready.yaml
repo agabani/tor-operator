@@ -1,0 +1,112 @@
+{{- if .Values.tests.extended }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "tor-operator.fullname" . }}-test-ready
+  labels:
+    {{- include "tor-operator.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-failed,hook-succeeded
+    "helm.sh/hook-weight": "-3"
+automountServiceAccountToken: false
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "tor-operator.fullname" . }}-test-ready
+  labels:
+    {{- include "tor-operator.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-failed,hook-succeeded
+    "helm.sh/hook-weight": "-3"
+rules:
+  - apiGroups:
+      - tor.agabani.co.uk
+    resources:
+      - onionkeys
+    resourceNames:
+      - {{ include "tor-operator.testOnionKeyName" . }}
+    verbs:
+      - get
+  - apiGroups:
+      - tor.agabani.co.uk
+    resources:
+      - toringresses
+    resourceNames:
+      - {{ include "tor-operator.testTorIngressName" . }}
+    verbs:
+      - get
+  - apiGroups:
+      - tor.agabani.co.uk
+    resources:
+      - torproxies
+    resourceNames:
+      - {{ include "tor-operator.testTorProxyName" . }}
+    verbs:
+      - get
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "tor-operator.fullname" . }}-test-ready
+  labels:
+    {{- include "tor-operator.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-failed,hook-succeeded
+    "helm.sh/hook-weight": "-3"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "tor-operator.fullname" . }}-test-ready
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "tor-operator.fullname" . }}-test-ready
+    namespace: {{ .Release.Namespace }}
+
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "tor-operator.fullname" . }}-test-ready
+  labels:
+    {{- include "tor-operator.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    "helm.sh/hook-weight": "0"
+spec:
+  {{- with include "tor-operator.testScheduling" . }}{{ . | trim | nindent 2 }}{{ end }}
+  automountServiceAccountToken: true
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  serviceAccountName: {{ include "tor-operator.fullname" . }}-test-ready
+  containers:
+    - name: resource-wait
+      image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args:
+        - internal
+        - resource
+        - wait
+        - onionkey/{{ include "tor-operator.testOnionKeyName" . }}
+        - toringress/{{ include "tor-operator.testTorIngressName" . }}
+        - torproxy/{{ include "tor-operator.testTorProxyName" . }}
+        - --namespace
+        - {{ .Release.Namespace | quote }}
+        - --timeout
+        - "{{ .Values.tests.timeoutSeconds }}"
+      {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 6 }}{{ end }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+  restartPolicy: Never
+{{- end }}

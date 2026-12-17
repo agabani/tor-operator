@@ -82,3 +82,46 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Names of the test's resources
+*/}}
+{{- define "tor-operator.testOnionKeyName" -}}
+{{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
+{{- end }}
+
+{{- define "tor-operator.testTorIngressName" -}}
+{{ include "tor-operator.fullname" . }}-test-tor-ingress
+{{- end }}
+
+{{- define "tor-operator.testTorProxyName" -}}
+{{ include "tor-operator.fullname" . }}-test-tor-proxy
+{{- end }}
+
+{{/*
+Resources of the test's containers
+*/}}
+{{- define "tor-operator.testResources" -}}
+{{- with .Values.tests.resources }}
+resources:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/*
+Scheduling of the test's pods
+*/}}
+{{- define "tor-operator.testScheduling" -}}
+{{- with .Values.tests.affinity }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tests.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tests.tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
