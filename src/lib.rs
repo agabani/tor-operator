@@ -7,12 +7,8 @@ pub mod controllers;
 pub mod http_server;
 mod kubernetes;
 pub mod metrics;
-pub mod onion_balance;
-pub mod onion_key;
-pub mod onion_service;
 pub mod otel;
 pub mod tor;
-pub mod tor_proxy;
 
 /*
  * ============================================================================

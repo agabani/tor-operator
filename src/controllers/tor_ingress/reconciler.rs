@@ -21,13 +21,15 @@ use super::{
 };
 use crate::{
     Result,
+    controllers::{
+        onion_balance::OnionBalance,
+        onion_key::{OnionKey, onion_key_outcome},
+        onion_service::OnionService,
+    },
     kubernetes::{
         Annotations, Api, ConditionsExt, Failure, Labels, Object, Problem, ReadyEvent,
         Resource as KubernetesResource, publish_event,
     },
-    onion_balance::OnionBalance,
-    onion_key::{OnionKey, onion_key_outcome},
-    onion_service::OnionService,
 };
 
 #[expect(
