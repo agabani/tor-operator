@@ -1,10 +1,11 @@
+mod http_server;
+
 use clap::Args;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 
 use crate::{
     controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy},
-    http_server,
-    metrics::Metrics,
+    telemetry::metrics::Metrics,
 };
 
 #[derive(Args, Debug)]

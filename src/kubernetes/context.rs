@@ -1,4 +1,4 @@
-use crate::metrics::Metrics;
+use crate::telemetry::metrics::Metrics;
 
 use super::ErrorBackoff;
 

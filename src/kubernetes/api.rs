@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use kube::core::ObjectList;
 
-use crate::{Error, Result, metrics::Metrics};
+use crate::{Error, Result, telemetry::metrics::Metrics};
 
 use super::{Object, Resource, ResourceName, subset::Subset};
 
