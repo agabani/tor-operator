@@ -3,6 +3,7 @@
 pub mod cli;
 mod collections;
 pub mod commands;
+pub mod controllers;
 pub mod http_server;
 mod kubernetes;
 pub mod metrics;
@@ -11,7 +12,6 @@ pub mod onion_key;
 pub mod onion_service;
 pub mod otel;
 pub mod tor;
-pub mod tor_ingress;
 pub mod tor_proxy;
 
 /*
