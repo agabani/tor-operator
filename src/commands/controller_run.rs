@@ -2,7 +2,8 @@ use clap::Args;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 
 use crate::{
-    http_server, metrics::Metrics, onion_balance, onion_key, onion_service, tor_ingress, tor_proxy,
+    controllers::tor_ingress, http_server, metrics::Metrics, onion_balance, onion_key,
+    onion_service, tor_proxy,
 };
 
 #[derive(Args, Debug)]
