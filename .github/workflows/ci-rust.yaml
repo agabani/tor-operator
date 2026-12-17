@@ -118,6 +118,33 @@ jobs:
           args: --all -- --check
           command: fmt
 
+  cargo-generate:
+    name: "Cargo: Generate"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Toolchain
+        uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          override: true
+          toolchain: stable
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate
+        run: just cli-crd-generate cli-markdown-generate
+      - name: Check
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git status --short
+            git diff
+            echo "::error::Generated files are out of date: run 'just cli-crd-generate cli-markdown-generate' and commit the changes."
+            exit 1
+          fi
+
   cargo-test:
     name: "Cargo: Test"
     runs-on: ubuntu-latest
