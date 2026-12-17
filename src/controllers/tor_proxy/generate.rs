@@ -18,11 +18,10 @@ use kube::{Resource, core::ObjectMeta};
 use super::{controller::Config, crd::TorProxy};
 use crate::{
     Error, Result,
-    collections::vec_get_or_insert,
     kubernetes::{
         Annotations, Labels, Resource as KubernetesResource, SelectorLabels,
         container_security_context, tor_container_liveness_probe, tor_container_readiness_probe,
-        tor_env,
+        tor_env, vec_get_or_insert,
     },
     tor::{Torrc, TorrcTemplateError},
 };

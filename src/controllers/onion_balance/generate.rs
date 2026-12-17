@@ -15,11 +15,10 @@ use kube::{Resource, core::ObjectMeta};
 use super::{controller::Config, crd::OnionBalance};
 use crate::{
     Error, Result,
-    collections::vec_get_or_insert,
     controllers::onion_key::OnionKey,
     kubernetes::{
         Annotations, Labels, SelectorLabels, container_security_context,
-        tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
+        tor_container_liveness_probe, tor_container_readiness_probe, tor_env, vec_get_or_insert,
     },
     tor::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, Torrc, TorrcTemplateError},
 };

@@ -1,7 +1,6 @@
 #![warn(clippy::pedantic)]
 
 pub mod cli;
-mod collections;
 pub mod commands;
 pub mod controllers;
 mod kubernetes;
