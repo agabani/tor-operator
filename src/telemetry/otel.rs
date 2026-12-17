@@ -369,11 +369,17 @@ fn grpc_exporter<B: WithExportConfig + WithTonicConfig>(builder: B, settings: &O
 }
 
 fn http_exporter<B: WithExportConfig + WithHttpConfig>(builder: B, settings: &OtlpSettings) -> B {
-    builder
+    let mut builder = builder
         .with_endpoint(settings.endpoint.clone())
         .with_headers(parse_headers_hashmap(settings.headers))
         .with_protocol(settings.protocol)
-        .with_timeout(settings.timeout)
+        .with_timeout(settings.timeout);
+
+    if let Some(compression) = settings.compression {
+        builder = builder.with_compression(compression);
+    }
+
+    builder
 }
 
 fn parse_headers_hashmap(headers: Option<&str>) -> HashMap<String, String> {
