@@ -1,5 +1,6 @@
-use std::{str::FromStr, time::Duration};
+use std::{process::ExitCode, str::FromStr, time::Duration};
 
+use clap::Args;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 use kube::{
     Api, Client,
@@ -16,11 +17,69 @@ use crate::{
     tor_proxy::TorProxy,
 };
 
-/*
- * ============================================================================
- * Error
- * ============================================================================
- */
+#[derive(Args, Debug)]
+pub struct ResourceWaitArgs {
+    /// Resources to check, as `KIND/NAME` like `toringress/web`
+    #[arg(required = true)]
+    pub resources: Vec<Resource>,
+
+    /// Namespace of the resources, instead of the client's default
+    #[arg(long)]
+    pub namespace: Option<String>,
+
+    /// Seconds to keep trying before exiting 1 with the last error
+    #[arg(long, default_value_t = 270)]
+    pub timeout: u64,
+}
+
+/// Waits until the resources are Ready, or the timeout passes.
+///
+/// # Errors
+///
+/// Returns an error if the Kubernetes client can't be created.
+pub async fn run(
+    args: &ResourceWaitArgs,
+) -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    let client = Client::try_default().await?;
+    let namespace = args
+        .namespace
+        .clone()
+        .unwrap_or_else(|| client.default_namespace().to_string());
+    let mut reason = None;
+
+    let result = wait(
+        &client,
+        &namespace,
+        &args.resources,
+        Duration::from_secs(args.timeout),
+        Duration::from_secs(5),
+        |error| {
+            let error = error.to_string();
+            if reason.as_ref() != Some(&error) {
+                tracing::info!(error =% error, "resource wait waiting");
+                eprintln!("{error}");
+                reason = Some(error);
+            }
+        },
+    )
+    .await;
+
+    match result {
+        Ok(messages) => {
+            tracing::info!(resources =? args.resources, "resource wait passed");
+            for message in messages {
+                println!("{message}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(error) => {
+            tracing::warn!(error =% error, "resource wait failed");
+            eprintln!("{error}");
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Error {
     /// The resource could not be read.
@@ -61,11 +120,6 @@ impl std::fmt::Display for Error {
     }
 }
 
-/*
- * ============================================================================
- * Kind
- * ============================================================================
- */
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     OnionBalance,
@@ -97,11 +151,6 @@ impl Kind {
     }
 }
 
-/*
- * ============================================================================
- * Resource
- * ============================================================================
- */
 /// A resource to check, written `KIND/NAME` like `toringress/web`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resource {
@@ -149,11 +198,6 @@ impl FromStr for Resource {
     }
 }
 
-/*
- * ============================================================================
- * Check
- * ============================================================================
- */
 /// Reads a resource and returns its `Ready` message if it is ready.
 ///
 /// # Errors
@@ -201,11 +245,6 @@ fn outcome(resource: &Resource, object: &DynamicObject) -> Result<String, Error>
     }
 }
 
-/*
- * ============================================================================
- * Wait
- * ============================================================================
- */
 /// Checks every resource every `interval` until all are ready or `timeout`
 /// has passed, calling `on_error` with each failure.
 ///
