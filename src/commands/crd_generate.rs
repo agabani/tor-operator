@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::{Args, ValueEnum};
 use tokio::io::AsyncWriteExt as _;
 
-use crate::{controllers::tor_ingress, onion_balance, onion_key, onion_service, tor_proxy};
+use crate::controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy};
 
 #[derive(Args, Debug)]
 pub struct CrdGenerateArgs {

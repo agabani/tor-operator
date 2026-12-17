@@ -6,10 +6,12 @@ use kube::{Resource, runtime::controller::Action};
 use super::crd::TorIngress;
 use crate::{
     Result,
+    controllers::{
+        onion_balance::{OnionBalance, onion_balance_outcome},
+        onion_key::OnionKey,
+        onion_service::{OnionService, onion_services_outcome},
+    },
     kubernetes::{Failure, Problem, Readiness, conditions, readiness},
-    onion_balance::{OnionBalance, onion_balance_outcome},
-    onion_key::OnionKey,
-    onion_service::{OnionService, onion_services_outcome},
 };
 
 pub(super) struct State {
@@ -112,9 +114,11 @@ mod tests {
 
     use super::*;
     use crate::{
+        controllers::{
+            onion_balance::{OnionBalanceSpec, OnionBalanceStatus},
+            onion_service::{OnionServiceSpec, OnionServiceStatus},
+        },
         kubernetes::Reason,
-        onion_balance::{OnionBalanceSpec, OnionBalanceStatus},
-        onion_service::{OnionServiceSpec, OnionServiceStatus},
     };
 
     #[test]

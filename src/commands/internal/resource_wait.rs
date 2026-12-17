@@ -9,12 +9,11 @@ use kube::{
 use tokio::time::Instant;
 
 use crate::{
-    controllers::tor_ingress::TorIngress,
+    controllers::{
+        onion_balance::OnionBalance, onion_key::OnionKey, onion_service::OnionService,
+        tor_ingress::TorIngress, tor_proxy::TorProxy,
+    },
     kubernetes::{Readiness, readiness},
-    onion_balance::OnionBalance,
-    onion_key::OnionKey,
-    onion_service::OnionService,
-    tor_proxy::TorProxy,
 };
 
 #[derive(Args, Debug)]

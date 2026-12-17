@@ -2,8 +2,8 @@ use kube::{Resource, ResourceExt};
 
 use crate::{
     Result,
+    controllers::onion_key::OnionKey,
     kubernetes::{Problem, Readiness, Reason, readiness},
-    onion_key::OnionKey,
 };
 
 /// How many `OnionKeys` an outcome message names before "and N more".
@@ -96,7 +96,7 @@ mod tests {
     use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::onion_key::{OnionKeySpec, OnionKeyStatus};
+    use crate::controllers::onion_key::{OnionKeySpec, OnionKeyStatus};
 
     #[test]
     fn onion_service_onion_keys_outcome_all_ready_returns_ok() {

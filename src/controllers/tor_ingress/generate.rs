@@ -8,18 +8,20 @@ use kube::{Resource, core::ObjectMeta};
 use super::crd::TorIngress;
 use crate::{
     Error, Result,
+    controllers::{
+        onion_balance::{
+            OnionBalance, OnionBalanceSpec, OnionBalanceSpecConfigMap, OnionBalanceSpecDeployment,
+            OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
+            OnionBalanceSpecOnionServiceOnionKey,
+        },
+        onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret},
+        onion_service::{
+            OnionService, OnionServiceSpec, OnionServiceSpecConfigMap, OnionServiceSpecDeployment,
+            OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionBalance,
+            OnionServiceSpecOnionBalanceOnionKey, OnionServiceSpecOnionKey,
+        },
+    },
     kubernetes::{Annotations, Labels, Resource as KubernetesResource},
-    onion_balance::{
-        OnionBalance, OnionBalanceSpec, OnionBalanceSpecConfigMap, OnionBalanceSpecDeployment,
-        OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
-        OnionBalanceSpecOnionServiceOnionKey,
-    },
-    onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret},
-    onion_service::{
-        OnionService, OnionServiceSpec, OnionServiceSpecConfigMap, OnionServiceSpecDeployment,
-        OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionBalance,
-        OnionServiceSpecOnionBalanceOnionKey, OnionServiceSpecOnionKey,
-    },
 };
 
 pub(super) fn generate_onion_balance(
