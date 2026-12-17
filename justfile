@@ -168,6 +168,12 @@ kube-test:
     --set tests.timeoutSeconds=840
   @helm test tor-operator --namespace tor-operator --timeout 15m0s
 
+# kube test example
+kube-test-example:
+  @kubectl apply --server-side --filename ./docs/custom_resource_definitions/
+  @kubectl wait --for condition=established --timeout 60s customresourcedefinitions --all
+  @helm template example ./example/ | kubectl apply --dry-run=server --filename -
+
 # license
 license:
   @cargo bundle-licenses --format yaml --output docs/licenses/third_party.yaml

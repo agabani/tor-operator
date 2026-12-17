@@ -40,6 +40,29 @@ jobs:
           path: agabani-${{ matrix.software }}.tar
           retention-days: 1
 
+  example-test:
+    name: "Kubernetes: Example"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: "Toolchain: kubectl"
+        uses: azure/setup-kubectl@v5
+      - name: "Toolchain: helm"
+        uses: azure/setup-helm@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: "Kubernetes: kind"
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: kind
+      - name: "Kubernetes: Test Example"
+        run: just kube-test-example
+
   helm-test:
     name: "Helm: Test"
     runs-on: ubuntu-latest
