@@ -13,7 +13,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::collections::vec_get_or_insert;
+    use super::vec_get_or_insert;
 
     #[test]
     fn vec_get_or_insert_get() {

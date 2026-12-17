@@ -45,10 +45,7 @@ mod tests {
     #[test]
     fn auto_generated() {
         // Hidden Service Secret Key
-        let data = std::fs::read(
-            "./src/test/hidden_service_examples/auto_generated/hidden_service/hs_ed25519_secret_key",
-        )
-        .unwrap();
+        let data = std::fs::read("./tests/fixtures/hidden_service/hs_ed25519_secret_key").unwrap();
 
         let hidden_service_secret_key: HiddenServiceSecretKey = data.as_slice().try_into().unwrap();
 
@@ -76,10 +73,7 @@ mod tests {
         );
 
         // Hidden Service Public Key
-        let data = std::fs::read(
-            "./src/test/hidden_service_examples/auto_generated/hidden_service/hs_ed25519_public_key",
-        )
-        .unwrap();
+        let data = std::fs::read("./tests/fixtures/hidden_service/hs_ed25519_public_key").unwrap();
 
         let hidden_service_public_key = HiddenServicePublicKey::try_from(&data).unwrap();
 
@@ -111,10 +105,7 @@ mod tests {
         );
 
         // Hostname
-        let data = std::fs::read(
-            "./src/test/hidden_service_examples/auto_generated/hidden_service/hostname",
-        )
-        .unwrap();
+        let data = std::fs::read("./tests/fixtures/hidden_service/hostname").unwrap();
 
         let hostname: Hostname = data.as_slice().try_into().unwrap();
 
