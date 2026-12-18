@@ -36,27 +36,22 @@ jobs:
             os: ubuntu-latest
             rust: stable
             target: x86_64-unknown-linux-gnu
-            cross: false
           #   - build: aarch64-linux
           #     os: ubuntu-latest
           #     rust: stable
           #     target: aarch64-unknown-linux-gnu
-          #     cross: true
           - build: x86_64-macos
             os: macos-latest
             rust: stable
             target: x86_64-apple-darwin
-            cross: false
           - build: aarch64-macos
             os: macos-latest
             rust: stable
             target: aarch64-apple-darwin
-            cross: false
           - build: x86_64-windows
             os: windows-latest
             rust: stable
             target: x86_64-pc-windows-msvc
-            cross: false
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -64,30 +59,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: ${{ matrix.rust }}
-          profile: minimal
-          override: true
-          target: ${{ matrix.target }}
-      - name: Cross
-        if: ${{ matrix.cross }}
-        uses: actions-rs/cargo@v1
-        with:
-          args: cargo-auditable cargo-audit
-          command: install
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal --target ${{ matrix.target }}
+          rustup default ${{ matrix.rust }}
       - name: Auditable
-        uses: actions-rs/cargo@v1
-        with:
-          args: cargo-auditable cargo-audit
-          command: install
-          use-cross: ${{ matrix.cross }}
+        run: cargo install cargo-auditable cargo-audit
       - name: Build
-        uses: actions-rs/cargo@v1
-        with:
-          args: build --release --target ${{ matrix.target }} --verbose
-          command: auditable
-          use-cross: ${{ matrix.cross }}
+        run: cargo auditable build --release --target ${{ matrix.target }} --verbose
       - name: Archive
         id: archive
         run: |
