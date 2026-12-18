@@ -300,3 +300,321 @@ async fn reconcile_tor_proxy(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use hyper::{Method, StatusCode};
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::{Condition, Time};
+    use kube::core::ObjectMeta;
+    use opentelemetry_sdk::metrics::SdkMeterProvider;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::{
+        controllers::tor_proxy::{
+            controller::ImageConfig,
+            crd::{TorProxySpec, TorProxySpecService, TorProxySpecServicePort},
+        },
+        kubernetes::ApiServer,
+        telemetry::metrics::Metrics,
+    };
+
+    const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/proxy";
+    const CONFIG_MAP_APPLY: &str =
+        "/api/v1/namespaces/shop/configmaps/proxy?&force=true&fieldManager=tor-operator";
+    const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
+    const DEPLOYMENT: &str = "/apis/apps/v1/namespaces/shop/deployments/proxy";
+    const DEPLOYMENT_APPLY: &str =
+        "/apis/apps/v1/namespaces/shop/deployments/proxy?&force=true&fieldManager=tor-operator";
+    const DEPLOYMENTS_OWNED: &str = "/apis/apps/v1/namespaces/shop/deployments?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
+    const EVENTS: &str = "/apis/events.k8s.io/v1/namespaces/shop/events?";
+    const HORIZONTAL_POD_AUTOSCALERS_OWNED: &str = "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
+    const SERVICE: &str = "/api/v1/namespaces/shop/services/proxy";
+    const SERVICE_APPLY: &str =
+        "/api/v1/namespaces/shop/services/proxy?&force=true&fieldManager=tor-operator";
+    const SERVICES_OWNED: &str = "/api/v1/namespaces/shop/services?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
+    const TOR_PROXY_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/torproxies/proxy/status?&fieldManager=tor-operator";
+
+    fn context(client: kube::Client) -> Arc<Context> {
+        let image = || ImageConfig {
+            pull_policy: "IfNotPresent".into(),
+            uri: "example.com/image:latest".into(),
+        };
+        Arc::new(Context::new(
+            client,
+            Config {
+                tor_image: image(),
+                tor_operator_image: image(),
+            },
+            Metrics::new(&SdkMeterProvider::default()),
+        ))
+    }
+
+    fn list(items: &[&Value]) -> Value {
+        json!({ "items": items, "metadata": {} })
+    }
+
+    fn ready(status_patch: &Value) -> (&Value, &Value) {
+        let ready = &status_patch["status"]["conditions"][0];
+        (&ready["status"], &ready["reason"])
+    }
+
+    fn tor_proxy(ports: Vec<TorProxySpecServicePort>) -> Arc<TorProxy> {
+        Arc::new(TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some("proxy".into()),
+                namespace: Some("shop".into()),
+                uid: Some("9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d".into()),
+                ..Default::default()
+            },
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            status: None,
+        })
+    }
+
+    fn socks() -> Vec<TorProxySpecServicePort> {
+        vec![TorProxySpecServicePort {
+            name: "socks".into(),
+            port: 9050,
+            protocol: "SOCKS".into(),
+        }]
+    }
+
+    #[tokio::test]
+    async fn reconciler_api_error_reported_returns_error_with_reconcile_error_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_proxy(socks());
+        ctx.error_backoff.next_delay(object.as_ref());
+        ctx.error_backoff.next_delay(object.as_ref());
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server
+                    .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
+                    .await;
+                let status = api_server
+                    .ok(Method::PATCH, TOR_PROXY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        assert!(actual.is_err());
+        assert_eq!(ready(&status), (&json!("False"), &json!("ReconcileError")));
+        assert_eq!(status["status"]["hostname"], Value::Null);
+        assert_eq!(
+            (&ready_event["type"], &ready_event["reason"]),
+            (&json!("Warning"), &json!("ReconcileError"))
+        );
+    }
+
+    #[tokio::test]
+    async fn reconciler_api_error_unreported_returns_error_without_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_proxy(socks());
+
+        // Act
+        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn reconciler_available_deployment_returns_ready_with_service_hostname() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_proxy(socks());
+
+        // Act
+        let (actual, (config_map, status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server
+                    .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                    .await;
+                let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+                api_server
+                    .ok(Method::GET, CONFIG_MAPS_OWNED, &list(&[&config_map]))
+                    .await;
+                api_server
+                    .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+                    .await;
+                let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
+                deployment["metadata"]["generation"] = json!(1);
+                deployment["status"] = json!({
+                    "availableReplicas": 3,
+                    "observedGeneration": 1,
+                    "replicas": 3,
+                    "updatedReplicas": 3,
+                });
+                api_server
+                    .ok(Method::GET, DEPLOYMENTS_OWNED, &list(&[&deployment]))
+                    .await;
+                api_server
+                    .ok(Method::GET, HORIZONTAL_POD_AUTOSCALERS_OWNED, &list(&[]))
+                    .await;
+                api_server
+                    .error(Method::GET, SERVICE, StatusCode::NOT_FOUND)
+                    .await;
+                let service = api_server.echo(Method::PATCH, SERVICE_APPLY).await;
+                api_server
+                    .ok(Method::GET, SERVICES_OWNED, &list(&[&service]))
+                    .await;
+                let status = api_server
+                    .ok(Method::PATCH, TOR_PROXY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (config_map, status, ready_event)
+            });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
+        assert!(
+            config_map["data"]["torrc"]
+                .as_str()
+                .unwrap()
+                .contains("SocksPort 0.0.0.0:9050")
+        );
+        assert_eq!(
+            (
+                &status["status"]["availableReplicas"],
+                &status["status"]["hostname"],
+                &status["status"]["replicas"]
+            ),
+            (&json!(3), &json!("proxy"), &json!(3))
+        );
+        assert_eq!(ready(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_event["reason"], "Ready");
+    }
+
+    #[tokio::test]
+    async fn reconciler_rejected_apply_returns_error_with_apply_rejected_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_proxy(socks());
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server
+                    .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                    .await;
+                api_server
+                    .error(
+                        Method::PATCH,
+                        CONFIG_MAP_APPLY,
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                    )
+                    .await;
+                let status = api_server
+                    .ok(Method::PATCH, TOR_PROXY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        assert!(actual.is_err());
+        assert_eq!(ready(&status), (&json!("False"), &json!("ApplyRejected")));
+        assert_eq!(
+            (&ready_event["type"], &ready_event["reason"]),
+            (&json!("Warning"), &json!("ApplyRejected"))
+        );
+    }
+
+    #[tokio::test]
+    async fn reconciler_rejected_apply_already_reported_returns_error_without_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = tor_proxy(socks()).as_ref().clone();
+        object.status = Some(TorProxyStatus {
+            conditions: vec![Condition {
+                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                message: "Failed to reconcile ConfigMap \"proxy\".".into(),
+                observed_generation: Some(1),
+                reason: "ApplyRejected".into(),
+                status: "False".into(),
+                type_: "Ready".into(),
+            }],
+            ..Default::default()
+        });
+
+        // Act
+        let (actual, ()) = tokio::join!(reconciler(Arc::new(object), ctx), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                .await;
+            api_server
+                .error(
+                    Method::PATCH,
+                    CONFIG_MAP_APPLY,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                )
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn reconciler_without_ports_returns_no_ports_configured_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_proxy(vec![]);
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server
+                    .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+                    .await;
+                let status = api_server
+                    .ok(Method::PATCH, TOR_PROXY_STATUS, &json!(object.as_ref()))
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
+        assert_eq!(
+            ready(&status),
+            (&json!("False"), &json!("NoPortsConfigured"))
+        );
+        assert_eq!(status["status"]["hostname"], Value::Null);
+        assert_eq!(
+            (&ready_event["type"], &ready_event["reason"]),
+            (&json!("Warning"), &json!("NoPortsConfigured"))
+        );
+    }
+}
