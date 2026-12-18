@@ -79,11 +79,11 @@ jobs:
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             cp "target/${{ matrix.target }}/release/tor-operator.exe" "dist/"
             7z a tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.zip ./dist/tor-operator.exe
-            echo "asset=tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.zip" >> $GITHUB_OUTPUT
+            echo "asset=tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.zip" >> "$GITHUB_OUTPUT"
           else
             cp "target/${{ matrix.target }}/release/tor-operator" "dist/"
             tar czf "tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.tar.gz" -C "dist" .
-            echo "asset=tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.tar.gz" >> $GITHUB_OUTPUT
+            echo "asset=tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.tar.gz" >> "$GITHUB_OUTPUT"
           fi
         shell: bash
       - name: Release
@@ -112,7 +112,7 @@ jobs:
       - name: Prepare
         run: |
           platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
+          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@v6
@@ -123,8 +123,6 @@ jobs:
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-        # - name: Set up QEMU
-        #   uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Login to GitHub Container Registry
@@ -139,8 +137,6 @@ jobs:
         with:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          # cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.platform == 'linux/amd64' && 'linux-amd64' || 'linux-arm64' }}
-          # cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.platform == 'linux/amd64' && 'linux-amd64' || 'linux-arm64' }},mode=max
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
       - name: Export digest
         run: |
@@ -191,6 +187,7 @@ jobs:
       - name: Create manifest list and push
         working-directory: /tmp/digests
         run: |
+          # shellcheck disable=SC2046
           docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@sha256:%s ' *)
       - name: Inspect image
