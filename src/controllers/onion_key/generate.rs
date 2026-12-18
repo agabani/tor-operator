@@ -238,3 +238,247 @@ pub(super) fn generate_secret(
 
     Ok(Ok((hostname, None)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret},
+        kubernetes::Object,
+    };
+
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!("./tests/fixtures/hidden_service/{name}")).unwrap()
+    }
+
+    fn fixture_hostname() -> String {
+        String::from_utf8(fixture("hostname"))
+            .unwrap()
+            .trim()
+            .into()
+    }
+
+    fn onion_key(auto_generate: bool) -> OnionKey {
+        OnionKey {
+            metadata: ObjectMeta {
+                name: Some("web".into()),
+                namespace: Some("shop".into()),
+                uid: Some("4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11".into()),
+                ..Default::default()
+            },
+            spec: OnionKeySpec {
+                auto_generate,
+                secret: OnionKeySpecSecret {
+                    annotations: None,
+                    labels: None,
+                    name: "web-key".into(),
+                },
+            },
+            status: None,
+        }
+    }
+
+    fn other_hostname() -> Vec<u8> {
+        Hostname::from(&PublicKey::from(&ExpandedSecretKey::generate()))
+            .to_string()
+            .into_bytes()
+    }
+
+    fn run(
+        object: &OnionKey,
+        secret: Option<&Secret>,
+    ) -> Result<(Hostname, Option<SecretChange>), SecretError> {
+        generate_secret(
+            object,
+            secret,
+            &Annotations::new(),
+            &object.try_labels().unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn secret(entries: &[(&str, Vec<u8>)]) -> Secret {
+        Secret {
+            data: Some(
+                entries
+                    .iter()
+                    .map(|(key, value)| ((*key).into(), ByteString(value.clone())))
+                    .collect(),
+            ),
+            ..Default::default()
+        }
+    }
+
+    fn secret_data(secret: &Secret, key: &str) -> Vec<u8> {
+        secret.data.as_ref().unwrap()[key].0.clone()
+    }
+
+    fn valid_secret() -> Secret {
+        secret(&[
+            ("hostname", fixture("hostname")),
+            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ])
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_malformed_secret_key_returns_a_new_key() {
+        // Arrange
+        let object = onion_key(true);
+        let secret = secret(&[
+            ("hostname", fixture("hostname")),
+            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
+            ("hs_ed25519_secret_key", b"not a key".to_vec()),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Ok((
+            hostname,
+            Some(SecretChange::Generated(secret, SecretError::SecretKeyMalformed(_))),
+        )) = actual
+        else {
+            panic!("expected a new key for the malformed secret key");
+        };
+        assert_ne!(hostname.to_string(), fixture_hostname());
+        assert_eq!(
+            secret_data(&secret, "hostname"),
+            hostname.to_string().into_bytes()
+        );
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_missing_public_key_returns_the_same_key_rewritten() {
+        // Arrange
+        let object = onion_key(true);
+        let secret = secret(&[
+            ("hostname", fixture("hostname")),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Ok((hostname, Some(SecretChange::Updated(secret)))) = actual else {
+            panic!("expected the Secret rewritten with the same key");
+        };
+        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(
+            secret_data(&secret, "hs_ed25519_public_key"),
+            fixture("hs_ed25519_public_key")
+        );
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_without_secret_returns_a_new_key() {
+        // Arrange
+        let object = onion_key(true);
+
+        // Act
+        let actual = run(&object, None);
+
+        // Assert
+        let Ok((hostname, Some(SecretChange::Generated(secret, SecretError::NotFound)))) = actual
+        else {
+            panic!("expected a new key for the missing Secret");
+        };
+        assert_eq!(secret.metadata.name.as_deref(), Some("web-key"));
+        assert_eq!(
+            secret_data(&secret, "hostname"),
+            hostname.to_string().into_bytes()
+        );
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_wrong_hostname_returns_the_same_key_rewritten() {
+        // Arrange
+        let object = onion_key(true);
+        let secret = secret(&[
+            ("hostname", other_hostname()),
+            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Ok((hostname, Some(SecretChange::Updated(secret)))) = actual else {
+            panic!("expected the Secret rewritten with the same key");
+        };
+        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(
+            secret_data(&secret, "hs_ed25519_secret_key"),
+            fixture("hs_ed25519_secret_key")
+        );
+    }
+
+    #[test]
+    fn generate_secret_missing_secret_key_returns_secret_key_missing() {
+        // Arrange
+        let object = onion_key(false);
+        let secret = secret(&[
+            ("hostname", fixture("hostname")),
+            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Err(SecretError::SecretKeyMissing) = actual else {
+            panic!("expected SecretKeyMissing");
+        };
+    }
+
+    #[test]
+    fn generate_secret_valid_secret_returns_its_hostname_unchanged() {
+        // Arrange
+        let object = onion_key(false);
+
+        // Act
+        let actual = run(&object, Some(&valid_secret()));
+
+        // Assert
+        let Ok((hostname, None)) = actual else {
+            panic!("expected the valid Secret left unchanged");
+        };
+        assert_eq!(hostname.to_string(), fixture_hostname());
+    }
+
+    #[test]
+    fn generate_secret_without_secret_returns_not_found() {
+        // Arrange
+        let object = onion_key(false);
+
+        // Act
+        let actual = run(&object, None);
+
+        // Assert
+        let Err(SecretError::NotFound) = actual else {
+            panic!("expected NotFound");
+        };
+    }
+
+    #[test]
+    fn generate_secret_wrong_hostname_returns_hostname_mismatch() {
+        // Arrange
+        let object = onion_key(false);
+        let secret = secret(&[
+            ("hostname", other_hostname()),
+            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Err(SecretError::HostnameMismatch) = actual else {
+            panic!("expected HostnameMismatch");
+        };
+    }
+}
