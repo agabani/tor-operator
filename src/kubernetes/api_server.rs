@@ -22,6 +22,34 @@ impl ApiServer {
         (Client::new(service, "default"), Self { handle })
     }
 
+    /// Receives the next `count` requests, which the client sends at the
+    /// same time in no fixed order, for `answer` to answer in any order, and
+    /// fails the test if it leaves one unanswered.
+    pub async fn concurrent<T>(
+        &mut self,
+        count: usize,
+        answer: impl FnOnce(&mut Concurrent) -> T,
+    ) -> T {
+        let mut concurrent = Concurrent {
+            requests: Vec::with_capacity(count),
+        };
+        for _ in 0..count {
+            concurrent
+                .requests
+                .push(self.receive(&format!("{count} concurrent requests")).await);
+        }
+
+        let answered = answer(&mut concurrent);
+
+        assert!(
+            concurrent.requests.is_empty(),
+            "unanswered concurrent requests: {:?}",
+            concurrent.received()
+        );
+
+        answered
+    }
+
     /// Answers the next request with its own body, as the API server does
     /// for a create or a patch, and returns that body.
     pub async fn echo(&mut self, method: Method, uri: &str) -> Value {
@@ -33,19 +61,7 @@ impl ApiServer {
     /// Answers the next request with an API error, and returns its body.
     pub async fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
         let (body, send) = self.next(method, uri).await;
-        respond(
-            send,
-            status,
-            &json!({
-                "apiVersion": "v1",
-                "code": status.as_u16(),
-                "kind": "Status",
-                "message": status.canonical_reason(),
-                "metadata": {},
-                "reason": status.canonical_reason(),
-                "status": "Failure",
-            }),
-        );
+        respond(send, status, &failure(status));
         body
     }
 
@@ -80,16 +96,25 @@ impl ApiServer {
     }
 
     async fn next(&mut self, method: Method, uri: &str) -> (Value, SendResponse<Response<Body>>) {
-        let (request, send) = tokio::time::timeout(REQUEST_TIMEOUT, self.handle.next_request())
-            .await
-            .unwrap_or_else(|_| panic!("no request arrived, expected: {method} {uri}"))
-            .unwrap_or_else(|| panic!("client dropped, expected: {method} {uri}"));
+        let received = self.receive(&format!("{method} {uri}")).await;
 
         assert_eq!(
-            (request.method(), request.uri().to_string().as_str()),
+            (&received.method, received.uri.as_str()),
             (&method, uri),
             "unexpected request"
         );
+
+        (received.body, received.send)
+    }
+
+    async fn receive(&mut self, expected: &str) -> Received {
+        let (request, send) = tokio::time::timeout(REQUEST_TIMEOUT, self.handle.next_request())
+            .await
+            .unwrap_or_else(|_| panic!("no request arrived, expected: {expected}"))
+            .unwrap_or_else(|| panic!("client dropped, expected: {expected}"));
+
+        let method = request.method().clone();
+        let uri = request.uri().to_string();
 
         let body = request
             .into_body()
@@ -103,8 +128,73 @@ impl ApiServer {
             serde_json::from_slice(&body).expect("request body to be JSON")
         };
 
-        (body, send)
+        Received {
+            body,
+            method,
+            send,
+            uri,
+        }
     }
+}
+
+/// Requests the client sent at the same time, answered in any order.
+pub struct Concurrent {
+    requests: Vec<Received>,
+}
+
+impl Concurrent {
+    /// Answers the request with its own body, and returns that body.
+    pub fn echo(&mut self, method: Method, uri: &str) -> Value {
+        let received = self.take(method, uri);
+        respond(received.send, StatusCode::OK, &received.body);
+        received.body
+    }
+
+    /// Answers the request with an API error, and returns its body.
+    pub fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
+        let received = self.take(method, uri);
+        respond(received.send, status, &failure(status));
+        received.body
+    }
+
+    /// Answers the request with `body`, and returns the request's body.
+    pub fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
+        let received = self.take(method, uri);
+        respond(received.send, StatusCode::OK, body);
+        received.body
+    }
+
+    fn received(&self) -> Vec<String> {
+        self.requests
+            .iter()
+            .map(|received| format!("{} {}", received.method, received.uri))
+            .collect()
+    }
+
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the answers take the method by value, like ApiServer's"
+    )]
+    fn take(&mut self, method: Method, uri: &str) -> Received {
+        let Some(index) = self
+            .requests
+            .iter()
+            .position(|received| received.method == method && received.uri == uri)
+        else {
+            panic!(
+                "no concurrent request {method} {uri}, received: {:?}",
+                self.received()
+            );
+        };
+        self.requests.swap_remove(index)
+    }
+}
+
+struct Received {
+    body: Value,
+    method: Method,
+    send: SendResponse<Response<Body>>,
+    uri: String,
 }
 
 /// Returns the status and reason of the first condition in a status patch,
@@ -112,6 +202,18 @@ impl ApiServer {
 pub fn ready_condition(status_patch: &Value) -> (&Value, &Value) {
     let ready = &status_patch["status"]["conditions"][0];
     (&ready["status"], &ready["reason"])
+}
+
+fn failure(status: StatusCode) -> Value {
+    json!({
+        "apiVersion": "v1",
+        "code": status.as_u16(),
+        "kind": "Status",
+        "message": status.canonical_reason(),
+        "metadata": {},
+        "reason": status.canonical_reason(),
+        "status": "Failure",
+    })
 }
 
 fn respond(send: SendResponse<Response<Body>>, status: StatusCode, body: &Value) {
