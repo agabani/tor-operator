@@ -1,0 +1,105 @@
+use std::time::Duration;
+
+use hyper::{Method, Request, Response, StatusCode};
+use kube::{Client, client::Body};
+use serde_json::{Value, json};
+use tower_test::mock::{Handle, SendResponse};
+
+/// How long to wait for a request the test expects before failing.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// A Kubernetes API server for tests that answers each request in the order
+/// the test expects, failing the test on any other request.
+pub struct ApiServer {
+    handle: Handle<Request<Body>, Response<Body>>,
+}
+
+impl ApiServer {
+    /// Returns a client whose requests go to the new server.
+    pub fn new() -> (Client, Self) {
+        let (service, handle) = tower_test::mock::pair();
+        (Client::new(service, "default"), Self { handle })
+    }
+
+    /// Answers the next request with its own body, as the API server does
+    /// for a create or a patch, and returns that body.
+    pub async fn echo(&mut self, method: Method, uri: &str) -> Value {
+        let (body, send) = self.next(method, uri).await;
+        respond(send, StatusCode::OK, &body);
+        body
+    }
+
+    /// Answers the next request with an API error, and returns its body.
+    pub async fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
+        let (body, send) = self.next(method, uri).await;
+        respond(
+            send,
+            status,
+            &json!({
+                "apiVersion": "v1",
+                "code": status.as_u16(),
+                "kind": "Status",
+                "message": status.canonical_reason(),
+                "metadata": {},
+                "reason": status.canonical_reason(),
+                "status": "Failure",
+            }),
+        );
+        body
+    }
+
+    /// Fails the test if another request arrives, so an unexpected request
+    /// fails it instead of waiting for an answer.
+    pub async fn no_more_requests(&mut self) {
+        if let Ok(Some((request, _))) =
+            tokio::time::timeout(Duration::from_millis(100), self.handle.next_request()).await
+        {
+            panic!("unexpected request: {} {}", request.method(), request.uri());
+        }
+    }
+
+    /// Answers the next request with `body`, and returns the request's body.
+    pub async fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
+        let (request, send) = self.next(method, uri).await;
+        respond(send, StatusCode::OK, body);
+        request
+    }
+
+    async fn next(&mut self, method: Method, uri: &str) -> (Value, SendResponse<Response<Body>>) {
+        let (request, send) = tokio::time::timeout(REQUEST_TIMEOUT, self.handle.next_request())
+            .await
+            .unwrap_or_else(|_| panic!("no request arrived, expected: {method} {uri}"))
+            .unwrap_or_else(|| panic!("client dropped, expected: {method} {uri}"));
+
+        assert_eq!(
+            (request.method(), request.uri().to_string().as_str()),
+            (&method, uri),
+            "unexpected request"
+        );
+
+        let body = request
+            .into_body()
+            .collect_bytes()
+            .await
+            .expect("request body to be readable");
+
+        let body = if body.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&body).expect("request body to be JSON")
+        };
+
+        (body, send)
+    }
+}
+
+fn respond(send: SendResponse<Response<Body>>, status: StatusCode, body: &Value) {
+    send.send_response(
+        Response::builder()
+            .status(status)
+            .body(Body::from(
+                serde_json::to_vec(body).expect("response body to serialize"),
+            ))
+            .expect("response to build"),
+    );
+}

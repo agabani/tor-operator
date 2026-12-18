@@ -1,6 +1,8 @@
 mod annotation;
 mod annotations;
 mod api;
+#[cfg(test)]
+mod api_server;
 mod conditions_ext;
 mod constants;
 mod container_security_context;
@@ -34,6 +36,8 @@ mod vec_get_or_insert;
 pub use annotation::Annotation;
 pub use annotations::Annotations;
 pub use api::Api;
+#[cfg(test)]
+pub use api_server::ApiServer;
 pub use conditions_ext::ConditionsExt;
 pub use container_security_context::container_security_context;
 pub use context::Context;
