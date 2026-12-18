@@ -32,6 +32,7 @@
 - `tests.timeoutSeconds` Helm value, for how long each `helm test` request keeps trying.
 - `tests.extended` Helm value, for `helm test` to also wait for its resources to report `Ready`, with a Role that can only read them.
 - `tests.affinity`, `tests.nodeSelector`, `tests.resources` and `tests.tolerations` Helm values, for the pods `helm test` runs.
+- CLI binary for Linux (arm64).
 
 ### Changed
 
@@ -44,6 +45,7 @@
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.
 - Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
+- CLI binary for Linux (x86-64) is static (musl), so it runs on any distribution, not only those with a recent glibc.
 - Onion Balance image `onion-balance-0.2.4.1` publishes a changed OnionService within 2 minutes instead of up to 15. (OnionBalance, TorIngress)
 - `helm test` runs only the operator's image, pulled with your `image` and `imagePullSecrets` values, instead of images from Docker Hub, and its log says which step failed.
 
