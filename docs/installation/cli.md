@@ -10,12 +10,13 @@ Each [release](https://github.com/agabani/tor-operator/releases/latest) has an a
 
 | Platform              | Archive                                        |
 | --------------------- | ---------------------------------------------- |
+| Linux (arm64)         | `tor-operator-v<version>-aarch64-linux.tar.gz` |
 | Linux (x86-64)        | `tor-operator-v<version>-x86_64-linux.tar.gz`  |
 | macOS (Apple silicon) | `tor-operator-v<version>-aarch64-macos.tar.gz` |
 | macOS (Intel)         | `tor-operator-v<version>-x86_64-macos.tar.gz`  |
 | Windows (x86-64)      | `tor-operator-v<version>-x86_64-windows.zip`   |
 
-On Linux (arm64), use [Cargo](#cargo) or the [container image](#container-image).
+The Linux binaries are static, so they run on any distribution.
 
 ### Cargo
 
