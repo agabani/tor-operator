@@ -21,8 +21,8 @@ impl Subset for std::collections::BTreeMap<String, String> {
 impl Subset for Option<std::collections::BTreeMap<String, String>> {
     fn is_subset(&self, superset: &Self) -> bool {
         match (self, superset) {
-            (None, None) => true,
-            (None, Some(data)) | (Some(data), None) => data.is_empty(),
+            (None, _) => true,
+            (Some(subset), None) => subset.is_empty(),
             (Some(subset), Some(superset)) => subset.is_subset(superset),
         }
     }
@@ -223,6 +223,19 @@ mod tests {
         // Arrange
         let desired = Some(BTreeMap::new());
         let live = None;
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn option_btree_map_none_desired_and_entries_live_returns_true() {
+        // Arrange
+        let desired = None;
+        let live = Some(labels(&[("deployment.kubernetes.io/revision", "2")]));
 
         // Act
         let actual = desired.is_subset(&live);
