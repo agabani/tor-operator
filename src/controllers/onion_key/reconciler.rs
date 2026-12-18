@@ -209,6 +209,58 @@ mod tests {
         })
     }
 
+    fn valid_secret(object: &OnionKey) -> Value {
+        serde_json::to_value(Secret {
+            data: Some(BTreeMap::from([
+                ("hostname".into(), fixture("hostname")),
+                (
+                    "hs_ed25519_public_key".into(),
+                    fixture("hs_ed25519_public_key"),
+                ),
+                (
+                    "hs_ed25519_secret_key".into(),
+                    fixture("hs_ed25519_secret_key"),
+                ),
+            ])),
+            metadata: ObjectMeta {
+                labels: Some(object.try_labels().unwrap().into()),
+                name: Some("web-key".into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn reconciler_auto_generate_valid_secret_returns_ready_without_changing_it() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(true);
+        let secret = valid_secret(&object);
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(object.clone(), ctx), async {
+                api_server.ok(Method::GET, SECRET, &secret).await;
+                let status = api_server
+                    .patch_status(ONION_KEY_STATUS, object.as_ref())
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        let hostname = String::from_utf8(fixture("hostname").0).unwrap();
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
+        assert_eq!(status["status"]["hostname"], hostname.trim());
+        assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_event["reason"], "Ready");
+    }
+
     #[tokio::test]
     async fn reconciler_auto_generate_without_secret_returns_ready_with_a_new_key() {
         // Arrange
@@ -307,26 +359,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let ctx = context(client);
         let object = onion_key(false);
-        let secret = serde_json::to_value(Secret {
-            data: Some(BTreeMap::from([
-                ("hostname".into(), fixture("hostname")),
-                (
-                    "hs_ed25519_public_key".into(),
-                    fixture("hs_ed25519_public_key"),
-                ),
-                (
-                    "hs_ed25519_secret_key".into(),
-                    fixture("hs_ed25519_secret_key"),
-                ),
-            ])),
-            metadata: ObjectMeta {
-                name: Some("web-key".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .unwrap();
+        let secret = valid_secret(&object);
 
         // Act
         let (actual, (status, ready_event)) =

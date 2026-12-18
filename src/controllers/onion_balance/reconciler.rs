@@ -281,6 +281,39 @@ mod tests {
     const ONION_KEY: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionkeys/web-key";
     const ONION_BALANCE_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionbalances/web/status?&fieldManager=tor-operator";
 
+    struct Children {
+        config_map: Value,
+        deployment: Value,
+    }
+
+    /// Answers a first reconcile's requests for its `OnionKey` and children,
+    /// creating each child, and returns them as created, with the Deployment
+    /// available.
+    async fn create_children(api_server: &mut ApiServer) -> Children {
+        api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
+        api_server
+            .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+            .await;
+        let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+        api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
+        api_server
+            .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+            .await;
+        let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
+        deployment["metadata"]["generation"] = json!(1);
+        deployment["status"] = json!({
+            "availableReplicas": 1,
+            "observedGeneration": 1,
+            "replicas": 1,
+            "updatedReplicas": 1,
+        });
+        api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
+        Children {
+            config_map,
+            deployment,
+        }
+    }
+
     fn context(client: kube::Client) -> Arc<Context> {
         let image = || ImageConfig {
             pull_policy: "IfNotPresent".into(),
@@ -408,30 +441,18 @@ mod tests {
         // Act
         let (actual, (config_map, deployment, status, ready_event)) =
             tokio::join!(reconciler(object.clone(), ctx), async {
-                api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
-                api_server
-                    .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
-                    .await;
-                let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-                api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
-                api_server
-                    .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
-                    .await;
-                let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
-                deployment["metadata"]["generation"] = json!(1);
-                deployment["status"] = json!({
-                    "availableReplicas": 1,
-                    "observedGeneration": 1,
-                    "replicas": 1,
-                    "updatedReplicas": 1,
-                });
-                api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
+                let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(ONION_BALANCE_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
-                (config_map, deployment, status, ready_event)
+                (
+                    children.config_map,
+                    children.deployment,
+                    status,
+                    ready_event,
+                )
             });
 
         // Assert
@@ -534,6 +555,49 @@ mod tests {
             (&ready_event["type"], &ready_event["reason"]),
             (&json!("Warning"), &json!("ApplyRejected"))
         );
+    }
+
+    #[tokio::test]
+    async fn reconciler_unchanged_children_returns_ready_without_writing() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_balance();
+        let (created, (children, status)) =
+            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+                let children = create_children(&mut api_server).await;
+                let status = api_server
+                    .patch_status(ONION_BALANCE_STATUS, object.as_ref())
+                    .await;
+                api_server.echo(Method::POST, EVENTS).await;
+                (children, status)
+            });
+        created.unwrap();
+        let object = Arc::new(OnionBalance {
+            status: Some(serde_json::from_value(status["status"].clone()).unwrap()),
+            ..object.as_ref().clone()
+        });
+
+        // Act
+        let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
+            api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
+            api_server
+                .ok(Method::GET, CONFIG_MAP, &children.config_map)
+                .await;
+            api_server
+                .list(CONFIG_MAPS_OWNED, &[&children.config_map])
+                .await;
+            api_server
+                .ok(Method::GET, DEPLOYMENT, &children.deployment)
+                .await;
+            api_server
+                .list(DEPLOYMENTS_OWNED, &[&children.deployment])
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
     }
 
     #[tokio::test]
