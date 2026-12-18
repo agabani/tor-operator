@@ -205,3 +205,228 @@ where
         Ok((patched, deprecated))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use hyper::{Method, StatusCode};
+    use k8s_openapi::api::core::v1::ConfigMap;
+    use kube::core::ObjectMeta;
+    use opentelemetry_sdk::metrics::SdkMeterProvider;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::{
+        controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
+        kubernetes::ApiServer,
+    };
+
+    const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
+    const CONFIG_MAP_APPLY: &str =
+        "/api/v1/namespaces/shop/configmaps/web?&force=true&fieldManager=tor-operator";
+    const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11";
+    const STALE_CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/stale?";
+
+    fn api<K>(client: kube::Client) -> Api<K>
+    where
+        K: kube::Resource<Scope = k8s_openapi::NamespaceResourceScope>,
+        K::DynamicType: Default,
+    {
+        Api::new(
+            kube::Api::namespaced(client, "shop"),
+            Metrics::new(&SdkMeterProvider::default()),
+        )
+    }
+
+    fn config_map(name: &str, torrc: &str) -> ConfigMap {
+        ConfigMap {
+            data: Some(BTreeMap::from([("torrc".into(), torrc.into())])),
+            metadata: ObjectMeta {
+                name: Some(name.into()),
+                namespace: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    fn live(config_map: ConfigMap) -> Value {
+        let mut live = json!(config_map.try_with_owner(&owner()).unwrap());
+        live["metadata"]["labels"]["team"] = json!("shop");
+        live["metadata"]["resourceVersion"] = json!("7");
+        live
+    }
+
+    fn owner() -> OnionKey {
+        OnionKey {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some("web".into()),
+                namespace: Some("shop".into()),
+                uid: Some("4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11".into()),
+                ..Default::default()
+            },
+            spec: OnionKeySpec {
+                auto_generate: true,
+                secret: OnionKeySpecSecret {
+                    annotations: None,
+                    labels: None,
+                    name: "web-key".into(),
+                },
+            },
+            status: None,
+        }
+    }
+
+    fn torrc(config_map: &ConfigMap) -> &str {
+        &config_map.data.as_ref().unwrap()["torrc"]
+    }
+
+    #[tokio::test]
+    async fn sync_changed_resource_returns_it_after_patching() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 9050"))]);
+
+        // Act
+        let (actual, patch) = tokio::join!(api.sync(&owner, resources), async {
+            api_server
+                .ok(
+                    Method::GET,
+                    CONFIG_MAP,
+                    &live(config_map("web", "SocksPort 0")),
+                )
+                .await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.no_more_requests().await;
+            patch
+        });
+
+        // Assert
+        assert_eq!(patch["data"]["torrc"], "SocksPort 9050");
+        assert_eq!(torrc(&actual.unwrap()[&()]), "SocksPort 9050");
+    }
+
+    #[tokio::test]
+    async fn sync_matching_resource_returns_it_without_patching() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let live = live(config_map("web", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &live).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&live]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert_eq!(torrc(&actual.unwrap()[&()]), "SocksPort 0");
+    }
+
+    #[tokio::test]
+    async fn sync_unwanted_owned_resource_returns_without_it_after_deleting_it() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let stale = live(config_map("stale", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                .await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch, &stale]).await;
+            api_server
+                .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let actual = actual.unwrap();
+        assert_eq!(actual.len(), 1);
+        assert_eq!(actual[&()].metadata.name.as_deref(), Some("web"));
+    }
+
+    #[tokio::test]
+    async fn sync_without_resources_returns_nothing_after_deleting_every_owned_resource() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let stale = live(config_map("stale", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(api.sync(&owner, HashMap::<(), _>::new()), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
+            api_server
+                .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert!(actual.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn update_resource_missing_from_list_returns_sync_invariant_violated() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+
+        // Act
+        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                .await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let Err(Error::SyncInvariantViolated(missing)) = actual else {
+            panic!("expected SyncInvariantViolated, got {actual:?}");
+        };
+        assert_eq!(missing, 1);
+    }
+
+    #[tokio::test]
+    async fn update_status_unchanged_returns_without_patching() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<OnionKey>(client);
+        let status = OnionKeyStatus {
+            auto_generated: true,
+            hostname: Some("example.onion".into()),
+            observed_generation: Some(1),
+            ..Default::default()
+        };
+        let object = OnionKey {
+            status: Some(status.clone()),
+            ..owner()
+        };
+
+        // Act
+        let (actual, ()) = tokio::join!(api.update_status(&object, &status), async {
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert!(actual.is_ok());
+    }
+}
