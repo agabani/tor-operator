@@ -115,9 +115,210 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::{path::PathBuf, process::ExitCode, time::Duration};
 
-    use super::TorCheckArgsTorControlPort;
+    use tokio::{
+        io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream},
+        net::TcpListener,
+        time::Instant,
+    };
+
+    use super::{
+        Control, TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, condition,
+        control_condition, run,
+    };
+
+    const AUTHENTICATED: &str = concat!(
+        "250-PROTOCOLINFO 1\r\n",
+        "250-AUTH METHODS=NULL\r\n",
+        "250-VERSION Tor=\"0.0.0\"\r\n",
+        "250 OK\r\n",
+        "250 OK\r\n",
+    );
+
+    async fn control(reply: &str) -> (Control<DuplexStream>, DuplexStream) {
+        let (client, mut server) = tokio::io::duplex(4096);
+        server
+            .write_all(format!("{AUTHENTICATED}{reply}").as_bytes())
+            .await
+            .unwrap();
+        (
+            Control::new(client, Instant::now() + Duration::from_secs(60)),
+            server,
+        )
+    }
+
+    #[tokio::test]
+    async fn condition_tcp_unreachable_returns_error() {
+        // Arrange
+        let address = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .to_string();
+        let args = TorCheckArgs {
+            condition: TorCheckArgsCondition::Responsive,
+            tor_control_port: TorCheckArgsTorControlPort::Tcp(address.clone()),
+        };
+
+        // Act
+        let actual = condition(&args).await.unwrap_err().to_string();
+
+        // Assert
+        assert!(
+            actual.starts_with(&format!(
+                "could not connect to tor's control port {address}: "
+            )),
+            "{actual}"
+        );
+    }
+
+    #[tokio::test]
+    async fn condition_unix_missing_returns_error() {
+        // Arrange
+        let path = std::env::temp_dir().join("tor-operator-condition-unix-missing-returns-error");
+        let args = TorCheckArgs {
+            condition: TorCheckArgsCondition::Responsive,
+            tor_control_port: TorCheckArgsTorControlPort::Unix(path.clone()),
+        };
+
+        // Act
+        let actual = condition(&args).await.unwrap_err().to_string();
+
+        // Assert
+        assert!(
+            actual.starts_with(&format!(
+                "could not connect to tor's control socket {}: ",
+                path.display()
+            )),
+            "{actual}"
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_bootstrapped_returns_phase() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n",
+            "250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::Bootstrapped).await;
+
+        // Assert
+        assert_eq!("tor has bootstrapped: 100% (done): Done", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_bootstrapping_returns_error() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=50 TAG=loading_descriptors SUMMARY=\"Loading relay descriptors\"\r\n",
+            "250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::Bootstrapped).await;
+
+        // Assert
+        assert_eq!(
+            "tor is bootstrapping: 50% (loading_descriptors): Loading relay descriptors",
+            actual.unwrap_err().to_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_enough_dir_info_returns_message() {
+        // Arrange
+        let (control, _server) = control("250-status/enough-dir-info=1\r\n250 OK\r\n").await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::EnoughDirInfo).await;
+
+        // Assert
+        assert_eq!("tor has enough directory information", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_not_enough_dir_info_returns_error() {
+        // Arrange
+        let (control, _server) = control("250-status/enough-dir-info=0\r\n250 OK\r\n").await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::EnoughDirInfo).await;
+
+        // Assert
+        assert_eq!(
+            "tor does not have enough directory information",
+            actual.unwrap_err().to_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_responsive_returns_version() {
+        // Arrange
+        let (control, _server) = control("250-version=0.4.9.18\r\n250 OK\r\n").await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::Responsive).await;
+
+        // Assert
+        assert_eq!("tor is responsive: 0.4.9.18", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn run_responsive_returns_success() {
+        // Arrange
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let args = TorCheckArgs {
+            condition: TorCheckArgsCondition::Responsive,
+            tor_control_port: TorCheckArgsTorControlPort::Tcp(
+                listener.local_addr().unwrap().to_string(),
+            ),
+        };
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            stream
+                .write_all(format!("{AUTHENTICATED}250-version=0.4.9.18\r\n250 OK\r\n").as_bytes())
+                .await
+                .unwrap();
+            let mut requests = String::new();
+            stream.read_to_string(&mut requests).await.unwrap();
+        });
+
+        // Act
+        let actual = run(&args).await;
+
+        // Assert
+        assert_eq!(ExitCode::SUCCESS, actual);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn run_unreachable_returns_failure() {
+        // Arrange
+        let args = TorCheckArgs {
+            condition: TorCheckArgsCondition::Responsive,
+            tor_control_port: TorCheckArgsTorControlPort::Tcp(
+                TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .unwrap()
+                    .local_addr()
+                    .unwrap()
+                    .to_string(),
+            ),
+        };
+
+        // Act
+        let actual = run(&args).await;
+
+        // Assert
+        assert_eq!(ExitCode::FAILURE, actual);
+    }
 
     #[test]
     fn tor_check_args_tor_control_port_empty_returns_error() {
