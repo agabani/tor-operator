@@ -151,6 +151,10 @@ docker-save-tor-operator:
 format:
   @cargo fmt
 
+# format check
+format-check:
+  @cargo fmt --all -- --check
+
 # generate
 generate: cli-crd-generate cli-markdown-generate license
 
@@ -205,7 +209,7 @@ license-install:
 
 # lint
 lint:
-  @cargo clippy
+  @cargo clippy --all-targets -- -D warnings
 
 # mdbook build
 mdbook-build:

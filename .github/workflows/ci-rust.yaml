@@ -33,22 +33,19 @@ jobs:
             ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
             ${{ runner.os }}-cargo-
       - name: Toolchain
-        uses: actions-rs/toolchain@v1
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
         with:
-          profile: minimal
-          override: true
-          toolchain: stable
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Build
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: --workspace --release --all-features
+        run: just build
 
   cargo-clippy:
     name: "Cargo: Clippy"
     runs-on: ubuntu-latest
-    permissions:
-      checks: write
     needs:
       - cargo-build
     steps:
@@ -66,18 +63,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
       - name: Toolchain
-        uses: actions-rs/toolchain@v1
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
         with:
-          components: clippy
-          profile: minimal
-          override: true
-          toolchain: stable
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Clippy
-        uses: actions-rs/clippy-check@v1
-        with:
-          args: --workspace -- -D warnings
-          name: Clippy Results
-          token: ${{ secrets.GITHUB_TOKEN }}
+        run: just lint
 
   cargo-coverage:
     name: "Cargo: Coverage"
@@ -148,17 +142,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
       - name: Toolchain
-        uses: actions-rs/toolchain@v1
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup default stable
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
         with:
-          components: rustfmt
-          profile: minimal
-          override: true
-          toolchain: stable
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Format
-        uses: actions-rs/cargo@v1
-        with:
-          args: --all -- --check
-          command: fmt
+        run: just format-check
 
   cargo-generate:
     name: "Cargo: Generate"
@@ -167,11 +159,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          override: true
-          toolchain: stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
       - name: "Toolchain: just"
         uses: extractions/setup-just@v4
         with:
@@ -203,17 +193,16 @@ jobs:
             ~/.cargo/.crates.toml
             ~/.cargo/bin
             ./target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-test-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+            ${{ runner.os }}-cargo-test-
       - name: Toolchain
-        uses: actions-rs/toolchain@v1
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
         with:
-          profile: minimal
-          override: true
-          toolchain: stable
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Test
-        uses: actions-rs/cargo@v1
-        with:
-          command: test
-          args: --workspace --release
+        run: just test-unit
