@@ -35,6 +35,16 @@ cli-markdown-generate:
 cli-onion-key-generate:
   @cargo run -- onion-key generate
 
+# coverage
+coverage:
+  @cargo llvm-cov --workspace --all-features --html
+  @cargo llvm-cov report --summary-only
+
+# coverage install
+coverage-install:
+  @rustup component add llvm-tools-preview
+  @cargo install cargo-llvm-cov --locked --version 0.9.4
+
 # deny
 deny:
   @cargo deny check
