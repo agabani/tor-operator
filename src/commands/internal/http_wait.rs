@@ -470,11 +470,14 @@ fn socks_reply_meaning(code: u8) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{process::ExitCode, time::Duration};
 
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex};
+    use tokio::{
+        io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex},
+        net::TcpListener,
+    };
 
-    use super::{Error, Proxy, Url, get_through, wait};
+    use super::{Error, HttpWaitArgs, Proxy, Url, get, get_through, run, wait};
 
     /// Reads exactly `expected.len()` bytes and checks them.
     async fn expect(stream: &mut DuplexStream, expected: &[u8]) {
@@ -484,7 +487,7 @@ mod tests {
     }
 
     /// Reads up to the end of an HTTP head and returns it.
-    async fn expect_head(stream: &mut DuplexStream) -> String {
+    async fn expect_head(stream: &mut (impl AsyncRead + Unpin)) -> String {
         let mut head = Vec::new();
         while !head.ends_with(b"\r\n\r\n") {
             head.push(stream.read_u8().await.unwrap());
@@ -516,6 +519,48 @@ mod tests {
 
     fn url() -> Url {
         "http://example.onion/readyz".parse().unwrap()
+    }
+
+    #[tokio::test]
+    async fn get_proxy_unreachable_returns_proxy_connect_error() {
+        // Arrange
+        let address = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .to_string();
+
+        // Act
+        let actual = get(&Proxy::HttpTunnel(address.clone()), &url()).await;
+
+        // Assert
+        let actual = actual.unwrap_err().to_string();
+        assert!(
+            actual.starts_with(&format!("could not connect to the proxy at {address}: ")),
+            "{actual}"
+        );
+    }
+
+    #[tokio::test]
+    async fn get_through_closed_returns_request_error() {
+        // Arrange
+        let (client, mut server) = duplex(1024);
+        let proxy = tokio::spawn(async move {
+            expect_head(&mut server).await;
+            server.write_all(b"HTTP/1.0 200 OK\r\n\r\n").await.unwrap();
+            expect_head(&mut server).await;
+        });
+
+        // Act
+        let actual = get_through(client, &proxy_http_tunnel(), &url()).await;
+
+        // Assert
+        proxy.await.unwrap();
+        assert_eq!(
+            actual.unwrap_err().to_string(),
+            "request to http://example.onion/readyz failed: connection closed before an answer"
+        );
     }
 
     #[tokio::test]
@@ -660,6 +705,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn get_through_socks5h_domain_bound_address_returns_status_line() {
+        // Arrange
+        let (client, mut server) = duplex(1024);
+        let proxy = tokio::spawn(async move {
+            expect(&mut server, &[0x05, 0x01, 0x00]).await;
+            server.write_all(&[0x05, 0x00]).await.unwrap();
+            let mut request = vec![0; 20];
+            server.read_exact(&mut request).await.unwrap();
+            server
+                .write_all(&[
+                    0x05, 0x00, 0x00, 0x03, 5, b'b', b'o', b'u', b'n', b'd', 0, 0,
+                ])
+                .await
+                .unwrap();
+            expect_head(&mut server).await;
+            server.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+        });
+
+        // Act
+        let actual = get_through(client, &proxy_socks5h(), &url()).await;
+
+        // Assert
+        proxy.await.unwrap();
+        assert_eq!(actual.unwrap(), "HTTP/1.1 200 OK");
+    }
+
+    #[tokio::test]
+    async fn get_through_socks5h_not_socks5_reply_returns_proxy_protocol_error() {
+        // Arrange
+        let (client, mut server) = duplex(1024);
+        let proxy = tokio::spawn(async move {
+            expect(&mut server, &[0x05, 0x01, 0x00]).await;
+            server.write_all(&[0x05, 0x00]).await.unwrap();
+            let mut request = vec![0; 20];
+            server.read_exact(&mut request).await.unwrap();
+            server.write_all(&[0x04, 0x5A, 0x00, 0x00]).await.unwrap();
+        });
+
+        // Act
+        let actual = get_through(client, &proxy_socks5h(), &url()).await;
+
+        // Assert
+        proxy.await.unwrap();
+        assert_eq!(
+            actual.unwrap_err().to_string(),
+            "the proxy at proxy:9050 answered unexpectedly: not a SOCKS5 reply ([04, 5a, 00, 00])"
+        );
+    }
+
+    #[tokio::test]
     async fn get_through_socks5h_returns_status_line() {
         // Arrange
         let (client, mut server) = duplex(1024);
@@ -678,6 +773,29 @@ mod tests {
         // Assert
         proxy.await.unwrap();
         assert_eq!(actual.unwrap(), "HTTP/1.1 204 No Content");
+    }
+
+    #[tokio::test]
+    async fn get_through_socks5h_unknown_address_type_returns_proxy_protocol_error() {
+        // Arrange
+        let (client, mut server) = duplex(1024);
+        let proxy = tokio::spawn(async move {
+            expect(&mut server, &[0x05, 0x01, 0x00]).await;
+            server.write_all(&[0x05, 0x00]).await.unwrap();
+            let mut request = vec![0; 20];
+            server.read_exact(&mut request).await.unwrap();
+            server.write_all(&[0x05, 0x00, 0x00, 0x09]).await.unwrap();
+        });
+
+        // Act
+        let actual = get_through(client, &proxy_socks5h(), &url()).await;
+
+        // Assert
+        proxy.await.unwrap();
+        assert_eq!(
+            actual.unwrap_err().to_string(),
+            "the proxy at proxy:9050 answered unexpectedly: unknown SOCKS5 address type 0x09"
+        );
     }
 
     #[test]
@@ -732,6 +850,59 @@ mod tests {
 
         // Assert
         assert_eq!(actual, Ok(Proxy::Socks5h("proxy:9050".to_string())));
+    }
+
+    #[tokio::test]
+    async fn run_http_tunnel_returns_success() {
+        // Arrange
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let args = HttpWaitArgs {
+            proxy: Proxy::HttpTunnel(listener.local_addr().unwrap().to_string()),
+            timeout: 60,
+            url: url(),
+        };
+        let proxy = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            expect_head(&mut stream).await;
+            stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n").await.unwrap();
+            expect_head(&mut stream).await;
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+        });
+
+        // Act
+        let actual = run(&args).await;
+
+        // Assert
+        proxy.await.unwrap();
+        assert_eq!(actual, ExitCode::SUCCESS);
+    }
+
+    #[tokio::test]
+    async fn run_server_error_returns_failure() {
+        // Arrange
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let args = HttpWaitArgs {
+            proxy: Proxy::HttpTunnel(listener.local_addr().unwrap().to_string()),
+            timeout: 1,
+            url: url(),
+        };
+        let proxy = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            expect_head(&mut stream).await;
+            stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n").await.unwrap();
+            expect_head(&mut stream).await;
+            stream
+                .write_all(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+                .await
+                .unwrap();
+        });
+
+        // Act
+        let actual = run(&args).await;
+
+        // Assert
+        proxy.await.unwrap();
+        assert_eq!(actual, ExitCode::FAILURE);
     }
 
     #[test]

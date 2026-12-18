@@ -148,4 +148,40 @@ mod tests {
         assert!(!destination.exists());
         fs::remove_dir_all(&directory).unwrap();
     }
+
+    #[tokio::test]
+    async fn run_destination_directory_missing_returns_failure() {
+        // Arrange
+        let directory = directory("run-destination-directory-missing");
+        let args = BinaryCopyArgs {
+            path: directory.join("missing").join("tor-operator"),
+        };
+
+        // Act
+        let actual = run(&args).await;
+
+        // Assert
+        assert_eq!(actual, ExitCode::FAILURE);
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn run_destination_missing_returns_success() {
+        // Arrange
+        let directory = directory("run-destination-missing");
+        let args = BinaryCopyArgs {
+            path: directory.join("tor-operator"),
+        };
+
+        // Act
+        let actual = run(&args).await;
+
+        // Assert
+        assert_eq!(actual, ExitCode::SUCCESS);
+        assert_eq!(
+            fs::metadata(&args.path).unwrap().len(),
+            fs::metadata(env::current_exe().unwrap()).unwrap().len()
+        );
+        fs::remove_dir_all(&directory).unwrap();
+    }
 }
