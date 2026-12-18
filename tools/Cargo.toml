@@ -1,0 +1,14 @@
+# The versions `just *-install` installs, listed as dependencies so that
+# Dependabot opens a pull request when one is released. Never built.
+[package]
+name = "tools"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cargo-bundle-licenses = "=5.0.0"
+cargo-deny = "=0.22.3"
+cargo-llvm-cov = "=0.9.4"
+cargo-release = "=1.1.7"
+mdbook = "=0.5.4"

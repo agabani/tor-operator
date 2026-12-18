@@ -23,6 +23,12 @@ updates:
     schedule:
       interval: "daily"
 
+  # Maintain the versions `just *-install` installs
+  - package-ecosystem: "cargo"
+    directory: "/tools"
+    schedule:
+      interval: "daily"
+
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"

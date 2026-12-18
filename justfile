@@ -3,6 +3,13 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
 GIT_COMMIT := `git rev-parse --verify --short HEAD`
 
+TOOLS := read("tools/Cargo.toml")
+CARGO_BUNDLE_LICENSES := replace_regex(TOOLS, '(?s).*\ncargo-bundle-licenses = "=([^"]+)".*', '$1')
+CARGO_DENY := replace_regex(TOOLS, '(?s).*\ncargo-deny = "=([^"]+)".*', '$1')
+CARGO_LLVM_COV := replace_regex(TOOLS, '(?s).*\ncargo-llvm-cov = "=([^"]+)".*', '$1')
+CARGO_RELEASE := replace_regex(TOOLS, '(?s).*\ncargo-release = "=([^"]+)".*', '$1')
+MDBOOK := replace_regex(TOOLS, '(?s).*\nmdbook = "=([^"]+)".*', '$1')
+
 # help
 help:
   @just --list
@@ -43,11 +50,15 @@ coverage:
 # coverage install
 coverage-install:
   @rustup component add llvm-tools-preview
-  @cargo install cargo-llvm-cov --locked --version 0.9.4
+  @cargo install cargo-llvm-cov --locked --version {{CARGO_LLVM_COV}}
 
 # deny
 deny:
   @cargo deny check
+
+# deny install
+deny-install:
+  @cargo install cargo-deny --locked --version {{CARGO_DENY}}
 
 # docker build
 docker-build: docker-build-onion-balance docker-build-tor docker-build-tor-operator
@@ -188,6 +199,10 @@ kube-test-example:
 license:
   @cargo bundle-licenses --format yaml --output docs/licenses/third_party.yaml
 
+# license install
+license-install:
+  @cargo install cargo-bundle-licenses --locked --version {{CARGO_BUNDLE_LICENSES}}
+
 # lint
 lint:
   @cargo clippy
@@ -198,7 +213,7 @@ mdbook-build:
 
 # mdbook install
 mdbook-install:
-  @cargo install mdbook --locked --version 0.5.4
+  @cargo install mdbook --locked --version {{MDBOOK}}
 
 # mdbook serve
 mdbook-serve:
@@ -211,6 +226,10 @@ release-dryrun version: generate
 # release execute
 release-execute version: generate
   @cargo release {{version}} --execute --no-publish
+
+# release install
+release-install:
+  @cargo install cargo-release --locked --version {{CARGO_RELEASE}}
 
 # test unit
 test-unit:
