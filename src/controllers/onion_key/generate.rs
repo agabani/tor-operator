@@ -222,21 +222,26 @@ pub(super) fn generate_secret(
         }
     };
 
-    if auto_generate
-        && (!annotations.is_subset(object.annotations()) || !labels.is_subset(object.labels()))
-    {
-        let secret = generate(
-            object,
-            annotations,
-            labels,
-            &public_key,
-            &secret_key,
-            &hostname,
-        )?;
-        return Ok(Ok((hostname, Some(SecretChange::Updated(secret)))));
+    if !auto_generate {
+        return Ok(Ok((hostname, None)));
     }
 
-    Ok(Ok((hostname, None)))
+    let desired = generate(
+        object,
+        annotations,
+        labels,
+        &public_key,
+        &secret_key,
+        &hostname,
+    )?;
+
+    if desired.annotations().is_subset(secret.annotations())
+        && desired.labels().is_subset(secret.labels())
+    {
+        return Ok(Ok((hostname, None)));
+    }
+
+    Ok(Ok((hostname, Some(SecretChange::Updated(desired)))))
 }
 
 #[cfg(test)]
@@ -313,12 +318,44 @@ mod tests {
         secret.data.as_ref().unwrap()[key].0.clone()
     }
 
+    fn written_secret(object: &OnionKey) -> Secret {
+        Secret {
+            metadata: ObjectMeta {
+                labels: Some(object.try_labels().unwrap().into()),
+                ..Default::default()
+            },
+            ..valid_secret()
+        }
+    }
+
     fn valid_secret() -> Secret {
         secret(&[
             ("hostname", fixture("hostname")),
             ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
             ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
         ])
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_changed_secret_labels_returns_the_same_key_rewritten() {
+        // Arrange
+        let mut object = onion_key(true);
+        let secret = written_secret(&object);
+        object.spec.secret.labels = Some(BTreeMap::from([("team".into(), "shop".into())]));
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Ok((hostname, Some(SecretChange::Updated(secret)))) = actual else {
+            panic!("expected the Secret rewritten with the same key");
+        };
+        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(secret.labels()["team"], "shop");
+        assert_eq!(
+            secret_data(&secret, "hs_ed25519_secret_key"),
+            fixture("hs_ed25519_secret_key")
+        );
     }
 
     #[test]
@@ -370,6 +407,21 @@ mod tests {
             secret_data(&secret, "hs_ed25519_public_key"),
             fixture("hs_ed25519_public_key")
         );
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_valid_secret_returns_its_hostname_unchanged() {
+        // Arrange
+        let object = onion_key(true);
+
+        // Act
+        let actual = run(&object, Some(&written_secret(&object)));
+
+        // Assert
+        let Ok((hostname, None)) = actual else {
+            panic!("expected the Secret left unchanged");
+        };
+        assert_eq!(hostname.to_string(), fixture_hostname());
     }
 
     #[test]
