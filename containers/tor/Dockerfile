@@ -23,38 +23,38 @@ ARG ZLIB_VERSION
 
 RUN apt update && \
     DEBIAN_FRONTEND=noninteractive \
-    apt install -y \
-    asciidoc \
+    apt install -y --no-install-recommends \
     automake \
     build-essential \
+    ca-certificates \
     curl
 
 # download dependencies
 RUN mkdir /sources
 
-RUN curl -fsSLO "https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz" && \
+RUN curl -fsSLO --retry 3 "https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz" && \
     echo "${OPENSSL_SHA}  openssl-${OPENSSL_VERSION}.tar.gz" | sha256sum -c && \
     tar zxvf openssl-${OPENSSL_VERSION}.tar.gz && \
     mv openssl-${OPENSSL_VERSION}.tar.gz /sources/
 
-RUN curl -fsSLO "https://github.com/libevent/libevent/releases/download/release-${LIBEVENT_VERSION}-stable/libevent-${LIBEVENT_VERSION}-stable.tar.gz" && \
+RUN curl -fsSLO --retry 3 "https://github.com/libevent/libevent/releases/download/release-${LIBEVENT_VERSION}-stable/libevent-${LIBEVENT_VERSION}-stable.tar.gz" && \
     echo "${LIBEVENT_SHA}  libevent-${LIBEVENT_VERSION}-stable.tar.gz" | sha256sum -c && \
     tar zxvf libevent-${LIBEVENT_VERSION}-stable.tar.gz && \
     mv libevent-${LIBEVENT_VERSION}-stable.tar.gz /sources/
 
-RUN curl -fsSLO "https://zlib.net/zlib-${ZLIB_VERSION}.tar.gz" && \
+RUN curl -fsSLO --retry 3 "https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.gz" && \
     echo "${ZLIB_SHA}  zlib-${ZLIB_VERSION}.tar.gz" | sha256sum -c && \
     tar zxvf zlib-${ZLIB_VERSION}.tar.gz && \
     mv zlib-${ZLIB_VERSION}.tar.gz /sources/
 
-RUN curl -fsSLO "https://dist.torproject.org/tor-${TOR_VERSION}.tar.gz" && \
+RUN curl -fsSLO --retry 3 "https://dist.torproject.org/tor-${TOR_VERSION}.tar.gz" && \
     echo "${TOR_SHA}  tor-${TOR_VERSION}.tar.gz" | sha256sum -c && \
     tar zxvf tor-${TOR_VERSION}.tar.gz && \
     mv tor-${TOR_VERSION}.tar.gz /sources/
 
 # build dependencies
 RUN cd openssl-${OPENSSL_VERSION} && \
-    ./config --prefix=$PWD/install --libdir=lib no-shared no-dso && \
+    ./config --prefix=$PWD/install --libdir=lib no-shared no-dso no-docs no-tests && \
     make -j$(nproc) && \
     make install && \
     cd ..
@@ -73,6 +73,7 @@ RUN cd zlib-${ZLIB_VERSION} && \
 
 RUN cd tor-${TOR_VERSION} && \
     ./configure --prefix=$PWD/install --enable-static-tor \
+    --disable-asciidoc \
     --enable-gpl \
     --with-libevent-dir=/libevent-${LIBEVENT_VERSION}-stable/install \
     --with-openssl-dir=/openssl-${OPENSSL_VERSION}/install \
