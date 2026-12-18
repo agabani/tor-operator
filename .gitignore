@@ -1,4 +1,6 @@
 /coverage
 /example/secrets
 /target
+/tools/Cargo.lock
+/tools/target
 /site
