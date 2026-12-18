@@ -337,6 +337,45 @@ mod tests {
     const SERVICES_OWNED: &str = "/api/v1/namespaces/shop/services?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
     const TOR_PROXY_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/torproxies/proxy/status?&fieldManager=tor-operator";
 
+    struct Children {
+        config_map: Value,
+        deployment: Value,
+        service: Value,
+    }
+
+    /// Answers a first reconcile's requests for its children, creating each
+    /// one, and returns them as created, with the Deployment available.
+    async fn create_children(api_server: &mut ApiServer) -> Children {
+        api_server
+            .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+            .await;
+        let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+        api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
+        api_server
+            .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+            .await;
+        let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
+        deployment["metadata"]["generation"] = json!(1);
+        deployment["status"] = json!({
+            "availableReplicas": 3,
+            "observedGeneration": 1,
+            "replicas": 3,
+            "updatedReplicas": 3,
+        });
+        api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
+        api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+        api_server
+            .error(Method::GET, SERVICE, StatusCode::NOT_FOUND)
+            .await;
+        let service = api_server.echo(Method::PATCH, SERVICE_APPLY).await;
+        api_server.list(SERVICES_OWNED, &[&service]).await;
+        Children {
+            config_map,
+            deployment,
+            service,
+        }
+    }
+
     fn context(client: kube::Client) -> Arc<Context> {
         let image = || ImageConfig {
             pull_policy: "IfNotPresent".into(),
@@ -445,35 +484,13 @@ mod tests {
         // Act
         let (actual, (config_map, status, ready_event)) =
             tokio::join!(reconciler(object.clone(), ctx), async {
-                api_server
-                    .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
-                    .await;
-                let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-                api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
-                api_server
-                    .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
-                    .await;
-                let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
-                deployment["metadata"]["generation"] = json!(1);
-                deployment["status"] = json!({
-                    "availableReplicas": 3,
-                    "observedGeneration": 1,
-                    "replicas": 3,
-                    "updatedReplicas": 3,
-                });
-                api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
-                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
-                api_server
-                    .error(Method::GET, SERVICE, StatusCode::NOT_FOUND)
-                    .await;
-                let service = api_server.echo(Method::PATCH, SERVICE_APPLY).await;
-                api_server.list(SERVICES_OWNED, &[&service]).await;
+                let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(TOR_PROXY_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
-                (config_map, status, ready_event)
+                (children.config_map, status, ready_event)
             });
 
         // Assert
@@ -571,6 +588,51 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn reconciler_unchanged_children_returns_ready_without_writing() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_proxy(socks());
+        let (created, (children, status)) =
+            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+                let children = create_children(&mut api_server).await;
+                let status = api_server
+                    .patch_status(TOR_PROXY_STATUS, object.as_ref())
+                    .await;
+                api_server.echo(Method::POST, EVENTS).await;
+                (children, status)
+            });
+        created.unwrap();
+        let object = Arc::new(TorProxy {
+            status: Some(serde_json::from_value(status["status"].clone()).unwrap()),
+            ..object.as_ref().clone()
+        });
+
+        // Act
+        let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
+            api_server
+                .ok(Method::GET, CONFIG_MAP, &children.config_map)
+                .await;
+            api_server
+                .list(CONFIG_MAPS_OWNED, &[&children.config_map])
+                .await;
+            api_server
+                .ok(Method::GET, DEPLOYMENT, &children.deployment)
+                .await;
+            api_server
+                .list(DEPLOYMENTS_OWNED, &[&children.deployment])
+                .await;
+            api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+            api_server.ok(Method::GET, SERVICE, &children.service).await;
+            api_server.list(SERVICES_OWNED, &[&children.service]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
     }
 
     #[tokio::test]
