@@ -77,3 +77,196 @@ impl Subset for k8s_openapi::api::core::v1::ServiceSpec {
         self.ports == superset.ports && self.type_ == superset.type_
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use k8s_openapi::{
+        api::{
+            apps::v1::DeploymentSpec,
+            core::v1::{ServicePort, ServiceSpec},
+        },
+        apimachinery::pkg::apis::meta::v1::OwnerReference,
+    };
+    use kube::core::ObjectMeta;
+
+    use super::*;
+
+    fn labels(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| ((*key).into(), (*value).into()))
+            .collect()
+    }
+
+    fn object_meta(labels: BTreeMap<String, String>, owner: &str) -> ObjectMeta {
+        ObjectMeta {
+            labels: Some(labels),
+            name: Some("web".into()),
+            owner_references: Some(vec![OwnerReference {
+                name: owner.into(),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        }
+    }
+
+    fn service_spec(port: i32, cluster_ip: Option<&str>) -> ServiceSpec {
+        ServiceSpec {
+            cluster_ip: cluster_ip.map(Into::into),
+            ports: Some(vec![ServicePort {
+                port,
+                ..Default::default()
+            }]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn btree_map_changed_value_returns_false() {
+        // Arrange
+        let desired = labels(&[("app", "web")]);
+        let live = labels(&[("app", "shop")]);
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn btree_map_extra_live_entry_returns_true() {
+        // Arrange
+        let desired = labels(&[("app", "web")]);
+        let live = labels(&[("app", "web"), ("team", "shop")]);
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn btree_map_missing_live_entry_returns_false() {
+        // Arrange
+        let desired = labels(&[("app", "web"), ("team", "shop")]);
+        let live = labels(&[("app", "web")]);
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn deployment_spec_changed_replicas_returns_false() {
+        // Arrange
+        let desired = DeploymentSpec {
+            replicas: Some(3),
+            ..Default::default()
+        };
+        let live = DeploymentSpec {
+            replicas: Some(1),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn object_meta_changed_owner_returns_false() {
+        // Arrange
+        let desired = object_meta(labels(&[("app", "web")]), "web");
+        let live = object_meta(labels(&[("app", "web")]), "shop");
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn object_meta_server_added_fields_returns_true() {
+        // Arrange
+        let desired = ObjectMeta {
+            annotations: Some(labels(&[("tor.agabani.co.uk/torrc-hash", "sha256:abc")])),
+            ..object_meta(labels(&[("app", "web")]), "web")
+        };
+        let live = ObjectMeta {
+            annotations: Some(labels(&[
+                ("deployment.kubernetes.io/revision", "2"),
+                ("tor.agabani.co.uk/torrc-hash", "sha256:abc"),
+            ])),
+            resource_version: Some("7".into()),
+            uid: Some("4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11".into()),
+            ..object_meta(labels(&[("app", "web"), ("team", "shop")]), "web")
+        };
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn option_btree_map_empty_desired_and_none_live_returns_true() {
+        // Arrange
+        let desired = Some(BTreeMap::new());
+        let live = None;
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn option_btree_map_entries_desired_and_none_live_returns_false() {
+        // Arrange
+        let desired = Some(labels(&[("app", "web")]));
+        let live = None;
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn service_spec_changed_port_returns_false() {
+        // Arrange
+        let desired = service_spec(9050, None);
+        let live = service_spec(1080, Some("10.0.0.1"));
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn service_spec_server_assigned_cluster_ip_returns_true() {
+        // Arrange
+        let desired = service_spec(9050, None);
+        let live = service_spec(9050, Some("10.0.0.1"));
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+}
