@@ -424,7 +424,51 @@ fn grpc_tls_config(endpoint: &str) -> Option<ClientTlsConfig> {
 
 #[cfg(test)]
 mod test {
+    use clap::Parser as _;
+
     use super::*;
+
+    fn cli(args: &[&str]) -> CliArgs {
+        CliArgs::try_parse_from(
+            ["tor-operator"]
+                .iter()
+                .chain(args)
+                .chain(&["crd", "generate"]),
+        )
+        .unwrap()
+    }
+
+    fn otlp_cli(protocol: &str, endpoint: &str) -> CliArgs {
+        let logs_endpoint = format!("{endpoint}/logs");
+        let metrics_endpoint = format!("{endpoint}/metrics");
+        let traces_endpoint = format!("{endpoint}/traces");
+        cli(&[
+            "--otel-logs-exporter",
+            "otlp",
+            "--otel-metrics-exporter",
+            "otlp",
+            "--otel-traces-exporter",
+            "otlp",
+            "--otel-exporter-otlp-compression",
+            "gzip",
+            "--otel-exporter-otlp-headers",
+            "key1=value1",
+            "--otel-exporter-otlp-logs-endpoint",
+            &logs_endpoint,
+            "--otel-exporter-otlp-logs-protocol",
+            protocol,
+            "--otel-exporter-otlp-metrics-endpoint",
+            &metrics_endpoint,
+            "--otel-exporter-otlp-metrics-protocol",
+            protocol,
+            "--otel-exporter-otlp-timeout",
+            "100",
+            "--otel-exporter-otlp-traces-endpoint",
+            &traces_endpoint,
+            "--otel-exporter-otlp-traces-protocol",
+            protocol,
+        ])
+    }
 
     #[test]
     fn grpc_tls_config_http() {
@@ -442,6 +486,42 @@ mod test {
         let actual = grpc_tls_config("HTTPS://localhost:4317");
 
         assert!(actual.is_some());
+    }
+
+    #[test]
+    fn otlp_settings_from_cli_logs_returns_the_logs_options() {
+        // Arrange
+        let cli = otlp_cli("grpc", "http://collector:4317");
+
+        // Act
+        let actual = OtlpSettings::from_cli(&cli, Signal::Logs).unwrap();
+
+        // Assert
+        assert_eq!(actual.endpoint, "http://collector:4317/logs");
+    }
+
+    #[test]
+    fn otlp_settings_from_cli_metrics_returns_the_metrics_options() {
+        // Arrange
+        let cli = otlp_cli("grpc", "http://collector:4317");
+
+        // Act
+        let actual = OtlpSettings::from_cli(&cli, Signal::Metrics).unwrap();
+
+        // Assert
+        assert_eq!(actual.endpoint, "http://collector:4317/metrics");
+    }
+
+    #[test]
+    fn otlp_settings_from_cli_traces_returns_the_traces_options() {
+        // Arrange
+        let cli = otlp_cli("grpc", "http://collector:4317");
+
+        // Act
+        let actual = OtlpSettings::from_cli(&cli, Signal::Traces).unwrap();
+
+        // Assert
+        assert_eq!(actual.endpoint, "http://collector:4317/traces");
     }
 
     #[test]
@@ -634,5 +714,61 @@ mod test {
         assert_eq!(actual.get("key1").unwrap(), "value1");
         assert_eq!(actual.get("key2").unwrap(), "value2");
         assert_eq!(actual.get("key3").unwrap(), "");
+    }
+
+    #[test]
+    fn provider_new_no_exporters_returns_provider() {
+        // Arrange
+        let cli = cli(&[]);
+
+        // Act
+        let actual = Provider::new(&cli);
+
+        // Assert
+        assert!(actual.is_ok());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn provider_new_otlp_grpc_exporters_returns_provider() {
+        // Arrange
+        let cli = otlp_cli("grpc", "https://localhost:4317");
+
+        // Act
+        let actual = Provider::new(&cli);
+
+        // Assert
+        assert!(actual.is_ok());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn provider_new_otlp_http_exporters_returns_provider() {
+        // Arrange
+        let cli = otlp_cli("http/protobuf", "http://localhost:4318");
+
+        // Act
+        let actual = Provider::new(&cli);
+
+        // Assert
+        assert!(actual.is_ok());
+    }
+
+    #[test]
+    fn provider_shutdown_console_exporters_returns_ok() {
+        // Arrange
+        let provider = Provider::new(&cli(&[
+            "--otel-logs-exporter",
+            "console",
+            "--otel-metrics-exporter",
+            "console",
+            "--otel-traces-exporter",
+            "console",
+        ]))
+        .unwrap();
+
+        // Act
+        let actual = provider.shutdown();
+
+        // Assert
+        assert!(actual.is_ok());
     }
 }

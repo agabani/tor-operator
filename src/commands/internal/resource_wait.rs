@@ -291,13 +291,37 @@ pub async fn wait(
 
 #[cfg(test)]
 mod tests {
+    use hyper::{Method, StatusCode};
     use k8s_openapi::{
         apimachinery::pkg::apis::meta::v1::{ObjectMeta, Time},
         jiff::Timestamp,
     };
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
+    use crate::kubernetes::ApiServer;
+
+    const TOR_INGRESS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/toringresses/web";
+
+    fn not_ready_body() -> Value {
+        json!({
+            "metadata": { "generation": 1, "name": "web" },
+            "status": {
+                "conditions": [ready("False", "OnionBalance \"web\" is not ready.")],
+                "observedGeneration": 1,
+            },
+        })
+    }
+
+    fn ready_body() -> Value {
+        json!({
+            "metadata": { "generation": 1, "name": "web" },
+            "status": {
+                "conditions": [ready("True", "Ready.")],
+                "observedGeneration": 1,
+            },
+        })
+    }
 
     fn object(generation: i64, status: serde_json::Value) -> DynamicObject {
         DynamicObject {
@@ -326,6 +350,55 @@ mod tests {
             kind: Kind::TorIngress,
             name: "web".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn check_every_kind_returns_ready() {
+        for (kind, plural) in [
+            (Kind::OnionBalance, "onionbalances"),
+            (Kind::OnionKey, "onionkeys"),
+            (Kind::OnionService, "onionservices"),
+            (Kind::TorIngress, "toringresses"),
+            (Kind::TorProxy, "torproxies"),
+        ] {
+            // Arrange
+            let (client, mut api_server) = ApiServer::new();
+            let resource = Resource {
+                kind,
+                name: "web".into(),
+            };
+            let body = ready_body();
+            let uri = format!("/apis/tor.agabani.co.uk/v1/namespaces/shop/{plural}/web");
+
+            // Act
+            let (actual, _) = tokio::join!(
+                check(&client, "shop", &resource),
+                api_server.ok(Method::GET, &uri, &body)
+            );
+
+            // Assert
+            assert_eq!(actual.unwrap(), format!("{}/web is ready", kind.name()));
+        }
+    }
+
+    #[tokio::test]
+    async fn check_not_found_returns_get_error() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let resource = resource();
+
+        // Act
+        let (actual, _) = tokio::join!(
+            check(&client, "shop", &resource),
+            api_server.error(Method::GET, TOR_INGRESS, StatusCode::NOT_FOUND)
+        );
+
+        // Assert
+        let actual = actual.unwrap_err().to_string();
+        assert!(
+            actual.starts_with("toringress/web could not be read: "),
+            "{actual}"
+        );
     }
 
     #[test]
@@ -479,5 +552,90 @@ mod tests {
             actual,
             Err("unknown kind \"deployment\", expected onionbalance, onionkey, onionservice, toringress or torproxy".to_string())
         );
+    }
+
+    #[tokio::test]
+    async fn wait_not_ready_returns_timed_out() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let body = not_ready_body();
+        let mut errors = vec![];
+        let resources = [resource()];
+
+        // Act
+        let (actual, _) = tokio::join!(
+            wait(
+                &client,
+                "shop",
+                &resources,
+                Duration::from_secs(1),
+                Duration::from_secs(1),
+                |error| errors.push(error.to_string()),
+            ),
+            api_server.ok(Method::GET, TOR_INGRESS, &body)
+        );
+
+        // Assert
+        assert_eq!(
+            actual.unwrap_err().to_string(),
+            "not ready after 1s: toringress/web is not ready: OnionBalance \"web\" is not ready."
+        );
+        assert_eq!(
+            errors,
+            vec!["toringress/web is not ready: OnionBalance \"web\" is not ready."]
+        );
+    }
+
+    #[tokio::test]
+    async fn wait_not_ready_then_ready_returns_messages() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let mut errors = vec![];
+        let resources = [resource()];
+
+        // Act
+        let (actual, ()) = tokio::join!(
+            wait(
+                &client,
+                "shop",
+                &resources,
+                Duration::from_secs(60),
+                Duration::from_millis(10),
+                |error| errors.push(error.to_string()),
+            ),
+            async {
+                api_server
+                    .ok(Method::GET, TOR_INGRESS, &not_ready_body())
+                    .await;
+                api_server.ok(Method::GET, TOR_INGRESS, &ready_body()).await;
+            }
+        );
+
+        // Assert
+        assert_eq!(actual.unwrap(), vec!["toringress/web is ready"]);
+        assert_eq!(
+            errors,
+            vec!["toringress/web is not ready: OnionBalance \"web\" is not ready."]
+        );
+    }
+
+    #[tokio::test]
+    async fn wait_unanswered_returns_timed_out() {
+        // Arrange
+        let (client, _api_server) = ApiServer::new();
+
+        // Act
+        let actual = wait(
+            &client,
+            "shop",
+            &[resource()],
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+            |_| {},
+        )
+        .await;
+
+        // Assert
+        assert_eq!(actual.unwrap_err().to_string(), "not ready after 1s");
     }
 }
