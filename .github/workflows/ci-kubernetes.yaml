@@ -54,8 +54,6 @@ jobs:
         uses: azure/setup-kubectl@v5
       - name: "Toolchain: helm"
         uses: azure/setup-helm@v5
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
       - name: "Kubernetes: kind"
         uses: helm/kind-action@v1.15.2
         with:
@@ -78,8 +76,6 @@ jobs:
         uses: azure/setup-kubectl@v5
       - name: "Toolchain: helm"
         uses: azure/setup-helm@v5
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
       - name: "Kubernetes: kind"
         uses: helm/kind-action@v1.15.2
         with:

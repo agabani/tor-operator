@@ -68,7 +68,7 @@ docker-buildx-build: docker-buildx-build-onion-balance docker-buildx-build-tor d
 
 # docker build onion balance
 docker-build-onion-balance:
-  docker build \
+  docker buildx build --load \
     --tag agabani/onion-balance:{{GIT_COMMIT}} \
     ./containers/onion-balance
 
@@ -81,7 +81,7 @@ docker-buildx-build-onion-balance:
 
 # docker build tor
 docker-build-tor:
-  docker build \
+  docker buildx build --load \
     --tag agabani/tor:{{GIT_COMMIT}} \
     ./containers/tor
 
@@ -94,7 +94,7 @@ docker-buildx-build-tor:
 
 # docker build tor-operator
 docker-build-tor-operator:
-  docker build \
+  docker buildx build --load \
     --tag agabani/tor-operator:{{GIT_COMMIT}} \
     .
 

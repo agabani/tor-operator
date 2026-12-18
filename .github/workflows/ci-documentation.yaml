@@ -1,0 +1,30 @@
+name: "CI: Documentation"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mdbook-build:
+    name: "mdBook: Build"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: "Toolchain: mdBook"
+        run: just mdbook-install
+      - name: Build
+        run: just mdbook-build
