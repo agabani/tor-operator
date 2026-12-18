@@ -79,6 +79,48 @@ jobs:
           name: Clippy Results
           token: ${{ secrets.GITHUB_TOKEN }}
 
+  cargo-coverage:
+    name: "Cargo: Coverage"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Cargo Cache
+        id: cargo-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/.crates.toml
+            ~/.cargo/bin
+            ./target
+          key: ${{ runner.os }}-cargo-llvm-cov-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-llvm-cov-
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: "Toolchain: just"
+        uses: extractions/setup-just@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: "Toolchain: cargo-llvm-cov"
+        run: just coverage-install
+      - name: Coverage
+        run: just coverage
+      - name: Summary
+        run: |
+          {
+            echo '```text'
+            cargo llvm-cov report --summary-only | sed "s#$GITHUB_WORKSPACE/##"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: target/llvm-cov/html
+
   cargo-deny:
     name: "Cargo: Deny"
     runs-on: ubuntu-latest
