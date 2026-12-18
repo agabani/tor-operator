@@ -37,7 +37,7 @@ pub use annotation::Annotation;
 pub use annotations::Annotations;
 pub use api::Api;
 #[cfg(test)]
-pub use api_server::ApiServer;
+pub use api_server::{ApiServer, ready_condition};
 pub use conditions_ext::ConditionsExt;
 pub use container_security_context::container_security_context;
 pub use context::Context;

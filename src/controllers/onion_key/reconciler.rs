@@ -165,7 +165,7 @@ mod tests {
     use super::*;
     use crate::{
         controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, controller::Config},
-        kubernetes::ApiServer,
+        kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };
 
@@ -209,11 +209,6 @@ mod tests {
         })
     }
 
-    fn ready(status_patch: &Value) -> (&Value, &Value) {
-        let ready = &status_patch["status"]["conditions"][0];
-        (&ready["status"], &ready["reason"])
-    }
-
     #[tokio::test]
     async fn reconciler_auto_generate_without_secret_returns_ready_with_a_new_key() {
         // Arrange
@@ -222,9 +217,8 @@ mod tests {
         let object = onion_key(true);
 
         // Act
-        let (actual, (secret, key_event, status, ready_event)) = tokio::join!(
-            reconciler(onion_key(true), ctx.clone()),
-            async {
+        let (actual, (secret, key_event, status, ready_event)) =
+            tokio::join!(reconciler(onion_key(true), ctx.clone()), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
@@ -232,17 +226,15 @@ mod tests {
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
                 let secret = api_server.echo(Method::PATCH, SECRET_APPLY).await;
-                let secrets = json!({ "apiVersion": "v1", "items": [secret], "kind": "SecretList", "metadata": {} });
-                api_server.ok(Method::GET, SECRETS_OWNED, &secrets).await;
+                api_server.list(SECRETS_OWNED, &[&secret]).await;
                 let key_event = api_server.echo(Method::POST, EVENTS).await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_KEY_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
                 (secret, key_event, status, ready_event)
-            }
-        );
+            });
 
         // Assert
         let secret: Secret = serde_json::from_value(secret).unwrap();
@@ -250,7 +242,7 @@ mod tests {
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(key_event["reason"], "KeyGenerated");
         assert_eq!(status["status"]["hostname"], hostname.trim());
-        assert_eq!(ready(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
     }
 
@@ -270,7 +262,7 @@ mod tests {
                     .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_KEY_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -279,7 +271,10 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
-        assert_eq!(ready(&status), (&json!("False"), &json!("ReconcileError")));
+        assert_eq!(
+            ready_condition(&status),
+            (&json!("False"), &json!("ReconcileError"))
+        );
         assert_eq!(status["status"]["hostname"], Value::Null);
         assert_eq!(
             (&ready_event["type"], &ready_event["reason"]),
@@ -338,7 +333,7 @@ mod tests {
             tokio::join!(reconciler(object.clone(), ctx), async {
                 api_server.ok(Method::GET, SECRET, &secret).await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_KEY_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -349,7 +344,7 @@ mod tests {
         let hostname = String::from_utf8(fixture("hostname").0).unwrap();
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(status["status"]["hostname"], hostname.trim());
-        assert_eq!(ready(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
     }
 
@@ -367,7 +362,7 @@ mod tests {
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_KEY_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_KEY_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -376,7 +371,10 @@ mod tests {
 
         // Assert
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
-        assert_eq!(ready(&status), (&json!("False"), &json!("SecretNotFound")));
+        assert_eq!(
+            ready_condition(&status),
+            (&json!("False"), &json!("SecretNotFound"))
+        );
         assert_eq!(
             (&ready_event["type"], &ready_event["reason"]),
             (&json!("Warning"), &json!("SecretNotFound"))

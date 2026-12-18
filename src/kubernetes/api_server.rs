@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use hyper::{Method, Request, Response, StatusCode};
 use kube::{Client, client::Body};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tower_test::mock::{Handle, SendResponse};
 
@@ -48,6 +49,13 @@ impl ApiServer {
         body
     }
 
+    /// Answers the next request, a list, with `items`, and returns the
+    /// request's body.
+    pub async fn list(&mut self, uri: &str, items: &[&Value]) -> Value {
+        self.ok(Method::GET, uri, &json!({ "items": items, "metadata": {} }))
+            .await
+    }
+
     /// Fails the test if another request arrives, so an unexpected request
     /// fails it instead of waiting for an answer.
     pub async fn no_more_requests(&mut self) {
@@ -63,6 +71,12 @@ impl ApiServer {
         let (request, send) = self.next(method, uri).await;
         respond(send, StatusCode::OK, body);
         request
+    }
+
+    /// Answers the next request, a status patch, with `object`, as the API
+    /// server answers with the whole resource, and returns the patch.
+    pub async fn patch_status(&mut self, uri: &str, object: &impl Serialize) -> Value {
+        self.ok(Method::PATCH, uri, &json!(object)).await
     }
 
     async fn next(&mut self, method: Method, uri: &str) -> (Value, SendResponse<Response<Body>>) {
@@ -91,6 +105,13 @@ impl ApiServer {
 
         (body, send)
     }
+}
+
+/// Returns the status and reason of the first condition in a status patch,
+/// which is the Ready condition.
+pub fn ready_condition(status_patch: &Value) -> (&Value, &Value) {
+    let ready = &status_patch["status"]["conditions"][0];
+    (&ready["status"], &ready["reason"])
 }
 
 fn respond(send: SendResponse<Response<Body>>, status: StatusCode, body: &Value) {

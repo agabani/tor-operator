@@ -260,7 +260,7 @@ mod tests {
             controller::ImageConfig,
             crd::{OnionServiceSpec, OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionKey},
         },
-        kubernetes::ApiServer,
+        kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };
 
@@ -289,10 +289,6 @@ mod tests {
             },
             Metrics::new(&SdkMeterProvider::default()),
         ))
-    }
-
-    fn list(items: &[&Value]) -> Value {
-        json!({ "items": items, "metadata": {} })
     }
 
     fn onion_key() -> Value {
@@ -340,11 +336,6 @@ mod tests {
         })
     }
 
-    fn ready(status_patch: &Value) -> (&Value, &Value) {
-        let ready = &status_patch["status"]["conditions"][0];
-        (&ready["status"], &ready["reason"])
-    }
-
     #[tokio::test]
     async fn reconciler_api_error_reported_returns_error_with_reconcile_error_status() {
         // Arrange
@@ -361,7 +352,7 @@ mod tests {
                     .error(Method::GET, ONION_KEY, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_SERVICE_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_SERVICE_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -370,7 +361,10 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
-        assert_eq!(ready(&status), (&json!("False"), &json!("ReconcileError")));
+        assert_eq!(
+            ready_condition(&status),
+            (&json!("False"), &json!("ReconcileError"))
+        );
         assert_eq!(status["status"]["hostname"], Value::Null);
         assert_eq!(
             (&ready_event["type"], &ready_event["reason"]),
@@ -412,9 +406,7 @@ mod tests {
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                     .await;
                 let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-                api_server
-                    .ok(Method::GET, CONFIG_MAPS_OWNED, &list(&[&config_map]))
-                    .await;
+                api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
                 api_server
                     .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
                     .await;
@@ -426,11 +418,9 @@ mod tests {
                     "replicas": 1,
                     "updatedReplicas": 1,
                 });
-                api_server
-                    .ok(Method::GET, DEPLOYMENTS_OWNED, &list(&[&deployment]))
-                    .await;
+                api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_SERVICE_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_SERVICE_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -456,7 +446,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(secret_names, ["web-secret"]);
         assert_eq!(status["status"]["hostname"], "example.onion");
-        assert_eq!(ready(&status), (&json!("True"), &json!("Ready")));
+        assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
     }
 
@@ -520,7 +510,7 @@ mod tests {
                     )
                     .await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_SERVICE_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_SERVICE_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -529,7 +519,10 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
-        assert_eq!(ready(&status), (&json!("False"), &json!("ApplyRejected")));
+        assert_eq!(
+            ready_condition(&status),
+            (&json!("False"), &json!("ApplyRejected"))
+        );
         assert_eq!(
             (&ready_event["type"], &ready_event["reason"]),
             (&json!("Warning"), &json!("ApplyRejected"))
@@ -553,7 +546,7 @@ mod tests {
                     .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
                     .await;
                 let status = api_server
-                    .ok(Method::PATCH, ONION_SERVICE_STATUS, &json!(object.as_ref()))
+                    .patch_status(ONION_SERVICE_STATUS, object.as_ref())
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
@@ -563,7 +556,7 @@ mod tests {
         // Assert
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
         assert_eq!(
-            ready(&status),
+            ready_condition(&status),
             (&json!("False"), &json!("OnionKeyNotFound"))
         );
         assert_eq!(status["status"]["hostname"], Value::Null);
