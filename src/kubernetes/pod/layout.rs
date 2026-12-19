@@ -11,6 +11,12 @@ pub(crate) const SECRETS_MOUNT: &str = "/etc/secrets";
 /// Where the volume shared by tor and the containers that control it is mounted.
 pub(crate) const RUN_TOR_MOUNT: &str = "/run/tor";
 
+/// Where the volume shared by Onion Balance and the container that reads its status is mounted.
+pub(crate) const RUN_ONIONBALANCE_MOUNT: &str = "/run/onionbalance";
+
+/// Where Onion Balance answers with its status, in [`RUN_ONIONBALANCE_MOUNT`].
+pub(crate) const ONIONBALANCE_STATUS_SOCKET: &str = "/run/onionbalance/status";
+
 /// Where the init container copies the operator's binary.
 pub(crate) const TOR_OPERATOR_MOUNT: &str = "/opt/tor-operator";
 
@@ -73,6 +79,9 @@ pub(crate) const ONIONBALANCE_CONFIGS_VOLUME: &str = "etc-configs-onionbalance";
 
 /// The volume tor's control socket and cookie are shared through, at [`RUN_TOR_MOUNT`].
 pub(crate) const RUN_TOR_VOLUME: &str = "run-tor";
+
+/// The volume Onion Balance's status socket is shared through, at [`RUN_ONIONBALANCE_MOUNT`].
+pub(crate) const RUN_ONIONBALANCE_VOLUME: &str = "run-onionbalance";
 
 /// The volume the `onionbalance` container writes to, at its `TOR_TMP_DIR`.
 pub(crate) const ONIONBALANCE_TMP_VOLUME: &str = "tmp-onionbalance";

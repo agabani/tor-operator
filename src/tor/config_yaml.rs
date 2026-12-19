@@ -4,6 +4,12 @@ use crate::kubernetes::Annotation;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConfigYaml {
     pub services: Vec<ConfigYamlService>,
+
+    #[serde(
+        rename = "status-socket-location",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub status_socket_location: Option<String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]

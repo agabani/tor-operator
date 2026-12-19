@@ -12,6 +12,9 @@ pub(crate) struct Metric {
 
     /// The value for each set of labels.
     pub samples: BTreeMap<Vec<(String, String)>, f64>,
+
+    /// Empty for tor's own metrics, whose page doesn't say.
+    pub unit: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +57,7 @@ pub(crate) fn parse_metrics(page: &str) -> BTreeMap<String, Metric> {
                     description: description.to_string(),
                     kind,
                     samples: BTreeMap::new(),
+                    unit: "",
                 })
                 .samples
                 .entry(labels)
@@ -140,6 +144,7 @@ tor_hs_intro_established_count{onion="a"} 6
                     description: "Total number of established introduction circuit".to_string(),
                     kind: MetricKind::Gauge,
                     samples: BTreeMap::from([(vec![], 6.0)]),
+                    unit: "",
                 }
             )])
         );

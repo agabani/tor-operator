@@ -10,16 +10,16 @@ use super::{
 use crate::{commands::internal::tor_metrics, kubernetes::KubernetesResource};
 
 /// Sets up the `tor-metrics` container, which sends tor's metrics to a collector, if `enabled`.
-pub(crate) fn tor_metrics_container<T: KubernetesResource>(
-    containers: &mut Vec<Container>,
+pub(crate) fn tor_metrics_container<'a, T: KubernetesResource>(
+    containers: &'a mut Vec<Container>,
     image: &ImageConfig,
     object: &T,
     enabled: bool,
-) {
+) -> Option<&'a mut Container> {
     if !enabled {
         // Settings for the operator's container: Kubernetes rejects a container without an image.
         containers.retain(|f| f.name != TOR_METRICS_CONTAINER || f.image.is_some());
-        return;
+        return None;
     }
 
     let container = vec_get_or_insert(containers, |f| f.name == TOR_METRICS_CONTAINER);
@@ -39,6 +39,7 @@ pub(crate) fn tor_metrics_container<T: KubernetesResource>(
     ));
 
     read_only_root_filesystem(container);
+    Some(container)
 }
 
 fn env(mut env: Vec<EnvVar>, namespace: &str) -> Vec<EnvVar> {
