@@ -173,9 +173,8 @@ pub fn parse() -> CliArgs {
 }
 
 #[expect(
-    clippy::large_enum_variant,
     clippy::module_name_repetitions,
-    reason = "parsed once at startup, and named to pair with `CliArgs`"
+    reason = "named to pair with `CliArgs`"
 )]
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {

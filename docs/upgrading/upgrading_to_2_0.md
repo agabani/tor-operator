@@ -11,6 +11,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [A ControlPort in the torrc template](#a-controlport-in-the-torrc-template) | Templates with a `ControlPort` and no password                           | Yes, except OnionBalance |
 | [The onionbalance ControlPort](#the-onionbalance-controlport-1270016666)    | Containers that use `127.0.0.1:6666` in OnionBalance pods                | No                       |
 | [Pod Security](#pod-security)                                               | Your containers that set a `securityContext` or escalate privileges      | Yes                      |
+| [Image pull policies](#image-pull-policies)                                 | Installs that set an empty image pull policy                             | Yes                      |
 
 The [changelog](../changelog.md) lists every change.
 
@@ -289,3 +290,19 @@ spec:
 ```
 
 A TorIngress sets it in `spec.onionBalance.deployment` or `spec.onionService.deployment`.
+
+## Image pull policies
+
+**Who is affected:** installs that set the Helm chart's `image.pullPolicy`, a `--*-image-pull-policy` option or its environment variable to an empty value, which 1.1 passed on to Kubernetes to choose its default.
+
+In 2.0, these options accept only `Always`, `IfNotPresent` or `Never`, and the operator doesn't start with another value.
+
+**How to find out:** this lists the operator's environment variables and arguments that mention a pull policy. An empty one shows as `NAME=`, or as `""` after its `--*-image-pull-policy` argument:
+
+```shell
+kubectl get deployments -A -l app.kubernetes.io/name=tor-operator \
+  -o jsonpath='{range .items[*].spec.template.spec.containers[*]}{range .env[*]}{.name}={.value}{"\n"}{end}{.args}{"\n"}{end}' \
+  | grep -i pull
+```
+
+**What to do, on 1.1:** set each one to `IfNotPresent`, the default, or to `Always` or `Never`.
