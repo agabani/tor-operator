@@ -2,7 +2,9 @@
 
 Install, configure and uninstall the operator with Helm.
 
-{{#include ../../README.md:installation}}
+## Installation
+
+{{#include ../getting_started.md:installation}}
 
 ## Configuration
 
