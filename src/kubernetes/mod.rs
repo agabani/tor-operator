@@ -14,7 +14,9 @@ pub(crate) use pod::{
 };
 #[cfg(test)]
 pub(crate) use pod::{assert_pod_consistent, assert_pod_hardened};
-pub(crate) use reconcile::{Api, Context, REQUEUE_APPLIED, REQUEUE_WAITING, Subset, run};
+pub(crate) use reconcile::{
+    Api, Context, REQUEUE_APPLIED, REQUEUE_WAITING, Subset, log_read_failure, run,
+};
 pub(crate) use resource::{
     Annotation, Annotations, KubernetesResource, Labels, Object, ResourceName, ResourceNameBuf,
     ResourceNamespace, SelectorLabels, owned_watcher_config,

@@ -149,6 +149,12 @@ pub async fn run(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
     let addr = format!("{}:{}", args.host, args.port).parse()?;
 
+    tracing::info!(
+        name: "tor_operator.started",
+        "started version {}",
+        env!("CARGO_PKG_VERSION")
+    );
+
     let client = kube::Client::try_default().await?;
 
     let onion_balance_config = onion_balance::Config {

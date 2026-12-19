@@ -24,7 +24,7 @@ use crate::{
     },
     kubernetes::{
         Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
-        Problem, ReadyEvent, publish_event,
+        Problem, ReadyEvent, log_read_failure, publish_event,
     },
 };
 
@@ -92,7 +92,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
                 .api::<OnionService>(namespace)
                 .list(object.as_ref())
                 .await
-                .inspect_err(|error| tracing::warn!(%error, "failed to list the onion services"))
+                .inspect_err(log_read_failure::<OnionService>)
                 .map_or(Vec::new(), |onion_services| onion_services.items);
 
             (None, onion_services)

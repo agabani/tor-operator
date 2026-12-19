@@ -37,7 +37,6 @@ pub(super) fn generate_secret(
     let (secret, secret_key) = match stored {
         Ok(stored) => stored,
         Err(cause) if object.auto_generate() => {
-            tracing::info!("generating a new key");
             let (hostname, desired) =
                 desired_secret(object, annotations, labels, &ExpandedSecretKey::generate());
             return Ok((hostname, Some(SecretChange::Generated(desired, cause))));

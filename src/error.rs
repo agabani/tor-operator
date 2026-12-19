@@ -39,6 +39,9 @@ impl From<kube::Error> for Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Kube(kube::Error::Api(status)) if !status.message.is_empty() => {
+                write!(f, "kubernetes error: {} ({})", status.message, status.code)
+            }
             Self::Kube(e) => write!(f, "kubernetes error: {e}"),
             Self::MissingObjectKey(key) => write!(f, "missing object key: {key}"),
             Self::NameConflict(name) => {
@@ -57,5 +60,31 @@ impl std::fmt::Display for Error {
                 )
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kube::core::Status;
+
+    use super::*;
+
+    #[test]
+    fn display_rejected_request_returns_message_and_status_code() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 403,
+            message: "configmaps \"web\" is forbidden".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = error.to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            "kubernetes error: configmaps \"web\" is forbidden (403)"
+        );
     }
 }

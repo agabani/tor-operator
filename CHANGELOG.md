@@ -31,6 +31,7 @@
 - Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.
 - `tor_operator.resource.condition` metric, to alert on resources that are not ready.
 - `tor_operator.watch.errors` metric, to alert when the operator misses changes.
+- `LOG_FORMAT`, for logs as JSON.
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
 - `progressDeadlineSeconds` in `spec.deployment`.
@@ -45,7 +46,7 @@
 - `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)
 - The pods' `emptyDir` volumes have a size limit, which `spec.deployment.volumes` can change.
 - Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.
-- The start and end of every reconcile are logged at `debug`, not `info`.
+- Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
 
 ### Fixed
@@ -57,6 +58,7 @@
 - `--help` printing the values of the `OTEL_EXPORTER_OTLP_*HEADERS` environment variables, which can hold credentials.
 - `crd generate | kubectl apply -f -` applying only the last definition.
 - The reconcile duration metric putting every reconcile under 5 seconds in one bucket.
+- A response of the Kubernetes API being logged whole, with any keys in it, when it can't be parsed.
 - Image options mishandling registry ports and digests.
 - `--otel-resource-attributes`, and the OTLP compression options over HTTP, being ignored.
 

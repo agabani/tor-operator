@@ -63,7 +63,8 @@ impl TryFrom<&[u8]> for Hostname {
         };
 
         if tld != "onion" {
-            return Err(Error::ParseError(format!("unsupported TLD: {tld}")));
+            // Without the TLD, which is the onion address in `www.<address>.onion`.
+            return Err(Error::ParseError("unsupported TLD".to_string()));
         }
 
         if domain.len() != ONION_DOMAIN_LENGTH {
@@ -100,7 +101,7 @@ mod tests {
         // Arrange
         let values: [Vec<u8>; 3] = [
             b"example".to_vec(),
-            b"example.com".to_vec(),
+            b"www.example.onion".to_vec(),
             b"example.onion".to_vec(),
         ];
 
@@ -112,7 +113,7 @@ mod tests {
             actual,
             [
                 "parse error: missing TLD",
-                "parse error: unsupported TLD: com",
+                "parse error: unsupported TLD",
                 "parse error: expected 56 byte domain, found 7 bytes",
             ]
         );

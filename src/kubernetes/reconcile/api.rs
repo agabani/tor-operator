@@ -68,6 +68,7 @@ where
             self.api.delete(name.as_str(), &object.delete_params()),
         )
         .await?;
+        log_change(&resource, "deleted");
         Ok(())
     }
 
@@ -182,18 +183,22 @@ where
                 .collect::<Result<Vec<_>>>()?;
 
             futures::future::try_join_all(resources.iter().map(async |resource| {
-                match self.get_opt(resource.try_name()?).await? {
+                let change = match self.get_opt(resource.try_name()?).await? {
+                    None => "created",
                     Some(live) if !live.belongs_to(object)? => {
-                        Err(Error::NameConflict(live.name_any()))
+                        return Err(Error::NameConflict(live.name_any()));
                     }
                     Some(live)
                         if resource.spec().is_subset(live.spec())
                             && resource.meta().is_subset(live.meta()) =>
                     {
-                        Ok(())
+                        return Ok(());
                     }
-                    _ => self.patch(object, resource).await,
-                }
+                    Some(_) => "updated",
+                };
+                self.patch(object, resource).await?;
+                log_change(resource, change);
+                Ok(())
             }))
             .await?;
 
@@ -220,6 +225,29 @@ where
     }
 }
 
+fn log_change<R>(resource: &R, change: &'static str)
+where
+    R: KubernetesResource,
+{
+    tracing::info!(
+        name: "tor_operator.object.changed",
+        { { attribute::OBJECT_KIND } = %R::kind(&()), { attribute::OBJECT_NAME } = resource.name_any() },
+        "{change}"
+    );
+}
+
+/// For a read that a reconcile can do without.
+pub(crate) fn log_read_failure<R>(error: &Error)
+where
+    R: KubernetesResource,
+{
+    tracing::warn!(
+        name: "tor_operator.object.read_failed",
+        { { attribute::ERROR_TYPE } = %error.error_type(), { attribute::OBJECT_KIND } = %R::kind(&()) },
+        "failed to read: {error}"
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use http::{Method, StatusCode};
@@ -232,7 +260,7 @@ mod tests {
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::ApiServer,
-        telemetry::{TestMetrics, exported_spans, span_attribute},
+        telemetry::{TestMetrics, exported_spans, logged, span_attribute},
         tor::Hostname,
     };
 
@@ -349,6 +377,64 @@ mod tests {
         // Assert
         assert_eq!(patch["data"]["torrc"], "SocksPort 9050");
         assert_eq!(torrc(&actual.unwrap()[0]), "SocksPort 9050");
+    }
+
+    #[tokio::test]
+    async fn sync_changed_resource_returns_it_logged_as_updated() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = vec![config_map("web", "SocksPort 9050")];
+        let stored = live(config_map("web", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(logged(api.sync(&owner, resources)), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &stored).await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+        });
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                r#"INFO apply{tor_operator.object.kind=ConfigMap}: updated tor_operator.object.kind=ConfigMap tor_operator.object.name="web""#
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn sync_created_and_deleted_resources_returns_each_logged() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = vec![config_map("web", "SocksPort 0")];
+        let stale = live(config_map("stale", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(logged(api.sync(&owner, resources)), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                .await;
+            let created = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server
+                .list(CONFIG_MAPS_OWNED, &[&created, &stale])
+                .await;
+            api_server
+                .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
+                .await;
+        });
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                r#"INFO apply{tor_operator.object.kind=ConfigMap}: created tor_operator.object.kind=ConfigMap tor_operator.object.name="web""#,
+                r#"INFO deleted tor_operator.object.kind=ConfigMap tor_operator.object.name="stale""#,
+            ]
+        );
     }
 
     #[tokio::test]

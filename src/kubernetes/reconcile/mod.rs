@@ -9,7 +9,7 @@ mod requeue;
 mod run;
 mod subset;
 
-pub(crate) use api::Api;
+pub(crate) use api::{Api, log_read_failure};
 pub(crate) use context::Context;
 pub(crate) use error_backoff::ErrorBackoff;
 pub(crate) use requeue::{REQUEUE_APPLIED, REQUEUE_WAITING};

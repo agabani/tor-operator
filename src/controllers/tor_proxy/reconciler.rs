@@ -26,7 +26,7 @@ use crate::{
     Result,
     kubernetes::{
         Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
-        ReadyEvent, SelectorLabels, publish_event,
+        ReadyEvent, SelectorLabels, log_read_failure, publish_event,
     },
     tor::Torrc,
 };
@@ -91,7 +91,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
             .api::<Deployment>(namespace)
             .get_opt(object.deployment_name())
             .await
-            .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
+            .inspect_err(log_read_failure::<Deployment>)
             .ok()
             .flatten())
     };

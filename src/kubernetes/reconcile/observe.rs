@@ -22,7 +22,8 @@ where
 {
     // kube's own span, the root of the trace.
     let root = Span::current();
-    let span = tracing::info_span!(
+    // At the error level, so that every log line has the resource, whatever `RUST_LOG` is.
+    let span = tracing::error_span!(
         "reconcile",
         otel.name = format!("reconcile {}", O::kind(&())),
         { attribute::RESOURCE_KIND } = %O::kind(&()),
@@ -32,10 +33,21 @@ where
 
     let started = Instant::now();
     let result = in_span(span, async {
-        tracing::debug!("reconciling");
-        let action = reconciler(object, Arc::clone(&ctx)).await?;
-        tracing::debug!(?action, "reconciled");
-        Ok(action)
+        tracing::debug!(name: "tor_operator.reconcile.started", "reconciling");
+        let result = reconciler(object, Arc::clone(&ctx)).await;
+        match &result {
+            Ok(action) => tracing::debug!(
+                name: "tor_operator.reconcile.finished",
+                ?action,
+                "reconciled"
+            ),
+            Err(error) => tracing::warn!(
+                name: "tor_operator.reconcile.failed",
+                { { attribute::ERROR_TYPE } = %error.error_type() },
+                "failed to reconcile: {error}"
+            ),
+        }
+        result
     })
     .await
     .inspect_err(|error| record_error(&root, error));
@@ -56,7 +68,7 @@ mod tests {
         Error,
         controllers::onion_key::{OnionKey, OnionKeySpec},
         kubernetes::ApiServer,
-        telemetry::{TestMetrics, exported_spans, metrics::Metrics, span_attribute},
+        telemetry::{TestMetrics, exported_spans, logged, metrics::Metrics, span_attribute},
     };
 
     fn context(metrics: Metrics) -> Arc<Context> {
@@ -113,6 +125,27 @@ mod tests {
         assert_eq!(
             spans[1].status,
             Status::error("sync invariant violated: 1 resources were not patched")
+        );
+    }
+
+    #[tokio::test]
+    async fn observe_failure_returns_it_logged_with_the_resource() {
+        // Arrange
+        let reconcile = observe(
+            async |_, _| Err(Error::NameConflict("web-key".into())),
+            onion_key(),
+            context(TestMetrics::new().metrics),
+        );
+
+        // Act
+        let actual = logged(reconcile).await;
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                r#"WARN reconcile{tor_operator.resource.kind=OnionKey tor_operator.resource.namespace="shop" tor_operator.resource.name="web"}: failed to reconcile: "web-key" already exists and belongs to something else error.type=name_conflict"#
+            ]
         );
     }
 

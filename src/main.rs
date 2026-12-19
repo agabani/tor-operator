@@ -40,7 +40,7 @@ async fn main() -> ExitCode {
         Ok(provider) => provider,
         Err(error) => return failure(&error),
     };
-    provider.init_tracing_subscriber();
+    provider.init_tracing_subscriber(cli.log_format);
 
     let next = run(&cli.command, &provider).await;
 
