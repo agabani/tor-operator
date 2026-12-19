@@ -58,7 +58,27 @@ mod tests {
     use crate::kubernetes::condition;
 
     #[test]
-    fn readiness_unobserved_generation_returns_not_observed() {
+    fn readiness_ready_false_returns_not_ready() {
+        // Arrange
+        let conditions = vec![condition(
+            "Ready",
+            "False",
+            "Unavailable",
+            "Deployment \"web\" has 0/1 available replicas.",
+        )];
+
+        // Act
+        let actual = readiness(Some(1), Some(1), &conditions);
+
+        // Assert
+        assert_eq!(
+            actual,
+            Readiness::NotReady("Deployment \"web\" has 0/1 available replicas.".into())
+        );
+    }
+
+    #[test]
+    fn readiness_ready_true_returns_ready() {
         // Arrange
         let conditions = vec![condition(
             "Ready",
@@ -68,22 +88,32 @@ mod tests {
         )];
 
         // Act
-        let actual = readiness(Some(2), Some(1), &conditions);
+        let actual = readiness(Some(1), Some(1), &conditions);
 
         // Assert
-        assert_eq!(actual, Readiness::NotObserved);
+        assert_eq!(actual, Readiness::Ready);
     }
 
     #[test]
-    fn readiness_without_ready_condition_returns_not_observed() {
+    fn readiness_ready_unknown_returns_progressing() {
         // Arrange
-        let conditions = vec![];
+        let conditions = vec![condition(
+            "Ready",
+            "Unknown",
+            "RolloutInProgress",
+            "Deployment \"web\" is rolling out: 0/1 replicas updated.",
+        )];
 
         // Act
         let actual = readiness(Some(1), Some(1), &conditions);
 
         // Assert
-        assert_eq!(actual, Readiness::NotObserved);
+        assert_eq!(
+            actual,
+            Readiness::Progressing(
+                "Deployment \"web\" is rolling out: 0/1 replicas updated.".into()
+            )
+        );
     }
 
     #[test]
@@ -115,49 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn readiness_ready_false_returns_not_ready() {
-        // Arrange
-        let conditions = vec![condition(
-            "Ready",
-            "False",
-            "Unavailable",
-            "Deployment \"web\" has 0/1 available replicas.",
-        )];
-
-        // Act
-        let actual = readiness(Some(1), Some(1), &conditions);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Readiness::NotReady("Deployment \"web\" has 0/1 available replicas.".into())
-        );
-    }
-
-    #[test]
-    fn readiness_ready_unknown_returns_progressing() {
-        // Arrange
-        let conditions = vec![condition(
-            "Ready",
-            "Unknown",
-            "RolloutInProgress",
-            "Deployment \"web\" is rolling out: 0/1 replicas updated.",
-        )];
-
-        // Act
-        let actual = readiness(Some(1), Some(1), &conditions);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Readiness::Progressing(
-                "Deployment \"web\" is rolling out: 0/1 replicas updated.".into()
-            )
-        );
-    }
-
-    #[test]
-    fn readiness_ready_true_returns_ready() {
+    fn readiness_unobserved_generation_returns_not_observed() {
         // Arrange
         let conditions = vec![condition(
             "Ready",
@@ -167,9 +155,21 @@ mod tests {
         )];
 
         // Act
+        let actual = readiness(Some(2), Some(1), &conditions);
+
+        // Assert
+        assert_eq!(actual, Readiness::NotObserved);
+    }
+
+    #[test]
+    fn readiness_without_ready_condition_returns_not_observed() {
+        // Arrange
+        let conditions = vec![];
+
+        // Act
         let actual = readiness(Some(1), Some(1), &conditions);
 
         // Assert
-        assert_eq!(actual, Readiness::Ready);
+        assert_eq!(actual, Readiness::NotObserved);
     }
 }

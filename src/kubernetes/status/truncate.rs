@@ -21,15 +21,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn truncate_within_the_limit_returns_the_value() {
+    fn truncate_inside_a_character_returns_cut_before_it() {
         // Arrange
-        let value = "exceeded quota";
+        let value = "quota: €10";
 
         // Act
-        let actual = truncate(value, 14);
+        let actual = truncate(value, 11);
 
         // Assert
-        assert_eq!(actual, "exceeded quota");
+        assert_eq!(actual, "quota: …");
     }
 
     #[test]
@@ -45,14 +45,14 @@ mod tests {
     }
 
     #[test]
-    fn truncate_inside_a_character_returns_cut_before_it() {
+    fn truncate_within_the_limit_returns_the_value() {
         // Arrange
-        let value = "quota: €10";
+        let value = "exceeded quota";
 
         // Act
-        let actual = truncate(value, 11);
+        let actual = truncate(value, 14);
 
         // Assert
-        assert_eq!(actual, "quota: …");
+        assert_eq!(actual, "exceeded quota");
     }
 }

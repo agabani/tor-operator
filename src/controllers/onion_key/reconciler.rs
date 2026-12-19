@@ -202,6 +202,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_api_error_reported_returns_error_with_reconcile_error_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(true);
+        ctx.error_backoff.next_delay(object.as_ref());
+        ctx.error_backoff.next_delay(object.as_ref());
+
+        // Act
+        let (actual, (status, ready_event)) =
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+                api_server
+                    .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
+                    .await;
+                let status = api_server
+                    .patch_status(ONION_KEY_STATUS, object.as_ref())
+                    .await;
+                let ready_event = api_server.echo(Method::POST, EVENTS).await;
+                api_server.no_more_requests().await;
+                (status, ready_event)
+            });
+
+        // Assert
+        assert!(actual.is_err());
+        assert_eq!(
+            ready_condition(&status),
+            (&json!("False"), &json!("ReconcileError"))
+        );
+        assert_eq!(status["status"]["hostname"], Value::Null);
+        assert_eq!(
+            (&ready_event["type"], &ready_event["reason"]),
+            (&json!("Warning"), &json!("ReconcileError"))
+        );
+    }
+
+    #[tokio::test]
+    async fn reconciler_api_error_unreported_returns_error_without_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = onion_key(true);
+
+        // Act
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
+                .await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[tokio::test]
     async fn reconciler_auto_generate_valid_secret_returns_ready_without_changing_it() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -264,61 +319,6 @@ mod tests {
         assert_eq!(status["status"]["hostname"], hostname.trim());
         assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
-    }
-
-    #[tokio::test]
-    async fn reconciler_api_error_reported_returns_error_with_reconcile_error_status() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let ctx = context(client);
-        let object = onion_key(true);
-        ctx.error_backoff.next_delay(object.as_ref());
-        ctx.error_backoff.next_delay(object.as_ref());
-
-        // Act
-        let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
-                api_server
-                    .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
-                    .await;
-                let status = api_server
-                    .patch_status(ONION_KEY_STATUS, object.as_ref())
-                    .await;
-                let ready_event = api_server.echo(Method::POST, EVENTS).await;
-                api_server.no_more_requests().await;
-                (status, ready_event)
-            });
-
-        // Assert
-        assert!(actual.is_err());
-        assert_eq!(
-            ready_condition(&status),
-            (&json!("False"), &json!("ReconcileError"))
-        );
-        assert_eq!(status["status"]["hostname"], Value::Null);
-        assert_eq!(
-            (&ready_event["type"], &ready_event["reason"]),
-            (&json!("Warning"), &json!("ReconcileError"))
-        );
-    }
-
-    #[tokio::test]
-    async fn reconciler_api_error_unreported_returns_error_without_status() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let ctx = context(client);
-        let object = onion_key(true);
-
-        // Act
-        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
-            api_server
-                .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
-                .await;
-            api_server.no_more_requests().await;
-        });
-
-        // Assert
-        assert!(actual.is_err());
     }
 
     #[tokio::test]

@@ -239,6 +239,15 @@ mod tests {
     }
 
     #[test]
+    fn image_pull_policy_empty_returns_error() {
+        // Act
+        let actual = Command::try_parse_from(["run", "--tor-image-pull-policy", ""]);
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[test]
     fn image_pull_policy_into_string_returns_kubernetes_name() {
         // Act
         let actual = [
@@ -250,15 +259,6 @@ mod tests {
 
         // Assert
         assert_eq!(actual, ["Always", "IfNotPresent", "Never"]);
-    }
-
-    #[test]
-    fn image_pull_policy_empty_returns_error() {
-        // Act
-        let actual = Command::try_parse_from(["run", "--tor-image-pull-policy", ""]);
-
-        // Assert
-        assert!(actual.is_err());
     }
 
     #[test]

@@ -280,19 +280,6 @@ mod tests {
     }
 
     #[test]
-    fn option_btree_map_none_desired_and_entries_live_returns_true() {
-        // Arrange
-        let desired = None::<BTreeMap<String, String>>;
-        let live = Some(labels(&[("deployment.kubernetes.io/revision", "2")]));
-
-        // Act
-        let actual = desired.is_subset(&live);
-
-        // Assert
-        assert!(actual);
-    }
-
-    #[test]
     fn option_btree_map_entries_desired_and_none_live_returns_false() {
         // Arrange
         let desired = Some(labels(&[("app", "web")]));
@@ -303,6 +290,19 @@ mod tests {
 
         // Assert
         assert!(!actual);
+    }
+
+    #[test]
+    fn option_btree_map_none_desired_and_entries_live_returns_true() {
+        // Arrange
+        let desired = None::<BTreeMap<String, String>>;
+        let live = Some(labels(&[("deployment.kubernetes.io/revision", "2")]));
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
     }
 
     #[test]

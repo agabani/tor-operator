@@ -78,9 +78,54 @@ mod tests {
     }
 
     #[test]
-    fn onion_balance_outcome_without_status_returns_onion_balance_pending() {
+    fn onion_balance_outcome_not_ready_returns_onion_balance_not_ready() {
         // Arrange
-        let onion_balance = OnionBalance::default();
+        let onion_balance = onion_balance(vec![condition(
+            "Ready",
+            "False",
+            "Unavailable",
+            "Deployment \"shop\" has 0/1 available replicas.",
+        )]);
+
+        // Act
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem::new(
+                Reason::OnionBalanceNotReady,
+                "OnionBalance \"shop\" is not ready: Deployment \"shop\" has 0/1 available replicas."
+            ))
+        );
+    }
+
+    #[test]
+    fn onion_balance_outcome_ready_returns_the_onion_balance() {
+        // Arrange
+        let onion_balance = onion_balance(vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Deployment \"shop\" has 1/1 available replicas.",
+        )]);
+
+        // Act
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
+
+        // Assert
+        assert_eq!(actual, Ok(&onion_balance));
+    }
+
+    #[test]
+    fn onion_balance_outcome_ready_unknown_returns_onion_balance_pending() {
+        // Arrange
+        let onion_balance = onion_balance(vec![condition(
+            "Ready",
+            "Unknown",
+            "RolloutInProgress",
+            "Deployment \"shop\" is rolling out: 0/1 replicas updated.",
+        )]);
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
@@ -90,7 +135,7 @@ mod tests {
             actual,
             Err(Problem::new(
                 Reason::OnionBalancePending,
-                "OnionBalance \"shop\" has not observed the latest change yet."
+                "OnionBalance \"shop\" is progressing: Deployment \"shop\" is rolling out: 0/1 replicas updated."
             ))
         );
     }
@@ -127,37 +172,9 @@ mod tests {
     }
 
     #[test]
-    fn onion_balance_outcome_not_ready_returns_onion_balance_not_ready() {
+    fn onion_balance_outcome_without_status_returns_onion_balance_pending() {
         // Arrange
-        let onion_balance = onion_balance(vec![condition(
-            "Ready",
-            "False",
-            "Unavailable",
-            "Deployment \"shop\" has 0/1 available replicas.",
-        )]);
-
-        // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem::new(
-                Reason::OnionBalanceNotReady,
-                "OnionBalance \"shop\" is not ready: Deployment \"shop\" has 0/1 available replicas."
-            ))
-        );
-    }
-
-    #[test]
-    fn onion_balance_outcome_ready_unknown_returns_onion_balance_pending() {
-        // Arrange
-        let onion_balance = onion_balance(vec![condition(
-            "Ready",
-            "Unknown",
-            "RolloutInProgress",
-            "Deployment \"shop\" is rolling out: 0/1 replicas updated.",
-        )]);
+        let onion_balance = OnionBalance::default();
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
@@ -167,25 +184,8 @@ mod tests {
             actual,
             Err(Problem::new(
                 Reason::OnionBalancePending,
-                "OnionBalance \"shop\" is progressing: Deployment \"shop\" is rolling out: 0/1 replicas updated."
+                "OnionBalance \"shop\" has not observed the latest change yet."
             ))
         );
-    }
-
-    #[test]
-    fn onion_balance_outcome_ready_returns_the_onion_balance() {
-        // Arrange
-        let onion_balance = onion_balance(vec![condition(
-            "Ready",
-            "True",
-            "Ready",
-            "Deployment \"shop\" has 1/1 available replicas.",
-        )]);
-
-        // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
-
-        // Assert
-        assert_eq!(actual, Ok(&onion_balance));
     }
 }

@@ -140,23 +140,41 @@ mod tests {
     }
 
     #[test]
-    fn onion_services_outcome_one_ready_returns_ready_in_the_singular() {
+    fn onion_services_outcome_any_pending_returns_onion_services_pending() {
         // Arrange
-        let onion_services = vec![onion_service(
-            "shop-0",
-            vec![condition(
-                "Ready",
-                "True",
-                "Ready",
-                "Deployment \"shop-0\" has 1/1 available replicas.",
-            )],
-        )];
+        let onion_services = vec![
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-0\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-1\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service("shop-2", vec![]),
+        ];
 
         // Act
         let actual = onion_services_outcome(&onion_services);
 
         // Assert
-        assert_eq!(actual, Ok("1 OnionService: 1 Ready.".into()));
+        assert_eq!(
+            actual,
+            Err(Problem::new(
+                Reason::OnionServicesPending,
+                "3 OnionServices: 2 Ready, 1 Pending."
+            ))
+        );
     }
 
     #[test]
@@ -214,110 +232,6 @@ mod tests {
     }
 
     #[test]
-    fn onion_services_outcome_not_ready_and_none_ready_returns_onion_services_not_ready() {
-        // Arrange
-        let onion_services = vec![
-            onion_service(
-                "shop-0",
-                vec![condition(
-                    "Ready",
-                    "False",
-                    "Unavailable",
-                    "Deployment \"shop-0\" has 0/1 available replicas.",
-                )],
-            ),
-            onion_service("shop-1", vec![]),
-        ];
-
-        // Act
-        let actual = onion_services_outcome(&onion_services);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem::new(
-                Reason::OnionServicesNotReady,
-                "2 OnionServices: 0 Ready, 1 Pending, 1 NotReady. \"shop-0\": Deployment \"shop-0\" has 0/1 available replicas."
-            ))
-        );
-    }
-
-    #[test]
-    fn onion_services_outcome_any_pending_returns_onion_services_pending() {
-        // Arrange
-        let onion_services = vec![
-            onion_service(
-                "shop-0",
-                vec![condition(
-                    "Ready",
-                    "True",
-                    "Ready",
-                    "Deployment \"shop-0\" has 1/1 available replicas.",
-                )],
-            ),
-            onion_service(
-                "shop-1",
-                vec![condition(
-                    "Ready",
-                    "True",
-                    "Ready",
-                    "Deployment \"shop-1\" has 1/1 available replicas.",
-                )],
-            ),
-            onion_service("shop-2", vec![]),
-        ];
-
-        // Act
-        let actual = onion_services_outcome(&onion_services);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem::new(
-                Reason::OnionServicesPending,
-                "3 OnionServices: 2 Ready, 1 Pending."
-            ))
-        );
-    }
-
-    #[test]
-    fn onion_services_outcome_not_ready_and_some_ready_returns_waiting_for_replicas() {
-        // Arrange
-        let onion_services = vec![
-            onion_service(
-                "shop-0",
-                vec![condition(
-                    "Ready",
-                    "True",
-                    "Ready",
-                    "Deployment \"shop-0\" has 1/1 available replicas.",
-                )],
-            ),
-            onion_service(
-                "shop-1",
-                vec![condition(
-                    "Ready",
-                    "False",
-                    "Unavailable",
-                    "Deployment \"shop-1\" has 0/1 available replicas.",
-                )],
-            ),
-        ];
-
-        // Act
-        let actual = onion_services_outcome(&onion_services);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem::new(
-                Reason::WaitingForReplicas,
-                "2 OnionServices: 1 Ready, 1 NotReady. \"shop-1\": Deployment \"shop-1\" has 0/1 available replicas."
-            ))
-        );
-    }
-
-    #[test]
     fn onion_services_outcome_more_failing_than_named_returns_and_n_more() {
         // Arrange
         let onion_services = vec![
@@ -370,5 +284,91 @@ mod tests {
                 "4 OnionServices: 0 Ready, 4 NotReady. \"shop-0\": Deployment \"shop-0\" has 0/1 available replicas. \"shop-1\": Deployment \"shop-1\" has 0/1 available replicas. \"shop-2\": Deployment \"shop-2\" has 0/1 available replicas. and 1 more."
             ))
         );
+    }
+
+    #[test]
+    fn onion_services_outcome_not_ready_and_none_ready_returns_onion_services_not_ready() {
+        // Arrange
+        let onion_services = vec![
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-0\" has 0/1 available replicas.",
+                )],
+            ),
+            onion_service("shop-1", vec![]),
+        ];
+
+        // Act
+        let actual = onion_services_outcome(&onion_services);
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem::new(
+                Reason::OnionServicesNotReady,
+                "2 OnionServices: 0 Ready, 1 Pending, 1 NotReady. \"shop-0\": Deployment \"shop-0\" has 0/1 available replicas."
+            ))
+        );
+    }
+
+    #[test]
+    fn onion_services_outcome_not_ready_and_some_ready_returns_waiting_for_replicas() {
+        // Arrange
+        let onion_services = vec![
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-0\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-1\" has 0/1 available replicas.",
+                )],
+            ),
+        ];
+
+        // Act
+        let actual = onion_services_outcome(&onion_services);
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem::new(
+                Reason::WaitingForReplicas,
+                "2 OnionServices: 1 Ready, 1 NotReady. \"shop-1\": Deployment \"shop-1\" has 0/1 available replicas."
+            ))
+        );
+    }
+
+    #[test]
+    fn onion_services_outcome_one_ready_returns_ready_in_the_singular() {
+        // Arrange
+        let onion_services = vec![onion_service(
+            "shop-0",
+            vec![condition(
+                "Ready",
+                "True",
+                "Ready",
+                "Deployment \"shop-0\" has 1/1 available replicas.",
+            )],
+        )];
+
+        // Act
+        let actual = onion_services_outcome(&onion_services);
+
+        // Assert
+        assert_eq!(actual, Ok("1 OnionService: 1 Ready.".into()));
     }
 }

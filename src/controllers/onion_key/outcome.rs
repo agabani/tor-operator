@@ -76,9 +76,62 @@ mod tests {
     }
 
     #[test]
-    fn onion_key_outcome_without_status_returns_onion_key_pending() {
+    fn onion_key_outcome_not_ready_returns_onion_key_not_ready() {
         // Arrange
-        let onion_key = OnionKey::default();
+        let onion_key = onion_key(vec![
+            condition(
+                "Ready",
+                "False",
+                "SecretNotFound",
+                "Secret \"web-key\" was not found.",
+            ),
+            condition(
+                "Reconciling",
+                "True",
+                "SecretNotFound",
+                "Secret \"web-key\" was not found.",
+            ),
+        ]);
+
+        // Act
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem::new(
+                Reason::OnionKeyNotReady,
+                "OnionKey \"web-key\" is not ready: Secret \"web-key\" was not found.",
+            ))
+        );
+    }
+
+    #[test]
+    fn onion_key_outcome_ready_returns_the_onion_key() {
+        // Arrange
+        let onion_key = onion_key(vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )]);
+
+        // Act
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key.clone()));
+
+        // Assert
+        assert_eq!(actual, Ok(onion_key));
+    }
+
+    #[test]
+    fn onion_key_outcome_ready_unknown_returns_onion_key_pending() {
+        // Arrange
+        let onion_key = onion_key(vec![condition(
+            "Ready",
+            "Unknown",
+            "SomeFutureReason",
+            "Working on it.",
+        )]);
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
@@ -88,7 +141,7 @@ mod tests {
             actual,
             Err(Problem::new(
                 Reason::OnionKeyPending,
-                "OnionKey \"web-key\" has not observed the latest change yet.",
+                "OnionKey \"web-key\" is progressing: Working on it.",
             ))
         );
     }
@@ -125,45 +178,9 @@ mod tests {
     }
 
     #[test]
-    fn onion_key_outcome_not_ready_returns_onion_key_not_ready() {
+    fn onion_key_outcome_without_status_returns_onion_key_pending() {
         // Arrange
-        let onion_key = onion_key(vec![
-            condition(
-                "Ready",
-                "False",
-                "SecretNotFound",
-                "Secret \"web-key\" was not found.",
-            ),
-            condition(
-                "Reconciling",
-                "True",
-                "SecretNotFound",
-                "Secret \"web-key\" was not found.",
-            ),
-        ]);
-
-        // Act
-        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem::new(
-                Reason::OnionKeyNotReady,
-                "OnionKey \"web-key\" is not ready: Secret \"web-key\" was not found.",
-            ))
-        );
-    }
-
-    #[test]
-    fn onion_key_outcome_ready_unknown_returns_onion_key_pending() {
-        // Arrange
-        let onion_key = onion_key(vec![condition(
-            "Ready",
-            "Unknown",
-            "SomeFutureReason",
-            "Working on it.",
-        )]);
+        let onion_key = OnionKey::default();
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
@@ -173,25 +190,8 @@ mod tests {
             actual,
             Err(Problem::new(
                 Reason::OnionKeyPending,
-                "OnionKey \"web-key\" is progressing: Working on it.",
+                "OnionKey \"web-key\" has not observed the latest change yet.",
             ))
         );
-    }
-
-    #[test]
-    fn onion_key_outcome_ready_returns_the_onion_key() {
-        // Arrange
-        let onion_key = onion_key(vec![condition(
-            "Ready",
-            "True",
-            "Ready",
-            "Secret \"web-key\" holds a valid key for example.onion.",
-        )]);
-
-        // Act
-        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key.clone()));
-
-        // Assert
-        assert_eq!(actual, Ok(onion_key));
     }
 }

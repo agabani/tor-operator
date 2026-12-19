@@ -461,31 +461,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_resource_of_another_owner_returns_name_conflict() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let api = api::<ConfigMap>(client);
-        let owner = owner();
-        let resources = vec![config_map("web", "SocksPort 0")];
-        let mut other = live(config_map("web", "SocksPort 0"));
-        other["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
-        other["metadata"]["ownerReferences"][0]["uid"] =
-            json!("7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c");
-
-        // Act
-        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
-            api_server.ok(Method::GET, CONFIG_MAP, &other).await;
-            api_server.no_more_requests().await;
-        });
-
-        // Assert
-        let Err(Error::NameConflict(actual)) = actual else {
-            panic!("expected NameConflict, got {actual:?}");
-        };
-        assert_eq!(actual, "web");
-    }
-
-    #[tokio::test]
     async fn update_resource_missing_from_list_returns_sync_invariant_violated() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -508,6 +483,31 @@ mod tests {
             panic!("expected SyncInvariantViolated, got {actual:?}");
         };
         assert_eq!(missing, 1);
+    }
+
+    #[tokio::test]
+    async fn update_resource_of_another_owner_returns_name_conflict() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = vec![config_map("web", "SocksPort 0")];
+        let mut other = live(config_map("web", "SocksPort 0"));
+        other["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
+        other["metadata"]["ownerReferences"][0]["uid"] =
+            json!("7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c");
+
+        // Act
+        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &other).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let Err(Error::NameConflict(actual)) = actual else {
+            panic!("expected NameConflict, got {actual:?}");
+        };
+        assert_eq!(actual, "web");
     }
 
     #[tokio::test]

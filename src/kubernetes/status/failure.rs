@@ -123,208 +123,6 @@ mod tests {
     }
 
     #[test]
-    fn new_bad_request_returns_apply_rejected() {
-        // Arrange
-        let error = Error::Kube(kube::Error::Api(Box::new(Status {
-            code: 400,
-            message: "Secret \"web-key\" is invalid".into(),
-            ..Default::default()
-        })));
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": Secret \"web-key\" is invalid."
-                    .into(),
-                reason: Reason::ApplyRejected,
-            }
-        );
-    }
-
-    #[test]
-    fn new_forbidden_returns_apply_rejected() {
-        // Arrange
-        let error = Error::Kube(kube::Error::Api(Box::new(Status {
-            code: 403,
-            message: "exceeded quota: secrets, requested: count/secrets=1".into(),
-            ..Default::default()
-        })));
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": exceeded quota: secrets, requested: count/secrets=1.".into(),
-                reason: Reason::ApplyRejected,
-            }
-        );
-    }
-
-    #[test]
-    fn new_name_conflict_returns_name_conflict() {
-        // Arrange
-        let error = Error::NameConflict("web-key".into());
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": \"web-key\" already exists and belongs to something else.".into(),
-                reason: Reason::NameConflict,
-            }
-        );
-    }
-
-    #[test]
-    fn new_unprocessable_entity_returns_apply_rejected() {
-        // Arrange
-        let error = Error::Kube(kube::Error::Api(Box::new(Status {
-            code: 422,
-            message: "field is immutable".into(),
-            ..Default::default()
-        })));
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": field is immutable.".into(),
-                reason: Reason::ApplyRejected,
-            }
-        );
-    }
-
-    #[test]
-    fn new_conflict_returns_reconcile_error() {
-        // Arrange
-        let error = Error::Kube(kube::Error::Api(Box::new(Status {
-            code: 409,
-            message: "the object has been modified".into(),
-            ..Default::default()
-        })));
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": the object has been modified."
-                    .into(),
-                reason: Reason::ReconcileError,
-            }
-        );
-    }
-
-    #[test]
-    fn new_internal_server_error_returns_reconcile_error() {
-        // Arrange
-        let error = Error::Kube(kube::Error::Api(Box::new(Status {
-            code: 500,
-            message: "failed calling webhook".into(),
-            ..Default::default()
-        })));
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": failed calling webhook.".into(),
-                reason: Reason::ReconcileError,
-            }
-        );
-    }
-
-    #[test]
-    fn new_non_kube_error_returns_reconcile_error() {
-        // Arrange
-        let error = Error::MissingObjectKey("uid");
-
-        // Act
-        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile Secret \"web-key\": missing object key: uid.".into(),
-                reason: Reason::ReconcileError,
-            }
-        );
-    }
-
-    #[test]
-    fn is_transient_reconcile_error_returns_true() {
-        // Arrange
-        let failure = Failure {
-            error: Error::MissingObjectKey("uid"),
-            problem: Problem {
-                message: "Failed to reconcile Secret \"web-key\": missing object key: uid.".into(),
-                reason: Reason::ReconcileError,
-            },
-        };
-
-        // Act
-        let actual = failure.is_transient();
-
-        // Assert
-        assert!(actual);
-    }
-
-    #[test]
-    fn is_transient_apply_rejected_returns_false() {
-        // Arrange
-        let failure = Failure {
-            error: Error::MissingObjectKey("uid"),
-            problem: Problem {
-                message: "Failed to reconcile Secret \"web-key\": field is immutable.".into(),
-                reason: Reason::ApplyRejected,
-            },
-        };
-
-        // Act
-        let actual = failure.is_transient();
-
-        // Assert
-        assert!(!actual);
-    }
-
-    #[test]
-    fn is_reported_same_reason_and_generation_returns_true() {
-        // Arrange
-        let failure = server_error();
-        let conditions = [condition(
-            "Ready",
-            "False",
-            "ReconcileError",
-            "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.",
-        )];
-
-        // Act
-        let actual = failure.is_reported(&conditions, Some(1));
-
-        // Assert
-        assert!(actual);
-    }
-
-    #[test]
     fn is_reported_new_generation_returns_false() {
         // Arrange
         let failure = server_error();
@@ -358,5 +156,207 @@ mod tests {
 
         // Assert
         assert!(!actual);
+    }
+
+    #[test]
+    fn is_reported_same_reason_and_generation_returns_true() {
+        // Arrange
+        let failure = server_error();
+        let conditions = [condition(
+            "Ready",
+            "False",
+            "ReconcileError",
+            "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.",
+        )];
+
+        // Act
+        let actual = failure.is_reported(&conditions, Some(1));
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn is_transient_apply_rejected_returns_false() {
+        // Arrange
+        let failure = Failure {
+            error: Error::MissingObjectKey("uid"),
+            problem: Problem {
+                message: "Failed to reconcile Secret \"web-key\": field is immutable.".into(),
+                reason: Reason::ApplyRejected,
+            },
+        };
+
+        // Act
+        let actual = failure.is_transient();
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn is_transient_reconcile_error_returns_true() {
+        // Arrange
+        let failure = Failure {
+            error: Error::MissingObjectKey("uid"),
+            problem: Problem {
+                message: "Failed to reconcile Secret \"web-key\": missing object key: uid.".into(),
+                reason: Reason::ReconcileError,
+            },
+        };
+
+        // Act
+        let actual = failure.is_transient();
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn new_bad_request_returns_apply_rejected() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 400,
+            message: "Secret \"web-key\" is invalid".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": Secret \"web-key\" is invalid."
+                    .into(),
+                reason: Reason::ApplyRejected,
+            }
+        );
+    }
+
+    #[test]
+    fn new_conflict_returns_reconcile_error() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 409,
+            message: "the object has been modified".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": the object has been modified."
+                    .into(),
+                reason: Reason::ReconcileError,
+            }
+        );
+    }
+
+    #[test]
+    fn new_forbidden_returns_apply_rejected() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 403,
+            message: "exceeded quota: secrets, requested: count/secrets=1".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": exceeded quota: secrets, requested: count/secrets=1.".into(),
+                reason: Reason::ApplyRejected,
+            }
+        );
+    }
+
+    #[test]
+    fn new_internal_server_error_returns_reconcile_error() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 500,
+            message: "failed calling webhook".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": failed calling webhook.".into(),
+                reason: Reason::ReconcileError,
+            }
+        );
+    }
+
+    #[test]
+    fn new_name_conflict_returns_name_conflict() {
+        // Arrange
+        let error = Error::NameConflict("web-key".into());
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": \"web-key\" already exists and belongs to something else.".into(),
+                reason: Reason::NameConflict,
+            }
+        );
+    }
+
+    #[test]
+    fn new_non_kube_error_returns_reconcile_error() {
+        // Arrange
+        let error = Error::MissingObjectKey("uid");
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": missing object key: uid.".into(),
+                reason: Reason::ReconcileError,
+            }
+        );
+    }
+
+    #[test]
+    fn new_unprocessable_entity_returns_apply_rejected() {
+        // Arrange
+        let error = Error::Kube(kube::Error::Api(Box::new(Status {
+            code: 422,
+            message: "field is immutable".into(),
+            ..Default::default()
+        })));
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": field is immutable.".into(),
+                reason: Reason::ApplyRejected,
+            }
+        );
     }
 }

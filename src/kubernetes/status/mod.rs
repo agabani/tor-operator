@@ -356,49 +356,6 @@ mod tests {
     ];
 
     #[test]
-    fn conditions_without_problems_returns_ready_true() {
-        // Arrange
-        let problems = [];
-
-        // Act
-        let actual = conditions(
-            &problems,
-            "Deployment \"web\" has 1/1 available replicas.",
-            Some(1),
-            Timestamp::from_second(1).unwrap(),
-        );
-
-        // Assert
-        assert_eq!(
-            actual,
-            vec![condition(
-                "Ready",
-                "True",
-                "Ready",
-                "Deployment \"web\" has 1/1 available replicas."
-            )]
-        );
-    }
-
-    #[test]
-    fn conditions_progressing_returns_ready_unknown_and_reconciling() {
-        // Arrange
-        let problems = [Problem::new(Reason::RolloutInProgress, "Rolling out.")];
-
-        // Act
-        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
-
-        // Assert
-        assert_eq!(
-            actual,
-            vec![
-                condition("Ready", "Unknown", "RolloutInProgress", "Rolling out."),
-                condition("Reconciling", "True", "RolloutInProgress", "Rolling out."),
-            ]
-        );
-    }
-
-    #[test]
     fn conditions_blocked_returns_ready_false_and_reconciling() {
         // Arrange
         let problems = [Problem::new(Reason::OnionKeyNotFound, "Not found.")];
@@ -417,9 +374,12 @@ mod tests {
     }
 
     #[test]
-    fn conditions_stalled_returns_ready_false_and_stalled() {
+    fn conditions_equally_severe_problems_returns_the_first() {
         // Arrange
-        let problems = [Problem::new(Reason::TorrcTemplateInvalid, "Invalid.")];
+        let problems = [
+            Problem::new(Reason::OnionKeyNotFound, "First."),
+            Problem::new(Reason::Unavailable, "Second."),
+        ];
 
         // Act
         let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
@@ -428,8 +388,31 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                condition("Ready", "False", "TorrcTemplateInvalid", "Invalid."),
-                condition("Stalled", "True", "TorrcTemplateInvalid", "Invalid."),
+                condition("Ready", "False", "OnionKeyNotFound", "First. Also: Second."),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "First. Also: Second."
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_progressing_returns_ready_unknown_and_reconciling() {
+        // Arrange
+        let problems = [Problem::new(Reason::RolloutInProgress, "Rolling out.")];
+
+        // Act
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                condition("Ready", "Unknown", "RolloutInProgress", "Rolling out."),
+                condition("Reconciling", "True", "RolloutInProgress", "Rolling out."),
             ]
         );
     }
@@ -462,6 +445,24 @@ mod tests {
                     "TorrcTemplateInvalid",
                     "Template invalid. Also: Key missing. Rolling out."
                 ),
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_stalled_returns_ready_false_and_stalled() {
+        // Arrange
+        let problems = [Problem::new(Reason::TorrcTemplateInvalid, "Invalid.")];
+
+        // Act
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                condition("Ready", "False", "TorrcTemplateInvalid", "Invalid."),
+                condition("Stalled", "True", "TorrcTemplateInvalid", "Invalid."),
             ]
         );
     }
@@ -503,44 +504,28 @@ mod tests {
     }
 
     #[test]
-    fn conditions_equally_severe_problems_returns_the_first() {
+    fn conditions_without_problems_returns_ready_true() {
         // Arrange
-        let problems = [
-            Problem::new(Reason::OnionKeyNotFound, "First."),
-            Problem::new(Reason::Unavailable, "Second."),
-        ];
+        let problems = [];
 
         // Act
-        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
+        let actual = conditions(
+            &problems,
+            "Deployment \"web\" has 1/1 available replicas.",
+            Some(1),
+            Timestamp::from_second(1).unwrap(),
+        );
 
         // Assert
         assert_eq!(
             actual,
-            vec![
-                condition("Ready", "False", "OnionKeyNotFound", "First. Also: Second."),
-                condition(
-                    "Reconciling",
-                    "True",
-                    "OnionKeyNotFound",
-                    "First. Also: Second."
-                ),
-            ]
+            vec![condition(
+                "Ready",
+                "True",
+                "Ready",
+                "Deployment \"web\" has 1/1 available replicas."
+            )]
         );
-    }
-
-    #[test]
-    fn reason_declaration_order_returns_every_reason() {
-        // Arrange
-        let reasons = REASONS;
-
-        // Act
-        let actual = reasons
-            .iter()
-            .map(|reason| *reason as usize)
-            .collect::<Vec<_>>();
-
-        // Assert
-        assert_eq!(actual, (0..reasons.len()).collect::<Vec<_>>());
     }
 
     #[test]
@@ -562,5 +547,20 @@ mod tests {
                 .map(|reason| format!("{reason:?}"))
                 .collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn reason_declaration_order_returns_every_reason() {
+        // Arrange
+        let reasons = REASONS;
+
+        // Act
+        let actual = reasons
+            .iter()
+            .map(|reason| *reason as usize)
+            .collect::<Vec<_>>();
+
+        // Assert
+        assert_eq!(actual, (0..reasons.len()).collect::<Vec<_>>());
     }
 }

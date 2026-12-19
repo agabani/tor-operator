@@ -187,49 +187,6 @@ mod tests {
     }
 
     #[test]
-    fn conditions_onion_key_not_found_and_onion_keys_pending_returns_ready_false_with_both_problems()
-     {
-        // Arrange
-        let state = State {
-            applied: Ok(Applied {
-                onion_balance: None,
-                onion_balance_onion_key: Err(Problem::new(
-                    Reason::OnionKeyNotFound,
-                    "OnionKey \"shop-key\" was not found.",
-                )),
-                onion_service_onion_keys: Err(Problem::new(
-                    Reason::OnionServicesPending,
-                    "Waiting for OnionKey \"shop-0\" to be generated.",
-                )),
-                onion_services: vec![],
-            }),
-        };
-        let object = tor_ingress();
-
-        // Act
-        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
-
-        // Assert
-        assert_eq!(
-            actual,
-            vec![
-                condition(
-                    "Ready",
-                    "False",
-                    "OnionKeyNotFound",
-                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
-                ),
-                condition(
-                    "Reconciling",
-                    "True",
-                    "OnionKeyNotFound",
-                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
-                ),
-            ]
-        );
-    }
-
-    #[test]
     fn conditions_onion_balance_pending_with_ready_onion_services_returns_ready_unknown_with_both()
     {
         // Arrange
@@ -269,6 +226,49 @@ mod tests {
                     "True",
                     "OnionBalancePending",
                     "OnionBalance \"shop\" is being created. 1 OnionService: 1 Ready."
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn conditions_onion_key_not_found_and_onion_keys_pending_returns_ready_false_with_both_problems()
+     {
+        // Arrange
+        let state = State {
+            applied: Ok(Applied {
+                onion_balance: None,
+                onion_balance_onion_key: Err(Problem::new(
+                    Reason::OnionKeyNotFound,
+                    "OnionKey \"shop-key\" was not found.",
+                )),
+                onion_service_onion_keys: Err(Problem::new(
+                    Reason::OnionServicesPending,
+                    "Waiting for OnionKey \"shop-0\" to be generated.",
+                )),
+                onion_services: vec![],
+            }),
+        };
+        let object = tor_ingress();
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                condition(
+                    "Ready",
+                    "False",
+                    "OnionKeyNotFound",
+                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
                 ),
             ]
         );
