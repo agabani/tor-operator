@@ -3,24 +3,21 @@ use std::collections::BTreeMap;
 use k8s_openapi::{
     api::{
         apps::v1::{Deployment, DeploymentSpec},
-        autoscaling::v2::{
-            CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec,
-        },
+        autoscaling::v2::HorizontalPodAutoscaler,
         core::v1::{
             ConfigMap, Container, PodTemplateSpec, Service, ServicePort, ServiceSpec, Volume,
         },
     },
     apimachinery::pkg::{apis::meta::v1::LabelSelector, util::intstr::IntOrString},
 };
-use kube::{Resource, core::ObjectMeta};
+use kube::core::ObjectMeta;
 
 use super::{controller::Config, crd::TorProxy};
 use crate::{
     Result,
     commands::internal::tor_run,
     kubernetes::{
-        Annotations, Labels, Resource as KubernetesResource, SelectorLabels, config_map_volume,
-        empty_dir_volume,
+        Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod_layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, RUN_TOR_MOUNT,
             RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
@@ -178,32 +175,20 @@ pub(super) fn generate_horizontal_pod_autoscaler(
     object: &TorProxy,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<Option<HorizontalPodAutoscaler>> {
-    let Some(horizontal_pod_autoscaler) = object.spec.horizontal_pod_autoscaler.as_ref() else {
-        return Ok(None);
-    };
-    Ok(Some(HorizontalPodAutoscaler {
+) -> Option<HorizontalPodAutoscaler> {
+    let autoscaler = object.spec.horizontal_pod_autoscaler.as_ref()?;
+    let settings = &autoscaler.settings;
+
+    Some(HorizontalPodAutoscaler {
         metadata: ObjectMeta {
             name: Some(object.horizontal_pod_autoscaler_name().into()),
-            annotations: Some(
-                annotations.merged_with(object.horizontal_pod_autoscaler_annotations()),
-            ),
-            labels: Some(labels.merged_with(object.horizontal_pod_autoscaler_labels())),
+            annotations: Some(annotations.merged_with(settings.annotations.as_ref())),
+            labels: Some(labels.merged_with(settings.labels.as_ref())),
             ..Default::default()
         },
-        spec: Some(HorizontalPodAutoscalerSpec {
-            behavior: horizontal_pod_autoscaler.behavior.clone(),
-            max_replicas: horizontal_pod_autoscaler.max_replicas,
-            metrics: horizontal_pod_autoscaler.metrics.clone(),
-            min_replicas: horizontal_pod_autoscaler.min_replicas,
-            scale_target_ref: CrossVersionObjectReference {
-                api_version: Some(TorProxy::api_version(&()).into()),
-                kind: TorProxy::kind(&()).into(),
-                name: object.try_name()?.into(),
-            },
-        }),
+        spec: Some(settings.spec(object, autoscaler.max_replicas)),
         ..Default::default()
-    }))
+    })
 }
 
 pub(super) fn generate_service(
@@ -253,6 +238,9 @@ pub(super) fn generate_service(
 
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::api::autoscaling::v2::{
+        CrossVersionObjectReference, HorizontalPodAutoscalerSpec,
+    };
 
     use super::*;
     use crate::{
@@ -261,8 +249,9 @@ mod tests {
             TorProxySpecService, TorProxySpecServicePort, TorProxySpecServicePortProtocol,
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            assert_pod_consistent, assert_pod_hardened,
+            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig,
+            Torrc as KubernetesTorrc, TorrcTemplateEngine, assert_pod_consistent,
+            assert_pod_hardened,
         },
     };
 
@@ -515,7 +504,6 @@ SocksPolicy accept *
             spec: TorProxySpec {
                 horizontal_pod_autoscaler: Some(TorProxyHorizontalPodAutoscaler {
                     max_replicas: 5,
-                    min_replicas: Some(2),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -529,7 +517,6 @@ SocksPolicy accept *
             &Annotations::default(),
             &Labels::default(),
         )
-        .unwrap()
         .unwrap();
 
         // Assert
@@ -537,7 +524,6 @@ SocksPolicy accept *
             actual.spec,
             Some(HorizontalPodAutoscalerSpec {
                 max_replicas: 5,
-                min_replicas: Some(2),
                 scale_target_ref: CrossVersionObjectReference {
                     api_version: Some("tor.agabani.co.uk/v1".into()),
                     kind: "TorProxy".into(),
@@ -546,6 +532,44 @@ SocksPolicy accept *
                 ..Default::default()
             })
         );
+    }
+
+    #[test]
+    fn generate_horizontal_pod_autoscaler_user_metadata_returns_it() {
+        // Arrange
+        let user = BTreeMap::from([("team".to_string(), "shop".to_string())]);
+        let autoscaler = TorProxyHorizontalPodAutoscaler {
+            settings: HorizontalPodAutoscalerSettings {
+                annotations: Some(user.clone()),
+                labels: Some(user.clone()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            spec: TorProxySpec {
+                horizontal_pod_autoscaler: Some(autoscaler),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_horizontal_pod_autoscaler(
+            &object,
+            &Annotations::default(),
+            &Labels::default(),
+        )
+        .unwrap()
+        .metadata;
+
+        // Assert
+        assert_eq!(actual.annotations, Some(user));
+        assert_eq!(actual.labels.unwrap()["team"], "shop");
     }
 
     #[test]

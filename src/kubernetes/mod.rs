@@ -74,4 +74,6 @@ pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container
 pub(crate) use tor_env::{tor_env, tor_tmp_dir_mount};
 pub(crate) use vec_get_or_insert::vec_get_or_insert;
 pub(crate) use volumes::{config_map_volume, empty_dir_volume, secret_volume, volume_mount};
-pub(crate) use workload_settings::{ConfigMapSettings, DeploymentSettings};
+pub(crate) use workload_settings::{
+    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings,
+};

@@ -1,13 +1,19 @@
 use std::{collections::BTreeMap, sync::LazyLock};
 
-use k8s_openapi::api::core::v1::{
-    Affinity, Container, LocalObjectReference, PodSecurityContext, PodSpec, Toleration,
-    TopologySpreadConstraint, Volume,
+use k8s_openapi::api::{
+    autoscaling::v2::{
+        CrossVersionObjectReference, HorizontalPodAutoscalerBehavior, HorizontalPodAutoscalerSpec,
+        MetricSpec,
+    },
+    core::v1::{
+        Affinity, Container, LocalObjectReference, PodSecurityContext, PodSpec, Toleration,
+        TopologySpreadConstraint, Volume,
+    },
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{ImageConfig, pod_security_context, tor_operator_init_containers};
+use super::{ImageConfig, Resource, pod_security_context, tor_operator_init_containers};
 
 static CONFIG_MAP_SETTINGS: LazyLock<ConfigMapSettings> = LazyLock::new(ConfigMapSettings::default);
 
@@ -116,9 +122,86 @@ impl DeploymentSettings {
     }
 }
 
+/// Autoscaler settings shared by every resource that can be scaled.
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HorizontalPodAutoscalerSettings {
+    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    pub annotations: Option<BTreeMap<String, String>>,
+
+    /// behavior configures the scaling behavior of the target in both Up and Down directions (scaleUp and scaleDown fields respectively). If not set, the default `HPAScalingRules` for scale up and scale down are used.
+    pub behavior: Option<HorizontalPodAutoscalerBehavior>,
+
+    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    pub labels: Option<BTreeMap<String, String>>,
+
+    /// metrics contains the specifications for which to use to calculate the desired replica count (the maximum replica count across all metrics will be used).  The desired replica count is calculated multiplying the ratio between the target value and the current value by the current number of pods.  Ergo, metrics used must decrease as the pod count is increased, and vice-versa.  See the individual metric source types for more information about how each type of metric must respond. If not set, the default metric will be set to 80% average CPU utilization.
+    pub metrics: Option<Vec<MetricSpec>>,
+
+    /// minReplicas is the lower limit for the number of replicas to which the autoscaler can scale down.  It defaults to 1 pod.  minReplicas is allowed to be 0 if the alpha feature gate `HPAScaleToZero` is enabled and at least one Object or External metric is configured.  Scaling is active as long as at least one metric value is available.
+    pub min_replicas: Option<i32>,
+}
+
+impl HorizontalPodAutoscalerSettings {
+    /// The autoscaler these settings ask for, scaling `target`.
+    #[must_use]
+    pub fn spec<T: Resource>(&self, target: &T, max_replicas: i32) -> HorizontalPodAutoscalerSpec {
+        HorizontalPodAutoscalerSpec {
+            behavior: self.behavior.clone(),
+            max_replicas,
+            metrics: self.metrics.clone(),
+            min_replicas: self.min_replicas,
+            scale_target_ref: CrossVersionObjectReference {
+                api_version: Some(T::api_version(&()).into()),
+                kind: T::kind(&()).into(),
+                name: target.name_any(),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::{api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::ObjectMeta};
+
     use super::*;
+
+    #[test]
+    fn horizontal_pod_autoscaler_spec_every_setting_returns_them() {
+        // Arrange
+        let settings = HorizontalPodAutoscalerSettings {
+            behavior: Some(HorizontalPodAutoscalerBehavior::default()),
+            metrics: Some(vec![MetricSpec::default()]),
+            min_replicas: Some(2),
+            ..Default::default()
+        };
+        let target = Deployment {
+            metadata: ObjectMeta {
+                name: Some("web".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = settings.spec(&target, 5);
+
+        // Assert
+        assert_eq!(
+            actual,
+            HorizontalPodAutoscalerSpec {
+                behavior: settings.behavior,
+                max_replicas: 5,
+                metrics: settings.metrics,
+                min_replicas: Some(2),
+                scale_target_ref: CrossVersionObjectReference {
+                    api_version: Some("apps/v1".into()),
+                    kind: "Deployment".into(),
+                    name: "web".into(),
+                },
+            }
+        );
+    }
 
     #[test]
     fn pod_spec_every_setting_returns_them() {

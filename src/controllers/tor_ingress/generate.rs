@@ -1,7 +1,5 @@
-use k8s_openapi::api::autoscaling::v2::{
-    CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec,
-};
-use kube::{Resource, core::ObjectMeta};
+use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use kube::core::ObjectMeta;
 
 use super::crd::TorIngress;
 use crate::{
@@ -19,9 +17,7 @@ use crate::{
             OnionServiceSpecOnionBalanceOnionKey, OnionServiceSpecOnionKey,
         },
     },
-    kubernetes::{
-        Annotations, ConfigMapSettings, DeploymentSettings, Labels, Resource as KubernetesResource,
-    },
+    kubernetes::{Annotations, ConfigMapSettings, DeploymentSettings, Labels},
 };
 
 pub(super) fn generate_onion_balance(
@@ -190,37 +186,27 @@ pub(super) fn generate_horizontal_pod_autoscaler(
     object: &TorIngress,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<Option<HorizontalPodAutoscaler>> {
-    let Some(horizontal_pod_autoscaler) = object.spec.horizontal_pod_autoscaler.as_ref() else {
-        return Ok(None);
-    };
-    Ok(Some(HorizontalPodAutoscaler {
+) -> Option<HorizontalPodAutoscaler> {
+    let autoscaler = object.spec.horizontal_pod_autoscaler.as_ref()?;
+    let settings = &autoscaler.settings;
+
+    Some(HorizontalPodAutoscaler {
         metadata: ObjectMeta {
             name: Some(object.horizontal_pod_autoscaler_name().into()),
-            annotations: Some(
-                annotations.merged_with(object.horizontal_pod_autoscaler_annotations()),
-            ),
-            labels: Some(labels.merged_with(object.horizontal_pod_autoscaler_labels())),
+            annotations: Some(annotations.merged_with(settings.annotations.as_ref())),
+            labels: Some(labels.merged_with(settings.labels.as_ref())),
             ..Default::default()
         },
-        spec: Some(HorizontalPodAutoscalerSpec {
-            behavior: horizontal_pod_autoscaler.behavior.clone(),
-            max_replicas: horizontal_pod_autoscaler.max_replicas,
-            metrics: horizontal_pod_autoscaler.metrics.clone(),
-            min_replicas: horizontal_pod_autoscaler.min_replicas,
-            scale_target_ref: CrossVersionObjectReference {
-                api_version: Some(TorIngress::api_version(&()).into()),
-                kind: TorIngress::kind(&()).into(),
-                name: object.try_name()?.into(),
-            },
-        }),
+        spec: Some(settings.spec(object, autoscaler.max_replicas)),
         ..Default::default()
-    }))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+
+    use k8s_openapi::api::autoscaling::v2::CrossVersionObjectReference;
 
     use super::*;
     use crate::{
@@ -232,7 +218,7 @@ mod tests {
                 TorIngressSpecOnionServicePort,
             },
         },
-        kubernetes::Object,
+        kubernetes::{HorizontalPodAutoscalerSettings, Object},
         tor::Hostname,
     };
 
@@ -280,7 +266,6 @@ mod tests {
         let mut object = tor_ingress();
         object.spec.horizontal_pod_autoscaler = Some(TorIngressHorizontalPodAutoscaler {
             max_replicas: 5,
-            min_replicas: Some(2),
             ..Default::default()
         });
 
@@ -288,12 +273,11 @@ mod tests {
         let actual =
             generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object))
                 .unwrap()
-                .unwrap()
                 .spec
                 .unwrap();
 
         // Assert
-        assert_eq!((actual.min_replicas, actual.max_replicas), (Some(2), 5));
+        assert_eq!(actual.max_replicas, 5);
         assert_eq!(
             actual.scale_target_ref,
             CrossVersionObjectReference {
@@ -305,14 +289,39 @@ mod tests {
     }
 
     #[test]
+    fn generate_horizontal_pod_autoscaler_user_metadata_returns_it() {
+        // Arrange
+        let user = BTreeMap::from([("team".to_string(), "shop".to_string())]);
+        let autoscaler = TorIngressHorizontalPodAutoscaler {
+            settings: HorizontalPodAutoscalerSettings {
+                annotations: Some(user.clone()),
+                labels: Some(user.clone()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut object = tor_ingress();
+        object.spec.horizontal_pod_autoscaler = Some(autoscaler);
+
+        // Act
+        let actual =
+            generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object))
+                .unwrap()
+                .metadata;
+
+        // Assert
+        assert_eq!(actual.annotations, Some(user));
+        assert_eq!(actual.labels.unwrap()["team"], "shop");
+    }
+
+    #[test]
     fn generate_horizontal_pod_autoscaler_without_spec_returns_none() {
         // Arrange
         let object = tor_ingress();
 
         // Act
         let actual =
-            generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object))
-                .unwrap();
+            generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object));
 
         // Assert
         assert!(actual.is_none());
