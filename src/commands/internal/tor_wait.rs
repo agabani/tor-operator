@@ -29,15 +29,9 @@ mod tests {
     };
 
     use super::*;
-    use crate::commands::internal::tor_check::{TorCheckArgsCondition, TorCheckArgsTorControlPort};
-
-    const AUTHENTICATED: &str = concat!(
-        "250-PROTOCOLINFO 1\r\n",
-        "250-AUTH METHODS=NULL\r\n",
-        "250-VERSION Tor=\"0.0.0\"\r\n",
-        "250 OK\r\n",
-        "250 OK\r\n",
-    );
+    use crate::commands::internal::tor_check::{
+        TorCheckArgsCondition, TorCheckArgsTorControlPort, tests::AUTHENTICATED,
+    };
 
     #[tokio::test]
     async fn run_bootstrapping_then_bootstrapped_returns_success() {

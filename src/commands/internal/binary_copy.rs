@@ -63,24 +63,17 @@ fn set_executable(_path: &Path) -> impl Future<Output = io::Result<()>> {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::PathBuf};
+    use std::fs;
 
     use super::*;
-
-    fn directory(name: &str) -> PathBuf {
-        let directory =
-            env::temp_dir().join(format!("tor-operator-binary-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&directory);
-        fs::create_dir_all(&directory).unwrap();
-        directory
-    }
+    use crate::temp_dir::TempDir;
 
     #[tokio::test]
     async fn copy_file_destination_exists_returns_replaced() {
         // Arrange
-        let directory = directory("destination-exists");
-        let source = directory.join("source");
-        let destination = directory.join("destination");
+        let dir = TempDir::new("binary-copy-destination-exists");
+        let source = dir.0.join("source");
+        let destination = dir.0.join("destination");
         fs::write(&source, b"new").unwrap();
         fs::write(&destination, b"old").unwrap();
 
@@ -90,16 +83,15 @@ mod tests {
         // Assert
         let actual = fs::read(&destination).unwrap();
         assert_eq!(actual, b"new");
-        assert!(!directory.join("destination.tmp").exists());
-        fs::remove_dir_all(&directory).unwrap();
+        assert!(!dir.0.join("destination.tmp").exists());
     }
 
     #[tokio::test]
     async fn copy_file_source_missing_returns_not_found() {
         // Arrange
-        let directory = directory("source-missing");
-        let source = directory.join("source");
-        let destination = directory.join("destination");
+        let dir = TempDir::new("binary-copy-source-missing");
+        let source = dir.0.join("source");
+        let destination = dir.0.join("destination");
 
         // Act
         let actual = copy_file(&source, &destination).await.unwrap_err().kind();
@@ -107,7 +99,6 @@ mod tests {
         // Assert
         assert_eq!(actual, io::ErrorKind::NotFound);
         assert!(!destination.exists());
-        fs::remove_dir_all(&directory).unwrap();
     }
 
     #[cfg(unix)]
@@ -116,9 +107,9 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
 
         // Arrange
-        let directory = directory("source-not-executable");
-        let source = directory.join("source");
-        let destination = directory.join("destination");
+        let dir = TempDir::new("binary-copy-source-not-executable");
+        let source = dir.0.join("source");
+        let destination = dir.0.join("destination");
         fs::write(&source, b"binary").unwrap();
         fs::set_permissions(&source, fs::Permissions::from_mode(0o600)).unwrap();
 
@@ -128,15 +119,14 @@ mod tests {
         // Assert
         let actual = fs::metadata(&destination).unwrap().permissions().mode() & 0o777;
         assert_eq!(actual, 0o755);
-        fs::remove_dir_all(&directory).unwrap();
     }
 
     #[tokio::test]
     async fn run_destination_directory_missing_returns_failure() {
         // Arrange
-        let directory = directory("run-destination-directory-missing");
+        let dir = TempDir::new("binary-copy-destination-directory-missing");
         let args = BinaryCopyArgs {
-            path: directory.join("missing").join("tor-operator"),
+            path: dir.0.join("missing").join("tor-operator"),
         };
 
         // Act
@@ -144,15 +134,14 @@ mod tests {
 
         // Assert
         assert_eq!(actual, ExitCode::FAILURE);
-        fs::remove_dir_all(&directory).unwrap();
     }
 
     #[tokio::test]
     async fn run_destination_missing_returns_success() {
         // Arrange
-        let directory = directory("run-destination-missing");
+        let dir = TempDir::new("binary-copy-destination-missing");
         let args = BinaryCopyArgs {
-            path: directory.join("tor-operator"),
+            path: dir.0.join("tor-operator"),
         };
 
         // Act
@@ -164,6 +153,5 @@ mod tests {
             fs::metadata(&args.path).unwrap().len(),
             fs::metadata(env::current_exe().unwrap()).unwrap().len()
         );
-        fs::remove_dir_all(&directory).unwrap();
     }
 }
