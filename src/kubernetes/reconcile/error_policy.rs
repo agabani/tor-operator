@@ -2,9 +2,11 @@ use std::sync::Arc;
 
 use kube::runtime::controller::Action;
 
-use crate::Error;
-
-use super::{Context, KubernetesResource, Object};
+use super::Context;
+use crate::{
+    Error,
+    kubernetes::{KubernetesResource, Object},
+};
 
 #[expect(
     clippy::needless_pass_by_value,

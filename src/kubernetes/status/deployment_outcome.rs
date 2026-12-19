@@ -2,10 +2,11 @@ use k8s_openapi::{
     api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
 };
 
-use super::{Problem, Reason, ResourceName, conditions, sanitize::sanitize};
+use super::{Problem, Reason, conditions, sanitize::sanitize};
+use crate::kubernetes::ResourceName;
 
 /// What the Kubernetes API sets `progressDeadlineSeconds` to when it is unset.
-pub(super) const DEFAULT_PROGRESS_DEADLINE_SECONDS: i32 = 600;
+pub(crate) const DEFAULT_PROGRESS_DEADLINE_SECONDS: i32 = 600;
 
 const NEW_RS_AVAILABLE_REASON: &str = "NewReplicaSetAvailable";
 const TIMED_OUT_REASON: &str = "ProgressDeadlineExceeded";

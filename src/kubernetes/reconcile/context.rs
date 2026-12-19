@@ -1,8 +1,7 @@
 use kube::{Client, core::NamespaceResourceScope, runtime::events::Recorder};
 
-use crate::telemetry::metrics::Metrics;
-
-use super::{Api, ErrorBackoff, ResourceNamespace};
+use super::{Api, ErrorBackoff};
+use crate::{kubernetes::ResourceNamespace, telemetry::metrics::Metrics};
 
 /// What a controller's reconciler and error policy share between runs.
 pub(crate) struct Context<C = ()> {

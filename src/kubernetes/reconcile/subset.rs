@@ -1,6 +1,6 @@
 use k8s_openapi::ByteString;
 
-use super::deployment_outcome::DEFAULT_PROGRESS_DEADLINE_SECONDS;
+use crate::kubernetes::status::DEFAULT_PROGRESS_DEADLINE_SECONDS;
 
 pub(crate) trait Subset {
     fn is_subset(&self, superset: &Self) -> bool;

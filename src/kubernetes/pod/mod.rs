@@ -1,0 +1,24 @@
+//! What the operator puts in the pods it makes.
+
+#[cfg(test)]
+mod check;
+mod container_security_context;
+mod image_config;
+pub(crate) mod layout;
+mod security_context;
+mod tor_container;
+mod tor_container_probe;
+mod tor_env;
+mod vec_get_or_insert;
+mod volumes;
+
+#[cfg(test)]
+pub(crate) use check::{assert_pod_consistent, assert_pod_hardened};
+pub(crate) use container_security_context::{read_only_root_filesystem, secure_containers};
+pub(crate) use image_config::ImageConfig;
+pub(crate) use security_context::pod_security_context;
+pub(crate) use tor_container::{tor_container, tor_operator_init_containers};
+pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
+pub(crate) use tor_env::{tor_env, tor_tmp_dir_mount};
+pub(crate) use vec_get_or_insert::vec_get_or_insert;
+pub(crate) use volumes::{config_map_volume, empty_dir_volume, secret_volume, volume_mount};

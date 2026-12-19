@@ -12,6 +12,16 @@
 //! This follows the Flux and kstatus conventions: `Reconciling` and `Stalled`
 //! are only present when `True`.
 
+mod conditions_ext;
+mod deployment_outcome;
+mod error_message;
+mod failure;
+mod publish_event;
+mod readiness;
+mod ready_event;
+mod sanitize;
+mod truncate;
+
 use std::cmp::Reverse;
 
 use k8s_openapi::{
@@ -20,6 +30,13 @@ use k8s_openapi::{
 };
 
 use crate::tor::TorrcTemplateError;
+
+pub(crate) use conditions_ext::ConditionsExt;
+pub(crate) use deployment_outcome::{DEFAULT_PROGRESS_DEADLINE_SECONDS, deployment_conditions};
+pub(crate) use failure::Failure;
+pub(crate) use publish_event::publish_event;
+pub(crate) use readiness::{Readiness, readiness};
+pub(crate) use ready_event::ReadyEvent;
 
 pub(crate) const READY: &str = "Ready";
 pub(super) const RECONCILING: &str = "Reconciling";
@@ -231,7 +248,7 @@ impl From<&TorrcTemplateError> for Problem {
 /// no problems, otherwise appended after them. Empty for nothing.
 ///
 /// Merge the result into the stored conditions with
-/// [`ConditionsExt::merge_from`](super::ConditionsExt::merge_from) so that
+/// [`ConditionsExt::merge_from`](ConditionsExt::merge_from) so that
 /// `lastTransitionTime` only changes when a condition's status changes.
 #[must_use]
 pub(crate) fn conditions(

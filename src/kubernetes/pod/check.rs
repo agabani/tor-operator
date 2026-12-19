@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, path::Path};
 
 use k8s_openapi::api::core::v1::{ConfigMap, Container, PodSpec, Secret, Volume};
 
-use super::pod_layout::TOR_TMP_DIR_ENV;
+use super::layout::TOR_TMP_DIR_ENV;
 
 /// Panics, naming the mismatch, unless every volume the pod mounts exists, every
 /// key it projects from `config_maps` or `secrets` exists, and every absolute

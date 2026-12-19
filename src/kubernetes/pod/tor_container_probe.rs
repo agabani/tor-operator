@@ -1,6 +1,6 @@
 use k8s_openapi::api::core::v1::{ExecAction, Probe};
 
-use super::pod_layout::TOR_OPERATOR_BINARY as TOR_OPERATOR;
+use super::layout::TOR_OPERATOR_BINARY;
 
 /// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
 pub(crate) fn tor_container_liveness_probe(value: Option<Probe>) -> Probe {
@@ -25,7 +25,7 @@ fn tor_check_probe(value: Option<Probe>, condition: &str, failure_threshold: i32
 
     value.exec = Some(ExecAction {
         command: Some(vec![
-            TOR_OPERATOR.to_string(),
+            TOR_OPERATOR_BINARY.to_string(),
             "internal".to_string(),
             "tor".to_string(),
             "check".to_string(),
@@ -48,7 +48,7 @@ mod tests {
         commands::internal::tor_check::{
             TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort,
         },
-        kubernetes::pod_layout::{CONTROL_PORT, CONTROL_SOCKET},
+        kubernetes::pod::layout::{CONTROL_PORT, CONTROL_SOCKET},
     };
     use k8s_openapi::api::core::v1::{ExecAction, Probe, TCPSocketAction};
     use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;

@@ -2,9 +2,12 @@ use std::collections::BTreeMap;
 
 use kube::core::ObjectList;
 
-use crate::{Error, Result, telemetry::metrics::Metrics};
-
-use super::{KubernetesResource, Object, ResourceName, ResourceNameBuf, subset::Subset};
+use super::Subset;
+use crate::{
+    Error, Result,
+    kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf},
+    telemetry::metrics::Metrics,
+};
 
 pub(crate) struct Api<K> {
     api: kube::Api<K>,

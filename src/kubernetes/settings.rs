@@ -13,7 +13,10 @@ use k8s_openapi::api::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{ImageConfig, KubernetesResource, pod_security_context, tor_operator_init_containers};
+use super::{
+    ImageConfig, KubernetesResource,
+    pod::{pod_security_context, tor_operator_init_containers},
+};
 
 static CONFIG_MAP_SETTINGS: LazyLock<ConfigMapSettings> = LazyLock::new(ConfigMapSettings::default);
 

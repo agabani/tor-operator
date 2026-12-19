@@ -4,18 +4,18 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::{Condition, OwnerReference};
 use kube::api::{DeleteParams, ListParams, Patch, PatchParams};
 
 use super::{
-    Labels, Readiness, SelectorLabels,
+    KubernetesResource, Labels, SelectorLabels,
     constants::{
         APP_KUBERNETES_IO_COMPONENT_KEY, APP_KUBERNETES_IO_INSTANCE_KEY,
         APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE,
         APP_KUBERNETES_IO_NAME_KEY, APP_KUBERNETES_IO_NAME_VALUE, TOR_AGABANI_CO_UK_OWNED_BY_KEY,
         TOR_AGABANI_CO_UK_PART_OF_KEY,
     },
-    readiness,
-    resource::KubernetesResource,
 };
-
-use crate::{Error, Result};
+use crate::{
+    Error, Result,
+    kubernetes::{Readiness, readiness},
+};
 
 /// One of the operator's own kinds, which has a status and owns other resources.
 pub trait Object: kube::ResourceExt<DynamicType = ()> {

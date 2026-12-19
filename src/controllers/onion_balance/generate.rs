@@ -15,7 +15,7 @@ use crate::{
     controllers::onion_key::OnionKey,
     kubernetes::{
         Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
-        pod_layout::{
+        pod::layout::{
             CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE,
             ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_TMP_VOLUME,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,

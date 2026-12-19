@@ -1,11 +1,29 @@
+//! What identifies a resource: its name, its owner, and the metadata the operator gives it.
+
+mod annotations;
+mod constants;
+mod labels;
+mod name;
+mod namespace;
+mod object;
+mod owned_watcher_config;
+mod selector_labels;
+mod uid;
+
 use std::fmt::Debug;
 
 use crate::{Error, Result};
 
-use super::{
-    Object, ResourceName, ResourceNamespace, ResourceUid,
-    constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE},
-};
+pub(crate) use annotations::{Annotation, Annotations};
+pub(crate) use labels::Labels;
+pub(crate) use name::{ResourceName, ResourceNameBuf};
+pub(crate) use namespace::ResourceNamespace;
+pub(crate) use object::Object;
+pub(crate) use owned_watcher_config::owned_watcher_config;
+pub(crate) use selector_labels::SelectorLabels;
+pub(crate) use uid::ResourceUid;
+
+use constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE};
 
 /// Anything the operator reads or applies: its own kinds, and Kubernetes' such as a Deployment.
 pub trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
