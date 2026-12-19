@@ -158,9 +158,7 @@ async fn reconcile_config_map(
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
     let config_map = generate_config_map(object, annotations, labels, torrc, config_yaml);
-    api.sync(object, [((), config_map)].into())
-        .await
-        .map_err(failed)?;
+    api.sync(object, vec![config_map]).await.map_err(failed)?;
     Ok(())
 }
 
@@ -182,11 +180,8 @@ async fn reconcile_deployment(
         selector_labels,
         onion_key,
     );
-    let mut deployments = api
-        .sync(object, [((), deployment)].into())
-        .await
-        .map_err(failed)?;
-    Ok(deployments.remove(&()))
+    let mut deployments = api.sync(object, vec![deployment]).await.map_err(failed)?;
+    Ok(deployments.pop())
 }
 
 async fn reconcile_onion_balance(

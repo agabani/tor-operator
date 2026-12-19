@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use kube::core::ObjectList;
 
@@ -141,86 +141,71 @@ where
     R::Spec: Subset,
 {
     /// Applies `resources`, makes `object` their owner, and deletes the others it owns.
+    ///
+    /// Returns what is live now, in the order of `resources`.
     #[tracing::instrument(skip_all)]
-    pub(crate) async fn sync<O, I>(
-        &self,
-        object: &O,
-        resources: HashMap<I, R>,
-    ) -> Result<HashMap<I, R>>
+    pub(crate) async fn sync<O>(&self, object: &O, resources: Vec<R>) -> Result<Vec<R>>
     where
-        I: PartialEq + Eq + std::hash::Hash,
         O: Object + Resource,
     {
-        let (results, delete) = self.update(object, resources).await?;
-        self.delete_many(object, delete).await?;
-        Ok(results)
+        let (applied, others) = self.update(object, resources).await?;
+        self.delete_many(object, others).await?;
+        Ok(applied)
     }
 
-    /// Applies `resources`, makes `object` their owner, and also returns the others it owns.
+    /// Like [`Self::sync`], but also returns the others instead of deleting them.
     #[tracing::instrument(skip_all)]
-    pub(crate) async fn update<O, I>(
-        &self,
-        object: &O,
-        resources: HashMap<I, R>,
-    ) -> Result<(HashMap<I, R>, Vec<R>)>
+    pub(crate) async fn update<O>(&self, object: &O, resources: Vec<R>) -> Result<(Vec<R>, Vec<R>)>
     where
-        I: PartialEq + Eq + std::hash::Hash,
         O: Object + Resource,
     {
-        let mut resources = resources
+        let resources = resources
             .into_iter()
-            .map(|(identifier, resource)| {
-                let resource_name = ResourceNameBuf::from(resource.try_name()?);
-                resource
-                    .try_with_owner(object)
-                    .map(|resource| (resource_name, (identifier, resource)))
-            })
-            .collect::<Result<HashMap<ResourceNameBuf, (I, R)>>>()?;
+            .map(|resource| resource.try_with_owner(object))
+            .collect::<Result<Vec<_>>>()?;
 
-        futures::future::try_join_all(resources.iter().map(
-            move |(resource_name, (_, resource))| async {
-                match self.get_opt(resource_name.as_name()).await? {
-                    Some(api_resource) if !api_resource.belongs_to(object)? => {
-                        Err(Error::NameConflict(api_resource.name_any()))
-                    }
-                    Some(api_resource)
-                        if resource.spec().is_subset(api_resource.spec())
-                            && resource.meta().is_subset(api_resource.meta()) =>
-                    {
-                        Ok(())
-                    }
-                    _ => self.patch(object, resource).await,
+        futures::future::try_join_all(resources.iter().map(async |resource| {
+            match self.get_opt(resource.try_name()?).await? {
+                Some(live) if !live.belongs_to(object)? => {
+                    Err(Error::NameConflict(live.name_any()))
                 }
-            },
-        ))
+                Some(live)
+                    if resource.spec().is_subset(live.spec())
+                        && resource.meta().is_subset(live.meta()) =>
+                {
+                    Ok(())
+                }
+                _ => self.patch(object, resource).await,
+            }
+        }))
         .await?;
 
-        let mut patched = HashMap::new();
-        let mut deprecated = Vec::new();
+        let mut owned = self
+            .list(object)
+            .await?
+            .into_iter()
+            .map(|live| Ok((live.try_name()?.into(), live)))
+            .collect::<Result<BTreeMap<ResourceNameBuf, _>>>()?;
 
-        for api_resource in self.list(object).await? {
-            if let Some((identifier, _)) = resources.remove(api_resource.try_name()?.as_str()) {
-                patched.insert(identifier, api_resource);
-            } else {
-                deprecated.push(api_resource);
-            }
+        let mut applied = Vec::with_capacity(resources.len());
+        for resource in &resources {
+            applied.extend(owned.remove(resource.try_name()?.as_str()));
         }
 
-        if !resources.is_empty() {
-            return Err(Error::SyncInvariantViolated(resources.len()));
+        let missing = resources.len() - applied.len();
+        if missing > 0 {
+            return Err(Error::SyncInvariantViolated(missing));
         }
 
-        Ok((patched, deprecated))
+        Ok((applied, owned.into_values().collect()))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use hyper::{Method, StatusCode};
     use k8s_openapi::api::core::v1::ConfigMap;
-    use kube::core::ObjectMeta;
+    use kube::{ResourceExt, core::ObjectMeta};
     use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};
 
@@ -232,6 +217,8 @@ mod tests {
     };
 
     const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
+    const CONFIG_MAP_2: &str = "/api/v1/namespaces/shop/configmaps/web-2";
+    const CONFIG_MAP_10: &str = "/api/v1/namespaces/shop/configmaps/web-10";
     const CONFIG_MAP_APPLY: &str =
         "/api/v1/namespaces/shop/configmaps/web?&force=true&fieldManager=tor-operator";
     const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11";
@@ -298,7 +285,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 9050"))]);
+        let resources = vec![config_map("web", "SocksPort 9050")];
 
         // Act
         let (actual, patch) = tokio::join!(api.sync(&owner, resources), async {
@@ -317,7 +304,7 @@ mod tests {
 
         // Assert
         assert_eq!(patch["data"]["torrc"], "SocksPort 9050");
-        assert_eq!(torrc(&actual.unwrap()[&()]), "SocksPort 9050");
+        assert_eq!(torrc(&actual.unwrap()[0]), "SocksPort 9050");
     }
 
     #[tokio::test]
@@ -326,7 +313,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
         let live = live(config_map("web", "SocksPort 0"));
 
         // Act
@@ -337,7 +324,7 @@ mod tests {
         });
 
         // Assert
-        assert_eq!(torrc(&actual.unwrap()[&()]), "SocksPort 0");
+        assert_eq!(torrc(&actual.unwrap()[0]), "SocksPort 0");
     }
 
     #[tokio::test]
@@ -346,7 +333,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
         let empty = live(ConfigMap {
             data: None,
             ..config_map("web", "")
@@ -361,7 +348,33 @@ mod tests {
         });
 
         // Assert
-        assert_eq!(torrc(&actual.unwrap()[&()]), "SocksPort 0");
+        assert_eq!(torrc(&actual.unwrap()[0]), "SocksPort 0");
+    }
+
+    #[tokio::test]
+    async fn sync_several_resources_returns_them_in_the_order_given() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = vec![
+            config_map("web-2", "SocksPort 0"),
+            config_map("web-10", "SocksPort 0"),
+        ];
+        let second = live(config_map("web-2", "SocksPort 0"));
+        let tenth = live(config_map("web-10", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP_2, &second).await;
+            api_server.ok(Method::GET, CONFIG_MAP_10, &tenth).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&tenth, &second]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let actual: Vec<_> = actual.unwrap().iter().map(ResourceExt::name_any).collect();
+        assert_eq!(actual, ["web-2", "web-10"]);
     }
 
     #[tokio::test]
@@ -370,7 +383,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
         let stale = live(config_map("stale", "SocksPort 0"));
 
         // Act
@@ -389,7 +402,7 @@ mod tests {
         // Assert
         let actual = actual.unwrap();
         assert_eq!(actual.len(), 1);
-        assert_eq!(actual[&()].metadata.name.as_deref(), Some("web"));
+        assert_eq!(actual[0].metadata.name.as_deref(), Some("web"));
     }
 
     #[tokio::test]
@@ -401,7 +414,7 @@ mod tests {
         let stale = live(config_map("stale", "SocksPort 0"));
 
         // Act
-        let (actual, ()) = tokio::join!(api.sync(&owner, HashMap::<(), _>::new()), async {
+        let (actual, ()) = tokio::join!(api.sync(&owner, Vec::new()), async {
             api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
             api_server
                 .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
@@ -410,7 +423,7 @@ mod tests {
         });
 
         // Assert
-        assert!(actual.unwrap().is_empty());
+        assert_eq!(actual.unwrap(), []);
     }
 
     #[tokio::test]
@@ -419,7 +432,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
         let mut orphan = json!(config_map("web", "SocksPort 0"));
         orphan["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
 
@@ -433,7 +446,7 @@ mod tests {
 
         // Assert
         let (actual, _) = actual.unwrap();
-        assert!(actual[&()].belongs_to(&owner).unwrap());
+        assert!(actual[0].belongs_to(&owner).unwrap());
     }
 
     #[tokio::test]
@@ -442,7 +455,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
         let mut other = live(config_map("web", "SocksPort 0"));
         other["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
         other["metadata"]["ownerReferences"][0]["uid"] =
@@ -467,7 +480,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
 
         // Act
         let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
@@ -517,7 +530,7 @@ mod tests {
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
-        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let resources = vec![config_map("web", "SocksPort 0")];
         let unmanaged = json!(config_map("web", "SocksPort 0"));
 
         // Act

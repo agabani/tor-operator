@@ -1,4 +1,4 @@
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
 use kube::{Resource, runtime::controller::Action};
@@ -25,7 +25,7 @@ pub(super) struct State {
 pub(super) struct Applied {
     pub(super) onion_balance: Option<OnionBalance>,
     pub(super) onion_balance_onion_key: Result<OnionKey, Problem>,
-    pub(super) onion_service_onion_keys: Result<HashMap<i32, OnionKey>, Problem>,
+    pub(super) onion_service_onion_keys: Result<Vec<OnionKey>, Problem>,
     pub(super) onion_services: Vec<OnionService>,
 }
 
@@ -231,7 +231,7 @@ mod tests {
             applied: Ok(Applied {
                 onion_balance: None,
                 onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Ok(HashMap::new()),
+                onion_service_onion_keys: Ok(Vec::new()),
                 onion_services: vec![OnionService {
                     metadata: ObjectMeta {
                         generation: Some(1),
@@ -480,7 +480,7 @@ mod tests {
                     }),
                 }),
                 onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Ok(HashMap::new()),
+                onion_service_onion_keys: Ok(Vec::new()),
                 onion_services: vec![OnionService {
                     metadata: ObjectMeta {
                         generation: Some(1),
@@ -544,7 +544,7 @@ mod tests {
             applied: Ok(Applied {
                 onion_balance: None,
                 onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Ok(HashMap::new()),
+                onion_service_onion_keys: Ok(Vec::new()),
                 onion_services: vec![OnionService {
                     metadata: ObjectMeta {
                         generation: Some(1),
