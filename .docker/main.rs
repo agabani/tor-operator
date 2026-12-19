@@ -1,3 +1,5 @@
+//! Stands in for the real `main.rs`, so that Docker caches the dependencies in a layer of their own.
+
 fn main() {
-    panic!("incremental build error")
+    panic!("this is the stand-in for the real main.rs: cargo didn't rebuild it")
 }

@@ -1,10 +1,7 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::{
-    api::{
-        autoscaling::v2::{HorizontalPodAutoscalerBehavior, MetricSpec},
-        core::v1::ResourceRequirements,
-    },
+    api::autoscaling::v2::{HorizontalPodAutoscalerBehavior, MetricSpec},
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
     apimachinery::pkg::apis::meta::v1::Condition,
 };
@@ -136,30 +133,6 @@ pub struct TorIngressSpecOnionBalanceDeployment {
     pub settings: DeploymentSettings,
 }
 
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalanceDeploymentContainers {
-    /// Onion Balance container.
-    pub onion_balance: Option<TorIngressSpecOnionBalanceDeploymentContainersOnionBalance>,
-
-    /// Tor container.
-    pub tor: Option<TorIngressSpecOnionBalanceDeploymentContainersTor>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalanceDeploymentContainersOnionBalance {
-    /// Resources of the container.
-    pub resources: Option<ResourceRequirements>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalanceDeploymentContainersTor {
-    /// Resources of the container.
-    pub resources: Option<ResourceRequirements>,
-}
-
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceOnionKey {
@@ -234,20 +207,6 @@ pub struct TorIngressSpecOnionServiceDeployment {
 
     #[serde(flatten)]
     pub settings: DeploymentSettings,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServiceDeploymentContainers {
-    /// Tor container.
-    pub tor: Option<TorIngressSpecOnionServiceDeploymentContainersTor>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServiceDeploymentContainersTor {
-    /// Resources of the container.
-    pub resources: Option<ResourceRequirements>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
