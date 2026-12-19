@@ -50,7 +50,7 @@ pub struct CliArgs {
     pub otel_exporter_otlp_endpoint: Option<String>,
 
     /// A list of headers to apply to all outgoing data (traces, metrics, and logs).
-    #[arg(long, env)]
+    #[arg(long, env, hide_env_values = true)]
     pub otel_exporter_otlp_headers: Option<String>,
 
     /// Specifies the OTLP transport protocol to be used for all telemetry data.
@@ -70,7 +70,7 @@ pub struct CliArgs {
     pub otel_exporter_otlp_logs_endpoint: Option<String>,
 
     /// A list of headers to apply to all outgoing logs.
-    #[arg(long, env)]
+    #[arg(long, env, hide_env_values = true)]
     pub otel_exporter_otlp_logs_headers: Option<String>,
 
     /// Specifies the OTLP transport protocol to be used for log data.
@@ -90,7 +90,7 @@ pub struct CliArgs {
     pub otel_exporter_otlp_metrics_endpoint: Option<String>,
 
     /// A list of headers to apply to all outgoing metrics.
-    #[arg(long, env)]
+    #[arg(long, env, hide_env_values = true)]
     pub otel_exporter_otlp_metrics_headers: Option<String>,
 
     /// Specifies the OTLP transport protocol to be used for metrics data.
@@ -105,12 +105,12 @@ pub struct CliArgs {
     #[arg(long, env, value_enum)]
     pub otel_exporter_otlp_traces_compression: Option<CliArgsOtelExporterOtlpCompression>,
 
-    /// Endpoint URL for metric data only, with an optionally-specified port number. Typically ends with `v1/traces` when using OTLP/HTTP.
+    /// Endpoint URL for trace data only, with an optionally-specified port number. Typically ends with `v1/traces` when using OTLP/HTTP.
     #[arg(long, env)]
     pub otel_exporter_otlp_traces_endpoint: Option<String>,
 
     /// A list of headers to apply to all outgoing traces.
-    #[arg(long, env)]
+    #[arg(long, env, hide_env_values = true)]
     pub otel_exporter_otlp_traces_headers: Option<String>,
 
     /// Specifies the OTLP transport protocol to be used for trace data.
@@ -342,4 +342,27 @@ pub(crate) fn parse_internal<T: Into<std::ffi::OsString> + Clone>(
         panic!("not an internal command");
     };
     internal.command
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory as _;
+
+    use super::*;
+
+    #[test]
+    fn cli_args_headers_returns_values_hidden_from_help() {
+        // Arrange
+        let command = CliArgs::command();
+
+        // Act
+        let actual = command
+            .get_arguments()
+            .filter(|arg| arg.get_id().as_str().ends_with("headers"))
+            .map(clap::Arg::is_hide_env_values_set)
+            .collect::<Vec<_>>();
+
+        // Assert
+        assert_eq!(actual, [true; 4]);
+    }
 }
