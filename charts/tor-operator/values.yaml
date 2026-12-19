@@ -1,18 +1,14 @@
 # Default values for tor-operator.
 
-# The operator's image. Pods of OnionBalances, OnionServices, TorIngresses and
-# TorProxies also run it, as their tor-operator init container, unless env sets
-# TOR_OPERATOR_IMAGE_URI or TOR_OPERATOR_IMAGE_PULL_POLICY.
+# The operator's image. Every tor pod runs it too, in an init container.
 image:
   repository: ghcr.io/agabani/tor-operator
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # Default: the chart's appVersion
   tag: ""
 
-# Secrets for pulling the operator's image, for the operator's pod only. Pods of
-# OnionBalances, OnionServices, TorIngresses and TorProxies pull it too: set
-# their spec.deployment.imagePullSecrets, or on a TorIngress its
-# spec.onionBalance.deployment and spec.onionService.deployment imagePullSecrets.
+# For the operator's own pod only. For tor pods, see
+# https://agabani.github.io/tor-operator/docs/installation/container_images.html
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
