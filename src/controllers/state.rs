@@ -3,16 +3,16 @@ use std::time::Duration;
 use k8s_openapi::{
     api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
 };
-use kube::{Resource, runtime::controller::Action};
+use kube::runtime::controller::Action;
 
-use super::crd::OnionBalance;
 use crate::{
     Result,
     controllers::onion_key::OnionKey,
-    kubernetes::{Failure, Problem, conditions, deployment_conditions},
+    kubernetes::{Failure, Problem, ResourceName, conditions, deployment_conditions},
     tor::TorrcTemplateError,
 };
 
+/// How reconciling a kind that serves an `OnionKey` from a Deployment went.
 pub(super) struct State {
     pub(super) applied: Result<Applied, Failure>,
     pub(super) torrc: Result<(), TorrcTemplateError>,
@@ -36,9 +36,12 @@ impl State {
         }
     }
 
-    pub(super) fn conditions(&self, object: &OnionBalance, now: Timestamp) -> Vec<Condition> {
-        let generation = object.meta().generation;
-
+    pub(super) fn conditions(
+        &self,
+        deployment: ResourceName<'_>,
+        generation: Option<i64>,
+        now: Timestamp,
+    ) -> Vec<Condition> {
         let applied = match &self.applied {
             Ok(applied) => applied,
             Err(failure) => {
@@ -57,7 +60,7 @@ impl State {
         }
 
         deployment_conditions(
-            object.deployment_name(),
+            deployment,
             applied.deployment.as_ref(),
             &problems,
             generation,
@@ -69,7 +72,6 @@ impl State {
 #[cfg(test)]
 mod tests {
     use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
-    use kube::core::ObjectMeta;
 
     use super::*;
     use crate::kubernetes::Reason;
@@ -82,22 +84,18 @@ mod tests {
                 error: crate::Error::MissingObjectKey("uid"),
                 problem: Problem::new(
                     Reason::ApplyRejected,
-                    "Failed to reconcile Deployment \"balance\": admission webhook \"policy.example.com\" denied the request.",
+                    "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.",
                 ),
             }),
             torrc: Ok(()),
         };
-        let object = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("balance".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
 
         // Act
-        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+        let actual = state.conditions(
+            ResourceName::new("web"),
+            Some(3),
+            Timestamp::from_second(1).unwrap(),
+        );
 
         // Assert
         assert_eq!(
@@ -105,7 +103,7 @@ mod tests {
             vec![
                 Condition {
                     last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile Deployment \"balance\": admission webhook \"policy.example.com\" denied the request.".into(),
+                    message: "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.".into(),
                     observed_generation: Some(3),
                     reason: "ApplyRejected".into(),
                     status: "False".into(),
@@ -113,7 +111,7 @@ mod tests {
                 },
                 Condition {
                     last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile Deployment \"balance\": admission webhook \"policy.example.com\" denied the request.".into(),
+                    message: "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.".into(),
                     observed_generation: Some(3),
                     reason: "ApplyRejected".into(),
                     status: "True".into(),
@@ -132,22 +130,18 @@ mod tests {
                 deployment: None,
                 onion_key: Err(Problem::new(
                     Reason::OnionKeyNotFound,
-                    "OnionKey \"balance-key\" was not found.",
+                    "OnionKey \"web-key\" was not found.",
                 )),
             }),
             torrc: Err(TorrcTemplateError::PlaceholderNotFound),
         };
-        let object = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("balance".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
 
         // Act
-        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+        let actual = state.conditions(
+            ResourceName::new("web"),
+            Some(3),
+            Timestamp::from_second(1).unwrap(),
+        );
 
         // Assert
         assert_eq!(
@@ -155,7 +149,7 @@ mod tests {
             vec![
                 Condition {
                     last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"balance-key\" was not found.".into(),
+                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found.".into(),
                     observed_generation: Some(3),
                     reason: "TorrcTemplateInvalid".into(),
                     status: "False".into(),
@@ -163,7 +157,7 @@ mod tests {
                 },
                 Condition {
                     last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"balance-key\" was not found.".into(),
+                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found.".into(),
                     observed_generation: Some(3),
                     reason: "TorrcTemplateInvalid".into(),
                     status: "True".into(),

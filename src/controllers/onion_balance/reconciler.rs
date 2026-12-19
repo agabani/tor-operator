@@ -13,11 +13,13 @@ use super::{
     controller::Config,
     crd::{MAX_ONION_SERVICES, OnionBalance, OnionBalanceStatus},
     generate::{generate_config_map, generate_config_yaml, generate_deployment, generate_torrc},
-    state::{Applied, State},
 };
 use crate::{
     Error, Result,
-    controllers::onion_key::{OnionKey, onion_key_outcome},
+    controllers::{
+        onion_key::{OnionKey, onion_key_outcome},
+        state::{Applied, State},
+    },
     kubernetes::{
         Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
         Problem, ReadyEvent, SelectorLabels, publish_event,
@@ -180,7 +182,11 @@ async fn reconcile_onion_balance(
     let previous = object.conditions();
 
     let status = OnionBalanceStatus {
-        conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
+        conditions: previous.merge_from(&state.conditions(
+            object.deployment_name(),
+            object.meta().generation,
+            Timestamp::now(),
+        )),
         hostname: if let Ok(Applied {
             onion_key: Ok(onion_key),
             ..
