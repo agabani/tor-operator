@@ -15,6 +15,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [Objects that already exist](#objects-that-already-exist)                   | New resources with the name of an object that something else created     | No                       |
 | [More than 10 OnionServices](#more-than-10-onionservices)                   | TorIngresses and OnionBalances with more than 10 OnionServices           | Yes                      |
 | [Generating a key](#generating-a-key)                                       | Scripts that run `onion-key generate` into the same directory again      | Yes                      |
+| [Old Helm image values](#old-helm-image-values)                             | Installs that set `onionBalance.image` or `tor.image`                    | Yes                      |
 | [Image pull policies](#image-pull-policies)                                 | Installs that set an empty image pull policy                             | Yes                      |
 
 The [changelog](../changelog.md) lists every change.
@@ -335,6 +336,28 @@ kubectl get onionbalances -A
 In 1.1, the command replaced the key, and so lost its address. In 2.0, it stops with an error and leaves the files as they are.
 
 **What to do, on 1.1:** use a new directory for each key, or delete the old files first.
+
+## Old Helm image values
+
+**Who is affected:** installs that set the deprecated Helm values `onionBalance.image` or `tor.image`.
+
+2.0 ignores them without a warning, so the operator would go back to its default Tor and Onion Balance images.
+
+**How to find out:** this shows the values you set. Look for `image` under `onionBalance` or `tor`.
+
+```shell
+helm get values tor-operator --namespace tor-operator
+```
+
+**What to do, on 1.1:** move each one to `env`, where `repository`, `tag` and `pullPolicy` become `*_IMAGE_REPOSITORY`, `*_IMAGE_TAG` and `*_IMAGE_PULL_POLICY`:
+
+```yaml
+env:
+  ONION_BALANCE_IMAGE_REPOSITORY:
+    value: registry.example.com/tor-operator
+  TOR_IMAGE_REPOSITORY:
+    value: registry.example.com/tor-operator
+```
 
 ## Image pull policies
 
