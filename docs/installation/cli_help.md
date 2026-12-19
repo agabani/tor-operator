@@ -203,7 +203,7 @@ Generate a random Tor Onion Key
 
 **Options:**
 
-* `--output <OUTPUT>` — Output the Onion Keys into a directory
+* `--output <OUTPUT>` — Directory to write the onion key's files to. Existing files are never overwritten
 
 
 

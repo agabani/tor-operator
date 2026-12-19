@@ -1,5 +1,5 @@
 pub mod binary_copy;
-mod container_setup;
+pub(crate) mod container_setup;
 mod envsubst;
 pub mod http_wait;
 pub mod markdown_generate;
