@@ -16,6 +16,9 @@ mod image_config;
 mod labels;
 mod object;
 mod owned_watcher_config;
+#[cfg(test)]
+mod pod_check;
+pub(crate) mod pod_layout;
 mod pod_security_context;
 mod publish_event;
 mod readiness;
@@ -53,6 +56,8 @@ pub(crate) use image_config::ImageConfig;
 pub(crate) use labels::Labels;
 pub(crate) use object::Object;
 pub(crate) use owned_watcher_config::owned_watcher_config;
+#[cfg(test)]
+pub(crate) use pod_check::assert_pod_consistent;
 pub(crate) use pod_security_context::pod_security_context;
 pub(crate) use publish_event::publish_event;
 pub(crate) use readiness::{Readiness, readiness};
@@ -65,9 +70,7 @@ pub(crate) use selector_labels::SelectorLabels;
 pub(crate) use status::{Problem, READY, Reason, STALLED, conditions};
 pub(crate) use subset::Subset;
 pub(crate) use tor::{Torrc, TorrcTemplateEngine};
-pub(crate) use tor_container::{
-    HIDDEN_SERVICE_FILES, HIDDEN_SERVICE_SETUP, tor_container, tor_operator_init_containers,
-};
+pub(crate) use tor_container::{HIDDEN_SERVICE_SETUP, tor_container, tor_operator_init_containers};
 pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub(crate) use tor_env::tor_env;
 pub(crate) use vec_get_or_insert::vec_get_or_insert;

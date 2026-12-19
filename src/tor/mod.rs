@@ -2,6 +2,7 @@ mod config_yaml;
 mod constants;
 mod control;
 mod expanded_secret_key;
+mod hidden_service_files;
 mod hidden_service_public_key;
 mod hidden_service_secret_key;
 mod hostname;
@@ -12,6 +13,9 @@ mod torrc;
 pub use config_yaml::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance};
 pub use control::{BootstrapPhase, Control, ControlError};
 pub use expanded_secret_key::ExpandedSecretKey;
+pub use hidden_service_files::{
+    HIDDEN_SERVICE_FILES, HOSTNAME_FILE, PUBLIC_KEY_FILE, SECRET_KEY_FILE,
+};
 pub use hidden_service_public_key::HiddenServicePublicKey;
 pub use hidden_service_secret_key::HiddenServiceSecretKey;
 pub use hostname::Hostname;

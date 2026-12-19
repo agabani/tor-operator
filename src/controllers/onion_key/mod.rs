@@ -9,4 +9,6 @@ mod state;
 
 pub use controller::{Config, run_controller};
 pub use crd::*;
+#[cfg(test)]
+pub(crate) use generate::generated_secret;
 pub(crate) use outcome::onion_key_outcome;

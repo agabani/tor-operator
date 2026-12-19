@@ -1,8 +1,10 @@
 use k8s_openapi::api::core::v1::EnvVar;
 
+use super::pod_layout::CONTROL_PORT;
+
 const DEFAULTS: [(&str, &str); 2] = [
     ("TOR_TMP_DIR", "/tmp/tor"),
-    ("TOR_CONTROL_PORT", "unix:/run/tor/control/socket"),
+    ("TOR_CONTROL_PORT", CONTROL_PORT),
 ];
 
 pub(crate) fn tor_env(mut value: Vec<EnvVar>) -> Vec<EnvVar> {

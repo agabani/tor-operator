@@ -1,6 +1,6 @@
 use k8s_openapi::api::core::v1::{ExecAction, Probe};
 
-const TOR_OPERATOR: &str = "/opt/tor-operator/tor-operator";
+use super::pod_layout::TOR_OPERATOR_BINARY as TOR_OPERATOR;
 
 /// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
 pub(crate) fn tor_container_liveness_probe(value: Option<Probe>) -> Probe {

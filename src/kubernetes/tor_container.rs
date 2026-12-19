@@ -1,13 +1,14 @@
 use k8s_openapi::api::core::v1::Container;
 
 use super::{
-    DeploymentSettings, ImageConfig, secure_containers, tor_container_liveness_probe,
-    tor_container_readiness_probe, tor_env, vec_get_or_insert, volume_mount,
+    DeploymentSettings, ImageConfig,
+    pod_layout::{
+        TOR_CONTAINER, TOR_OPERATOR_BINARY, TOR_OPERATOR_CONTAINER, TOR_OPERATOR_MOUNT,
+        TOR_OPERATOR_VOLUME,
+    },
+    secure_containers, tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
+    vec_get_or_insert, volume_mount,
 };
-
-/// The files of an `OnionKey`'s Secret that tor reads for an onion service.
-pub(crate) const HIDDEN_SERVICE_FILES: [&str; 3] =
-    ["hostname", "hs_ed25519_public_key", "hs_ed25519_secret_key"];
 
 /// Copies the onion service's keys, from the `etc-secrets` volume, to where tor reads them.
 pub(crate) const HIDDEN_SERVICE_SETUP: [&str; 3] = [
@@ -22,8 +23,8 @@ pub(crate) fn tor_container<'a>(
     image: &ImageConfig,
     setup: &[&str],
 ) -> &'a mut Container {
-    let container = vec_get_or_insert(containers, |f| f.name == "tor");
-    container.name = "tor".to_string();
+    let container = vec_get_or_insert(containers, |f| f.name == TOR_CONTAINER);
+    container.name = TOR_CONTAINER.to_string();
     container.args = Some(vec!["-c".into(), tor_script(setup)]);
     container.command = Some(vec!["/bin/bash".into()]);
     container.env = Some(tor_env(container.env.take().unwrap_or_default()));
@@ -46,18 +47,18 @@ pub(crate) fn tor_operator_init_containers(
 ) -> Vec<Container> {
     let mut containers = settings.init_containers.clone().unwrap_or_default();
 
-    let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
-    container.name = "tor-operator".to_string();
+    let container = vec_get_or_insert(&mut containers, |f| f.name == TOR_OPERATOR_CONTAINER);
+    container.name = TOR_OPERATOR_CONTAINER.to_string();
     container.args = Some(vec![
         "internal".into(),
         "binary".into(),
         "copy".into(),
-        "/opt/tor-operator/tor-operator".into(),
+        TOR_OPERATOR_BINARY.into(),
     ]);
     container.command = Some(vec!["tor-operator".into()]);
     container.image = Some(image.uri.clone());
     container.image_pull_policy = Some(image.pull_policy.clone());
-    volume_mount(container, "opt-tor-operator", "/opt/tor-operator", false);
+    volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, false);
 
     secure_containers(&mut containers);
     containers

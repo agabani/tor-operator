@@ -20,25 +20,43 @@ use crate::{
     Error, Result,
     kubernetes::{
         Annotations, Labels, Resource as KubernetesResource, SelectorLabels, config_map_volume,
-        empty_dir_volume, secure_containers, tor_container, tor_operator_init_containers,
-        vec_get_or_insert, volume_mount,
+        empty_dir_volume,
+        pod_layout::{
+            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, RUN_TOR_MOUNT,
+            RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TORRC_KEY,
+            tmp_path,
+        },
+        secure_containers, tor_container, tor_operator_init_containers, vec_get_or_insert,
+        volume_mount,
     },
     tor::{Torrc, TorrcTemplateError},
 };
 
+/// The `tor` container's HTTP CONNECT tunnel port, which a Service's `HTTPTunnel` ports target.
+const HTTP_TUNNEL_PORT: i32 = 1080;
+
+/// The name a Service's `HTTPTunnel` ports target [`HTTP_TUNNEL_PORT`] by.
+const HTTP_TUNNEL_PORT_NAME: &str = "http-tunnel";
+
+/// The `tor` container's SOCKS port, which a Service's `SOCKS` ports target.
+const SOCKS_PORT: i32 = 9050;
+
+/// The name a Service's `SOCKS` ports target [`SOCKS_PORT`] by.
+const SOCKS_PORT_NAME: &str = "socks";
+
 pub(super) fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateError> {
     let mut torrc = Torrc::builder()
-        .data_dir("${TOR_TMP_DIR}/home/.tor")
-        .control_socket("/run/tor/control/socket")
+        .data_dir(&tmp_path(TMP_DATA_DIR))
+        .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
-        .cookie_auth_file("/run/tor/control/cookie");
+        .cookie_auth_file(COOKIE_AUTH_FILE);
     if object.service_ports_http_tunnel().next().is_some() {
-        torrc = torrc.http_tunnel_port("0.0.0.0:1080");
+        torrc = torrc.http_tunnel_port(&format!("0.0.0.0:{HTTP_TUNNEL_PORT}"));
     }
     torrc = if object.service_ports_socks().next().is_none() {
         torrc.default_socks_port("0")
     } else {
-        torrc.socks_port("0.0.0.0:9050")
+        torrc.socks_port(&format!("0.0.0.0:{SOCKS_PORT}"))
     };
     torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
@@ -71,7 +89,7 @@ pub(super) fn generate_config_map(
             ]),
             ..Default::default()
         },
-        data: Some(BTreeMap::from([("torrc".into(), torrc.to_string())])),
+        data: Some(BTreeMap::from([(TORRC_KEY.into(), torrc.to_string())])),
         ..Default::default()
     })
 }
@@ -163,27 +181,27 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
 
         {
             let port = vec_get_or_insert(ports, |f| match &f.name {
-                Some(name) => name == "http-tunnel",
+                Some(name) => name == HTTP_TUNNEL_PORT_NAME,
                 None => false,
             });
-            port.name = Some("http-tunnel".to_string());
-            port.container_port = 1080;
+            port.name = Some(HTTP_TUNNEL_PORT_NAME.to_string());
+            port.container_port = HTTP_TUNNEL_PORT;
             port.protocol = Some("TCP".to_string());
         }
 
         {
             let port = vec_get_or_insert(ports, |f| match &f.name {
-                Some(name) => name == "socks",
+                Some(name) => name == SOCKS_PORT_NAME,
                 None => false,
             });
-            port.name = Some("socks".to_string());
-            port.container_port = 9050;
+            port.name = Some(SOCKS_PORT_NAME.to_string());
+            port.container_port = SOCKS_PORT;
             port.protocol = Some("TCP".to_string());
         }
 
-        volume_mount(container, "etc-configs", "/etc/configs", true);
-        volume_mount(container, "opt-tor-operator", "/opt/tor-operator", true);
-        volume_mount(container, "run-tor", "/run/tor", false);
+        volume_mount(container, CONFIGS_VOLUME, CONFIGS_MOUNT, true);
+        volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
+        volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
 
     secure_containers(&mut containers);
@@ -194,12 +212,12 @@ fn generate_deployment_volumes(object: &TorProxy) -> Vec<Volume> {
     let mut volumes = object.deployment().volumes.clone().unwrap_or_default();
     config_map_volume(
         &mut volumes,
-        "etc-configs",
+        CONFIGS_VOLUME,
         object.config_map_name().into(),
-        &["torrc"],
+        &[TORRC_KEY],
     );
-    empty_dir_volume(&mut volumes, "opt-tor-operator");
-    empty_dir_volume(&mut volumes, "run-tor");
+    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
+    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
     volumes
 }
 
@@ -284,7 +302,7 @@ pub(super) fn generate_service(
                         name: Some(service_port.name.clone()),
                         port: service_port.port,
                         protocol: Some("TCP".to_string()),
-                        target_port: Some(IntOrString::String("http-tunnel".to_string())),
+                        target_port: Some(IntOrString::String(HTTP_TUNNEL_PORT_NAME.to_string())),
                         ..Default::default()
                     })
                     .chain(
@@ -294,7 +312,7 @@ pub(super) fn generate_service(
                                 name: Some(service_port.name.clone()),
                                 port: service_port.port,
                                 protocol: Some("TCP".to_string()),
-                                target_port: Some(IntOrString::String("socks".to_string())),
+                                target_port: Some(IntOrString::String(SOCKS_PORT_NAME.to_string())),
                                 ..Default::default()
                             }),
                     )
@@ -320,7 +338,7 @@ mod tests {
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            tor_container_liveness_probe, tor_container_readiness_probe,
+            assert_pod_consistent, tor_container_liveness_probe, tor_container_readiness_probe,
         },
     };
 
@@ -626,6 +644,63 @@ SocksPolicy accept *
     }
 
     #[test]
+    fn generate_deployment_ports_returns_consistent_pod() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &TorProxy {
+            metadata,
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![
+                        TorProxySpecServicePort {
+                            name: "http-tunnel".into(),
+                            port: 8080,
+                            protocol: TorProxySpecServicePortProtocol::HttpTunnel,
+                        },
+                        TorProxySpecServicePort {
+                            name: "socks".into(),
+                            port: 1050,
+                            protocol: TorProxySpecServicePortProtocol::Socks,
+                        },
+                    ],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let config_map = generate_config_map(
+            object,
+            &Annotations::default(),
+            &Labels::default(),
+            &generate_torrc(object).unwrap(),
+        )
+        .unwrap();
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        )
+        .unwrap();
+
+        // Assert
+        assert_pod_consistent(
+            actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
+            &[&config_map],
+            &[],
+        );
+    }
+
+    #[test]
     fn generate_deployment_volumes_default_returns_run_tor() {
         // Arrange
         let object = &TorProxy {
@@ -648,6 +723,95 @@ SocksPolicy accept *
                 name: "run-tor".into(),
                 ..Default::default()
             })
+        );
+    }
+
+    #[test]
+    fn generate_service_ports_returns_tor_listeners() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &TorProxy {
+            metadata,
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![
+                        TorProxySpecServicePort {
+                            name: "http-tunnel".into(),
+                            port: 8080,
+                            protocol: TorProxySpecServicePortProtocol::HttpTunnel,
+                        },
+                        TorProxySpecServicePort {
+                            name: "socks".into(),
+                            port: 1050,
+                            protocol: TorProxySpecServicePortProtocol::Socks,
+                        },
+                    ],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let deployment = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        )
+        .unwrap();
+        let tor = deployment
+            .spec
+            .and_then(|f| f.template.spec)
+            .and_then(|f| f.containers.into_iter().find(|f| f.name == "tor"))
+            .unwrap();
+        let torrc = generate_torrc(object).unwrap().to_string();
+
+        // Act
+        let actual = generate_service(
+            object,
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        )
+        .unwrap()
+        .spec
+        .and_then(|f| f.ports)
+        .unwrap()
+        .into_iter()
+        .map(|service_port| {
+            let Some(IntOrString::String(target_port)) = service_port.target_port else {
+                panic!(
+                    "{} targets a port number, not a named port",
+                    service_port.port
+                );
+            };
+            let container_port = tor
+                .ports
+                .iter()
+                .flatten()
+                .find(|f| f.name.as_ref() == Some(&target_port))
+                .map_or_else(
+                    || panic!("tor has no port named {target_port}"),
+                    |f| f.container_port,
+                );
+            torrc
+                .lines()
+                .find(|line| line.ends_with(&format!(":{container_port}")))
+                .unwrap_or_else(|| panic!("torrc doesn't listen on {container_port}"))
+                .to_string()
+        })
+        .collect::<Vec<_>>();
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec!["HTTPTunnelPort 0.0.0.0:1080", "SocksPort 0.0.0.0:9050"]
         );
     }
 }

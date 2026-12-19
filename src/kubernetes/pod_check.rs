@@ -1,0 +1,167 @@
+//! Checks that a generated pod agrees with the objects it mounts, so a name
+//! or path changed in one place and not the other fails a test.
+
+use std::{collections::BTreeSet, path::Path};
+
+use k8s_openapi::api::core::v1::{ConfigMap, Container, PodSpec, Secret, Volume};
+
+/// The shell the containers' scripts run in, which is the image's own and not mounted.
+const SHELL: &str = "/bin/bash";
+
+/// Panics, naming the mismatch, unless every volume the pod mounts exists, every
+/// key it projects from `config_maps` or `secrets` exists, and every absolute
+/// path a container is given is in one of its mounts and, in a projected
+/// volume, names a projected file.
+pub(crate) fn assert_pod_consistent(
+    pod: &PodSpec,
+    config_maps: &[&ConfigMap],
+    secrets: &[&Secret],
+) {
+    let volumes = pod.volumes.as_deref().unwrap_or_default();
+    for volume in volumes {
+        assert_volume_keys_exist(volume, config_maps, secrets);
+    }
+
+    let containers = pod
+        .containers
+        .iter()
+        .chain(pod.init_containers.iter().flatten());
+    for container in containers {
+        for path in container_paths(container).filter(|path| *path != SHELL) {
+            assert_path_mounted(container, volumes, path);
+        }
+    }
+}
+
+fn assert_path_mounted(container: &Container, volumes: &[Volume], path: &str) {
+    let mount = container
+        .volume_mounts
+        .iter()
+        .flatten()
+        .filter(|mount| Path::new(path).starts_with(&mount.mount_path))
+        .max_by_key(|mount| mount.mount_path.len())
+        .unwrap_or_else(|| {
+            panic!(
+                "container {:?} uses {path:?}, which isn't in any of its mounts",
+                container.name
+            )
+        });
+
+    let volume = volumes
+        .iter()
+        .find(|volume| volume.name == mount.name)
+        .unwrap_or_else(|| {
+            panic!(
+                "container {:?} mounts volume {:?}, which the pod doesn't have",
+                container.name, mount.name
+            )
+        });
+
+    let Some(projected) = projected_paths(volume) else {
+        return;
+    };
+    let Ok(file) = Path::new(path).strip_prefix(&mount.mount_path) else {
+        return;
+    };
+    if file.as_os_str().is_empty() {
+        return;
+    }
+    assert!(
+        projected.contains(file.to_string_lossy().as_ref()),
+        "container {:?} uses {path:?}, which volume {:?} doesn't project",
+        container.name,
+        volume.name,
+    );
+}
+
+fn assert_volume_keys_exist(volume: &Volume, config_maps: &[&ConfigMap], secrets: &[&Secret]) {
+    if let Some(source) = &volume.config_map {
+        let config_map = config_maps
+            .iter()
+            .find(|config_map| config_map.metadata.name.as_deref() == Some(source.name.as_str()))
+            .unwrap_or_else(|| {
+                panic!(
+                    "volume {:?} mounts ConfigMap {:?}, which wasn't generated",
+                    volume.name, source.name
+                )
+            });
+        let data = config_map.data.as_ref();
+        for item in source.items.iter().flatten() {
+            assert!(
+                data.is_some_and(|data| data.contains_key(&item.key)),
+                "volume {:?} projects key {:?}, which ConfigMap {:?} doesn't have",
+                volume.name,
+                item.key,
+                source.name,
+            );
+        }
+    }
+
+    if let Some(source) = &volume.secret {
+        let secret = secrets
+            .iter()
+            .find(|secret| secret.metadata.name == source.secret_name)
+            .unwrap_or_else(|| {
+                panic!(
+                    "volume {:?} mounts Secret {:?}, which wasn't generated",
+                    volume.name, source.secret_name
+                )
+            });
+        let data = secret.data.as_ref();
+        for item in source.items.iter().flatten() {
+            assert!(
+                data.is_some_and(|data| data.contains_key(&item.key)),
+                "volume {:?} projects key {:?}, which Secret {:?} doesn't have",
+                volume.name,
+                item.key,
+                source.secret_name,
+            );
+        }
+    }
+}
+
+/// The absolute paths a container is given: its command and arguments, its
+/// probes' commands, and a `unix:` control port.
+fn container_paths(container: &Container) -> impl Iterator<Item = &str> {
+    let probe_commands = [
+        &container.liveness_probe,
+        &container.readiness_probe,
+        &container.startup_probe,
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(|probe| probe.exec.as_ref())
+    .flat_map(|exec| exec.command.iter().flatten());
+    let control_ports = container
+        .env
+        .iter()
+        .flatten()
+        .filter_map(|env| env.value.as_deref())
+        .filter_map(|value| value.strip_prefix("unix:"));
+
+    container
+        .command
+        .iter()
+        .flatten()
+        .chain(container.args.iter().flatten())
+        .chain(probe_commands)
+        .map(String::as_str)
+        .chain(control_ports)
+        .filter(|value| value.starts_with('/'))
+}
+
+/// The files a `ConfigMap` or Secret volume projects, or `None` for any other volume.
+fn projected_paths(volume: &Volume) -> Option<BTreeSet<&str>> {
+    let items = volume
+        .config_map
+        .as_ref()
+        .map(|source| &source.items)
+        .or_else(|| volume.secret.as_ref().map(|source| &source.items))?;
+    Some(
+        items
+            .iter()
+            .flatten()
+            .map(|item| item.path.as_str())
+            .collect(),
+    )
+}
