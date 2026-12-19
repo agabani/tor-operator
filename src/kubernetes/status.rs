@@ -111,6 +111,8 @@ pub(crate) enum Reason {
     SecretKeyMalformed,
     /// The Secret has no secret key.
     SecretKeyMissing,
+    /// The spec asks for more `OnionServices` than one address can balance.
+    TooManyOnionServices,
     /// The torrc template does not render.
     TorrcTemplateInvalid,
 }
@@ -149,6 +151,7 @@ impl Reason {
         Self::PublicKeyMissing,
         Self::SecretKeyMalformed,
         Self::SecretKeyMissing,
+        Self::TooManyOnionServices,
         Self::TorrcTemplateInvalid,
     ];
 
@@ -184,6 +187,7 @@ impl Reason {
             Self::PublicKeyMissing => "PublicKeyMissing",
             Self::SecretKeyMalformed => "SecretKeyMalformed",
             Self::SecretKeyMissing => "SecretKeyMissing",
+            Self::TooManyOnionServices => "TooManyOnionServices",
             Self::TorrcTemplateInvalid => "TorrcTemplateInvalid",
         }
     }
@@ -222,6 +226,7 @@ impl Reason {
             | Self::PublicKeyMissing
             | Self::SecretKeyMalformed
             | Self::SecretKeyMissing
+            | Self::TooManyOnionServices
             | Self::TorrcTemplateInvalid => Outcome::Stalled,
         }
     }

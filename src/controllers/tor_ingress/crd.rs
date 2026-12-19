@@ -12,9 +12,12 @@ use kube::{CustomResource, CustomResourceExt};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::kubernetes::{
-    ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource, ResourceName,
-    ResourceNameBuf, Torrc as KubernetesTorrc,
+use crate::{
+    controllers::onion_balance::MAX_ONION_SERVICES,
+    kubernetes::{
+        ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource,
+        ResourceName, ResourceNameBuf, Torrc as KubernetesTorrc,
+    },
 };
 
 /// # `TorIngress`
@@ -71,7 +74,8 @@ pub struct TorIngressHorizontalPodAutoscaler {
     /// Default: name of the `TorIngress`
     pub name: Option<String>,
 
-    /// maxReplicas is the upper limit for the number of replicas to which the autoscaler can scale up. It cannot be less that minReplicas.
+    /// maxReplicas is the upper limit for the number of replicas to which the autoscaler can scale up. It cannot be less that minReplicas, or more than 10.
+    #[schemars(range(max = MAX_ONION_SERVICES))]
     pub max_replicas: i32,
 
     /// metrics contains the specifications for which to use to calculate the desired replica count (the maximum replica count across all metrics will be used).  The desired replica count is calculated multiplying the ratio between the target value and the current value by the current number of pods.  Ergo, metrics used must decrease as the pod count is increased, and vice-versa.  See the individual metric source types for more information about how each type of metric must respond. If not set, the default metric will be set to 80% average CPU utilization.
@@ -195,7 +199,8 @@ pub struct TorIngressSpecOnionService {
     /// Onion Service Hidden Service ports.
     pub ports: Vec<TorIngressSpecOnionServicePort>,
 
-    /// Number of replicas.
+    /// Number of replicas, at most 10.
+    #[schemars(range(min = 0, max = MAX_ONION_SERVICES))]
     #[serde(default = "default_onion_service_replicas")]
     pub replicas: i32,
 
@@ -309,7 +314,7 @@ pub struct TorIngressStatus {
     ///   `OnionBalanceNotReady`, `OnionServicesNotReady`, `ReconcileError`.
     /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
     ///   `OnionKeyStalled`, `OnionBalanceStalled`, `OnionServicesStalled`,
-    ///   `ApplyRejected`, `NameConflict`.
+    ///   `ApplyRejected`, `NameConflict`, `TooManyOnionServices`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 

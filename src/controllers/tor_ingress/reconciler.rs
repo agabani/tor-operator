@@ -20,9 +20,9 @@ use super::{
     state::{Applied, State},
 };
 use crate::{
-    Result,
+    Error, Result,
     controllers::{
-        onion_balance::OnionBalance,
+        onion_balance::{MAX_ONION_SERVICES, OnionBalance},
         onion_key::{OnionKey, onion_key_outcome},
         onion_service::OnionService,
     },
@@ -49,6 +49,13 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
     let labels = object.try_labels()?;
 
     let applied: Result<_, Failure> = async {
+        if object.onion_service_replicas() > i32::from(MAX_ONION_SERVICES) {
+            return Err(Failure::for_all(
+                "OnionServices",
+                Error::TooManyOnionServices("spec.onionService.replicas"),
+            ));
+        }
+
         // OnionBalance OnionKey
         let onion_balance_onion_key = reconcile_onion_balance_onion_key(
             &Api::new(
@@ -1057,6 +1064,36 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .ends_with("2 OnionServices are still serving the previous configuration.")
+        );
+    }
+
+    #[tokio::test]
+    async fn reconciler_too_many_onion_services_returns_too_many_onion_services_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_ingress(11);
+
+        // Act
+        let (_, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            let status = api_server
+                .patch_status(TOR_INGRESS_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        let actual = &status["status"]["conditions"][0];
+        assert_eq!(
+            (&actual["reason"], &actual["message"]),
+            (
+                &json!("TooManyOnionServices"),
+                &json!(
+                    "Failed to reconcile OnionServices: spec.onionService.replicas asks for more than 10 OnionServices, and tor clients reject an address with more."
+                )
+            )
         );
     }
 

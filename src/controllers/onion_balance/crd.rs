@@ -11,6 +11,10 @@ use crate::kubernetes::{
     Subset, Torrc as KubernetesTorrc, TorrcTemplateEngine,
 };
 
+/// The most `OnionServices` an `OnionBalance` can balance: it publishes 2 introduction points for
+/// each, and tor clients reject an address with more than 20.
+pub(crate) const MAX_ONION_SERVICES: u8 = 10;
+
 /// # `OnionBalance`
 ///
 /// An `OnionBalance` is an abstraction of a Tor Onion Balance.
@@ -46,7 +50,8 @@ pub struct OnionBalanceSpec {
     /// `OnionKey` settings.
     pub onion_key: OnionBalanceSpecOnionKey,
 
-    /// `OnionService` part of the `OnionBalance` load balancing.
+    /// `OnionService` part of the `OnionBalance` load balancing, at most 10.
+    #[schemars(length(max = MAX_ONION_SERVICES))]
     pub onion_services: Vec<OnionBalanceSpecOnionService>,
 
     /// Tor torrc settings.
@@ -116,8 +121,8 @@ pub struct OnionBalanceStatus {
     ///   a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
     ///   `ReplicaFailure`, `Unavailable`, `ReconcileError`.
     /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
-    ///   `ProgressDeadlineExceeded`.
+    ///   `OnionKeyStalled`, `TooManyOnionServices`, `TorrcTemplateInvalid`, `ApplyRejected`,
+    ///   `NameConflict`, `ProgressDeadlineExceeded`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
