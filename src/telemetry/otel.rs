@@ -1,6 +1,6 @@
 use std::{collections::HashMap, time::Duration};
 
-use opentelemetry::trace::TracerProvider as _;
+use opentelemetry::{KeyValue, trace::TracerProvider as _};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{
     Compression, Protocol, WithExportConfig, WithHttpConfig, WithTonicConfig,
@@ -114,8 +114,17 @@ fn external_component_filter() -> EnvFilter {
 
 fn resource(cli: &CliArgs) -> opentelemetry_sdk::Resource {
     opentelemetry_sdk::Resource::builder()
+        .with_attributes(resource_attributes(cli))
         .with_service_name(service_name(cli))
         .build()
+}
+
+fn resource_attributes(cli: &CliArgs) -> impl Iterator<Item = KeyValue> {
+    cli.otel_resource_attributes
+        .iter()
+        .flat_map(|attributes| attributes.split(','))
+        .filter_map(|attribute| attribute.split_once('='))
+        .map(|(key, value)| KeyValue::new(key.trim().to_owned(), value.trim().to_owned()))
 }
 
 fn service_name(cli: &CliArgs) -> String {
@@ -751,5 +760,35 @@ mod test {
 
         // Assert
         assert!(actual.is_ok());
+    }
+
+    #[test]
+    fn resource_attributes_option_returns_each_attribute() {
+        // Arrange
+        let cli = cli(&["--otel-resource-attributes", "team=shop, env = prod"]);
+
+        // Act
+        let actual = resource(&cli);
+
+        // Assert
+        assert_eq!(
+            [actual.get(&"team".into()), actual.get(&"env".into())],
+            [Some("shop".into()), Some("prod".into())]
+        );
+    }
+
+    #[test]
+    fn resource_service_name_in_attributes_returns_the_service_name_option() {
+        // Arrange
+        let cli = cli(&["--otel-resource-attributes", "service.name=other"]);
+
+        // Act
+        let actual = resource(&cli);
+
+        // Assert
+        assert_eq!(
+            actual.get(&"service.name".into()),
+            Some("tor-operator".into())
+        );
     }
 }
