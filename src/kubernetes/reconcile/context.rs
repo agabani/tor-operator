@@ -71,10 +71,6 @@ impl<C> Context<C> {
 mod tests {
     use std::time::Duration;
 
-    use k8s_openapi::{
-        apimachinery::pkg::apis::meta::v1::{Condition, Time},
-        jiff::Timestamp,
-    };
     use kube::core::{ObjectMeta, Status};
     use opentelemetry_sdk::metrics::SdkMeterProvider;
 
@@ -82,7 +78,7 @@ mod tests {
     use crate::{
         Error,
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
-        kubernetes::ApiServer,
+        kubernetes::{ApiServer, condition},
     };
 
     fn context() -> Context {
@@ -181,14 +177,12 @@ mod tests {
         let ctx = context();
         let mut object = onion_key();
         object.status = Some(OnionKeyStatus {
-            conditions: vec![Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "Failed to reconcile Secrets.".into(),
-                observed_generation: Some(1),
-                reason: "ApplyRejected".into(),
-                status: "False".into(),
-                type_: "Ready".into(),
-            }],
+            conditions: vec![condition(
+                "Ready",
+                "False",
+                "ApplyRejected",
+                "Failed to reconcile Secrets.",
+            )],
             ..Default::default()
         });
 

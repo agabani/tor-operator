@@ -86,57 +86,50 @@ pub(crate) fn onion_services_outcome(onion_services: &[OnionService]) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
+    use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::controllers::onion_service::{OnionServiceSpec, OnionServiceStatus};
-    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
-    use kube::core::ObjectMeta;
+    use crate::{controllers::onion_service::OnionServiceStatus, kubernetes::condition};
+
+    fn onion_service(name: &str, conditions: Vec<Condition>) -> OnionService {
+        OnionService {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some(name.into()),
+                ..Default::default()
+            },
+            status: Some(OnionServiceStatus {
+                conditions,
+                observed_generation: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn onion_services_outcome_all_ready_returns_ready() {
         // Arrange
         let onion_services = vec![
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-1\" has 1/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-0\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-1\" has 1/1 available replicas.",
+                )],
+            ),
         ];
 
         // Act
@@ -149,26 +142,15 @@ mod tests {
     #[test]
     fn onion_services_outcome_one_ready_returns_ready_in_the_singular() {
         // Arrange
-        let onion_services = vec![OnionService {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                name: Some("shop-0".into()),
-                ..Default::default()
-            },
-            spec: OnionServiceSpec::default(),
-            status: Some(OnionServiceStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                    observed_generation: Some(1),
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "Ready".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        }];
+        let onion_services = vec![onion_service(
+            "shop-0",
+            vec![condition(
+                "Ready",
+                "True",
+                "Ready",
+                "Deployment \"shop-0\" has 1/1 available replicas.",
+            )],
+        )];
 
         // Act
         let actual = onion_services_outcome(&onion_services);
@@ -181,74 +163,41 @@ mod tests {
     fn onion_services_outcome_any_stalled_returns_onion_services_stalled() {
         // Arrange
         let onion_services = vec![
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-1\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-2".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
-                        observed_generation: Some(1),
-                        reason: "TorrcTemplateInvalid".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    },
-                    Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
-                        observed_generation: Some(1),
-                        reason: "TorrcTemplateInvalid".into(),
-                        status: "True".into(),
-                        type_: "Stalled".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-0\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-1\" has 0/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-2",
+                vec![
+                    condition(
+                        "Ready",
+                        "False",
+                        "TorrcTemplateInvalid",
+                        "The torrc template is invalid: template has no line consisting only of %{generated}.",
+                    ),
+                    condition(
+                        "Stalled",
+                        "True",
+                        "TorrcTemplateInvalid",
+                        "The torrc template is invalid: template has no line consisting only of %{generated}.",
+                    ),
+                ],
+            ),
         ];
 
         // Act
@@ -268,35 +217,16 @@ mod tests {
     fn onion_services_outcome_not_ready_and_none_ready_returns_onion_services_not_ready() {
         // Arrange
         let onion_services = vec![
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-0\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: None,
-            },
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-0\" has 0/1 available replicas.",
+                )],
+            ),
+            onion_service("shop-1", vec![]),
         ];
 
         // Act
@@ -316,55 +246,25 @@ mod tests {
     fn onion_services_outcome_any_pending_returns_onion_services_pending() {
         // Arrange
         let onion_services = vec![
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-1\" has 1/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-2".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: None,
-            },
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-0\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-1\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service("shop-2", vec![]),
         ];
 
         // Act
@@ -384,46 +284,24 @@ mod tests {
     fn onion_services_outcome_not_ready_and_some_ready_returns_waiting_for_replicas() {
         // Arrange
         let onion_services = vec![
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-1\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Deployment \"shop-0\" has 1/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-1\" has 0/1 available replicas.",
+                )],
+            ),
         ];
 
         // Act
@@ -443,86 +321,42 @@ mod tests {
     fn onion_services_outcome_more_failing_than_named_returns_and_n_more() {
         // Arrange
         let onion_services = vec![
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-0\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-1\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-2".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-2\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionService {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-3".into()),
-                    ..Default::default()
-                },
-                spec: OnionServiceSpec::default(),
-                status: Some(OnionServiceStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Deployment \"shop-3\" has 0/1 available replicas.".into(),
-                        observed_generation: Some(1),
-                        reason: "Unavailable".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_service(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-0\" has 0/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-1\" has 0/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-2",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-2\" has 0/1 available replicas.",
+                )],
+            ),
+            onion_service(
+                "shop-3",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "Unavailable",
+                    "Deployment \"shop-3\" has 0/1 available replicas.",
+                )],
+            ),
         ];
 
         // Act

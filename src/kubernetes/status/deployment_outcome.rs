@@ -172,112 +172,90 @@ fn deployment_outcome(
 mod tests {
     use k8s_openapi::{
         api::apps::v1::{DeploymentCondition, DeploymentSpec, DeploymentStatus},
-        apimachinery::pkg::apis::meta::v1::{ObjectMeta, Time},
+        apimachinery::pkg::apis::meta::v1::ObjectMeta,
     };
 
     use super::*;
+    use crate::kubernetes::condition;
+
+    fn deployment(replicas: i32, status: DeploymentStatus) -> Deployment {
+        Deployment {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            spec: Some(DeploymentSpec {
+                replicas: Some(replicas),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                observed_generation: Some(1),
+                ..status
+            }),
+        }
+    }
+
+    fn deployment_condition(
+        type_: &str,
+        status: &str,
+        reason: &str,
+        message: &str,
+    ) -> DeploymentCondition {
+        DeploymentCondition {
+            message: Some(message.into()),
+            reason: Some(reason.into()),
+            status: status.into(),
+            type_: type_.into(),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn deployment_conditions_available_deployment_returns_ready_true() {
         // Arrange
-        let deployment = Deployment {
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 available_replicas: Some(1),
                 replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-            ..Default::default()
-        };
+            },
+        );
 
         // Act
         let actual = deployment_conditions(
             ResourceName::new("web"),
             Some(&deployment),
             &[],
-            Some(3),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
         // Assert
         assert_eq!(
             actual,
-            [Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "Deployment \"web\" has 1/1 available replicas.".into(),
-                observed_generation: Some(3),
-                reason: "Ready".into(),
-                status: "True".into(),
-                type_: "Ready".into(),
-            }]
+            [condition(
+                "Ready",
+                "True",
+                "Ready",
+                "Deployment \"web\" has 1/1 available replicas."
+            )]
         );
     }
 
     #[test]
     fn deployment_conditions_problem_with_available_deployment_returns_still_serving() {
         // Arrange
-        let deployment = Deployment {
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 available_replicas: Some(1),
                 replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-            ..Default::default()
-        };
-        let problem = Problem::new(Reason::OnionKeyNotFound, "OnionKey is missing.");
-
-        // Act
-        let actual = deployment_conditions(
-            ResourceName::new("web"),
-            Some(&deployment),
-            &[problem],
-            Some(3),
-            Timestamp::from_second(1).unwrap(),
+            },
         );
-
-        // Assert
-        assert_eq!(actual, [Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "OnionKey is missing. Deployment \"web\" is still serving the previous configuration.".into(),
-                observed_generation: Some(3),
-                reason: "OnionKeyNotFound".into(),
-                status: "False".into(),
-                type_: "Ready".into(),
-            }, Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "OnionKey is missing. Deployment \"web\" is still serving the previous configuration.".into(),
-                observed_generation: Some(3),
-                reason: "OnionKeyNotFound".into(),
-                status: "True".into(),
-                type_: "Reconciling".into(),
-            }]);
-    }
-
-    #[test]
-    fn deployment_conditions_problem_with_unavailable_deployment_returns_only_the_problem() {
-        // Arrange
-        let deployment = Deployment {
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                available_replicas: None,
-                replicas: Some(1),
-                updated_replicas: Some(1),
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
         let problem = Problem::new(Reason::OnionKeyNotFound, "OnionKey is missing.");
 
         // Act
@@ -285,7 +263,7 @@ mod tests {
             ResourceName::new("web"),
             Some(&deployment),
             &[problem],
-            Some(3),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
@@ -293,22 +271,55 @@ mod tests {
         assert_eq!(
             actual,
             [
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "OnionKey is missing.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "OnionKey is missing.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                }
+                condition(
+                    "Ready",
+                    "False",
+                    "OnionKeyNotFound",
+                    "OnionKey is missing. Deployment \"web\" is still serving the previous configuration."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "OnionKey is missing. Deployment \"web\" is still serving the previous configuration."
+                )
+            ]
+        );
+    }
+
+    #[test]
+    fn deployment_conditions_problem_with_unavailable_deployment_returns_only_the_problem() {
+        // Arrange
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            },
+        );
+        let problem = Problem::new(Reason::OnionKeyNotFound, "OnionKey is missing.");
+
+        // Act
+        let actual = deployment_conditions(
+            ResourceName::new("web"),
+            Some(&deployment),
+            &[problem],
+            Some(1),
+            Timestamp::from_second(1).unwrap(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                condition("Ready", "False", "OnionKeyNotFound", "OnionKey is missing."),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "OnionKey is missing."
+                )
             ]
         );
     }
@@ -316,26 +327,21 @@ mod tests {
     #[test]
     fn deployment_conditions_unavailable_deployment_returns_its_problem() {
         // Arrange
-        let deployment = Deployment {
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                available_replicas: None,
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-            ..Default::default()
-        };
+            },
+        );
 
         // Act
         let actual = deployment_conditions(
             ResourceName::new("web"),
             Some(&deployment),
             &[],
-            Some(3),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
@@ -343,22 +349,18 @@ mod tests {
         assert_eq!(
             actual,
             [
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Deployment \"web\": 1/1 replicas updated, 0 available.".into(),
-                    observed_generation: Some(3),
-                    reason: "RolloutInProgress".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Deployment \"web\": 1/1 replicas updated, 0 available.".into(),
-                    observed_generation: Some(3),
-                    reason: "RolloutInProgress".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                }
+                condition(
+                    "Ready",
+                    "Unknown",
+                    "RolloutInProgress",
+                    "Deployment \"web\": 1/1 replicas updated, 0 available."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "RolloutInProgress",
+                    "Deployment \"web\": 1/1 replicas updated, 0 available."
+                )
             ]
         );
     }
@@ -423,13 +425,12 @@ mod tests {
                 ..Default::default()
             }),
             status: Some(DeploymentStatus {
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has timed out progressing.".into()),
-                    reason: Some("ProgressDeadlineExceeded".into()),
-                    status: "False".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "False",
+                    "ProgressDeadlineExceeded",
+                    "ReplicaSet \"web-5d8f7c\" has timed out progressing.",
+                )]),
                 observed_generation: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
@@ -454,37 +455,35 @@ mod tests {
      {
         // Arrange
         let deployment = Deployment {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    ..Default::default()
-                },
-                spec: Some(DeploymentSpec {
-                    progress_deadline_seconds: Some(10),
-                    replicas: Some(1),
-                    ..Default::default()
-                }),
-                status: Some(DeploymentStatus {
-                    conditions: Some(vec![
-                        DeploymentCondition {
-                            message: Some("ReplicaSet \"web-5d8f7c\" has timed out progressing.".into()),
-                            reason: Some("ProgressDeadlineExceeded".into()),
-                            status: "False".into(),
-                            type_: "Progressing".into(),
-                            ..Default::default()
-                        },
-                        DeploymentCondition {
-                            message: Some("pods \"web-5d8f7c-x2v9q\" is forbidden: exceeded quota: no-pods, requested: pods=1, used: pods=0, limited: pods=0".into()),
-                            reason: Some("FailedCreate".into()),
-                            status: "True".into(),
-                            type_: "ReplicaFailure".into(),
-                            ..Default::default()
-                        },
-                    ]),
-                    observed_generation: Some(1),
-                    updated_replicas: Some(1),
-                    ..Default::default()
-                }),
-            };
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            spec: Some(DeploymentSpec {
+                progress_deadline_seconds: Some(10),
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                conditions: Some(vec![
+                    deployment_condition(
+                        "Progressing",
+                        "False",
+                        "ProgressDeadlineExceeded",
+                        "ReplicaSet \"web-5d8f7c\" has timed out progressing.",
+                    ),
+                    deployment_condition(
+                        "ReplicaFailure",
+                        "True",
+                        "FailedCreate",
+                        "pods \"web-5d8f7c-x2v9q\" is forbidden: exceeded quota: no-pods, requested: pods=1, used: pods=0, limited: pods=0",
+                    ),
+                ]),
+                observed_generation: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            }),
+        };
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -503,28 +502,19 @@ mod tests {
     fn deployment_outcome_progress_deadline_exceeded_without_deadline_returns_the_default_deadline()
     {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has timed out progressing.".into()),
-                    reason: Some("ProgressDeadlineExceeded".into()),
-                    status: "False".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                observed_generation: Some(1),
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "False",
+                    "ProgressDeadlineExceeded",
+                    "ReplicaSet \"web-5d8f7c\" has timed out progressing.",
+                )]),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -542,37 +532,27 @@ mod tests {
     #[test]
     fn deployment_outcome_replica_failure_with_no_replicas_available_returns_replica_failure() {
         // Arrange
-        let deployment = Deployment {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    ..Default::default()
-                },
-                spec: Some(DeploymentSpec {
-                    replicas: Some(1),
-                    ..Default::default()
-                }),
-                status: Some(DeploymentStatus {
-                    conditions: Some(vec![
-                        DeploymentCondition {
-                            message: Some("ReplicaSet \"web-5d8f7c\" has successfully progressed.".into()),
-                            reason: Some("NewReplicaSetAvailable".into()),
-                            status: "True".into(),
-                            type_: "Progressing".into(),
-                            ..Default::default()
-                        },
-                        DeploymentCondition {
-                            message: Some("pods \"web-5d8f7c-x2v9q\" is forbidden: exceeded quota: no-pods, requested: pods=1, used: pods=0, limited: pods=0".into()),
-                            reason: Some("FailedCreate".into()),
-                            status: "True".into(),
-                            type_: "ReplicaFailure".into(),
-                            ..Default::default()
-                        },
-                    ]),
-                    observed_generation: Some(1),
-                    updated_replicas: Some(1),
-                    ..Default::default()
-                }),
-            };
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                conditions: Some(vec![
+                    deployment_condition(
+                        "Progressing",
+                        "True",
+                        "NewReplicaSetAvailable",
+                        "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                    ),
+                    deployment_condition(
+                        "ReplicaFailure",
+                        "True",
+                        "FailedCreate",
+                        "pods \"web-5d8f7c-x2v9q\" is forbidden: exceeded quota: no-pods, requested: pods=1, used: pods=0, limited: pods=0",
+                    ),
+                ]),
+                updated_replicas: Some(1),
+                ..Default::default()
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -590,24 +570,16 @@ mod tests {
     #[test]
     fn deployment_outcome_replica_failure_without_message_returns_replica_failure() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 conditions: Some(vec![
-                    DeploymentCondition {
-                        message: Some("Created new replica set \"web-5d8f7c\"".into()),
-                        reason: Some("NewReplicaSetCreated".into()),
-                        status: "True".into(),
-                        type_: "Progressing".into(),
-                        ..Default::default()
-                    },
+                    deployment_condition(
+                        "Progressing",
+                        "True",
+                        "NewReplicaSetCreated",
+                        "Created new replica set \"web-5d8f7c\"",
+                    ),
                     DeploymentCondition {
                         message: None,
                         reason: Some("FailedCreate".into()),
@@ -616,10 +588,9 @@ mod tests {
                         ..Default::default()
                     },
                 ]),
-                observed_generation: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -637,29 +608,20 @@ mod tests {
     #[test]
     fn deployment_outcome_rollout_not_complete_returns_rollout_in_progress() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(2),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            2,
+            DeploymentStatus {
                 available_replicas: Some(2),
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("Created new replica set \"web-5d8f7c\"".into()),
-                    reason: Some("NewReplicaSetCreated".into()),
-                    status: "True".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                observed_generation: Some(1),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetCreated",
+                    "Created new replica set \"web-5d8f7c\"",
+                )]),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -677,22 +639,14 @@ mod tests {
     #[test]
     fn deployment_outcome_without_progressing_condition_returns_rollout_in_progress() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                observed_generation: Some(1),
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -710,23 +664,15 @@ mod tests {
     #[test]
     fn deployment_outcome_complete_without_progressing_condition_returns_the_ready_message() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 available_replicas: Some(1),
-                observed_generation: Some(1),
                 replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -751,13 +697,12 @@ mod tests {
                 ..Default::default()
             }),
             status: Some(DeploymentStatus {
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("Failed to create new replica set \"web-5d8f7c\": replicasets.apps \"web-5d8f7c\" is forbidden: exceeded quota: no-replicasets".into()),
-                    reason: Some("ReplicaSetCreateError".into()),
-                    status: "False".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "False",
+                    "ReplicaSetCreateError",
+                    "Failed to create new replica set \"web-5d8f7c\": replicasets.apps \"web-5d8f7c\" is forbidden: exceeded quota: no-replicasets",
+                )]),
                 ..Default::default()
             }),
         };
@@ -814,28 +759,19 @@ mod tests {
     #[test]
     fn deployment_outcome_no_replicas_available_returns_unavailable() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has successfully progressed.".into()),
-                    reason: Some("NewReplicaSetAvailable".into()),
-                    status: "True".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                observed_generation: Some(1),
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -853,29 +789,20 @@ mod tests {
     #[test]
     fn deployment_outcome_some_replicas_available_returns_waiting_for_replicas() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(4),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            4,
+            DeploymentStatus {
                 available_replicas: Some(3),
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has successfully progressed.".into()),
-                    reason: Some("NewReplicaSetAvailable".into()),
-                    status: "True".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                observed_generation: Some(1),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
                 updated_replicas: Some(4),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -893,29 +820,20 @@ mod tests {
     #[test]
     fn deployment_outcome_all_replicas_available_returns_the_ready_message() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 available_replicas: Some(1),
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has successfully progressed.".into()),
-                    reason: Some("NewReplicaSetAvailable".into()),
-                    status: "True".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                observed_generation: Some(1),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -938,13 +856,12 @@ mod tests {
             spec: Some(DeploymentSpec::default()),
             status: Some(DeploymentStatus {
                 available_replicas: Some(1),
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has successfully progressed.".into()),
-                    reason: Some("NewReplicaSetAvailable".into()),
-                    status: "True".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
                 observed_generation: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
@@ -964,27 +881,18 @@ mod tests {
     #[test]
     fn deployment_outcome_zero_replicas_returns_the_ready_message() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
+        let deployment = deployment(
+            0,
+            DeploymentStatus {
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
                 ..Default::default()
             },
-            spec: Some(DeploymentSpec {
-                replicas: Some(0),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                conditions: Some(vec![DeploymentCondition {
-                    message: Some("ReplicaSet \"web-5d8f7c\" has successfully progressed.".into()),
-                    reason: Some("NewReplicaSetAvailable".into()),
-                    status: "True".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));

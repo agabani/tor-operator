@@ -39,12 +39,26 @@ pub(crate) fn onion_key_outcome(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
+    use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus};
-    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
-    use kube::core::ObjectMeta;
+    use crate::{controllers::onion_key::OnionKeyStatus, kubernetes::condition};
+
+    fn onion_key(conditions: Vec<Condition>) -> OnionKey {
+        OnionKey {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            status: Some(OnionKeyStatus {
+                conditions,
+                observed_generation: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn onion_key_outcome_missing_returns_onion_key_not_found() {
@@ -64,21 +78,7 @@ mod tests {
     #[test]
     fn onion_key_outcome_without_status_returns_onion_key_pending() {
         // Arrange
-        let onion_key = OnionKey {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: None,
-        };
+        let onion_key = OnionKey::default();
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
@@ -96,44 +96,20 @@ mod tests {
     #[test]
     fn onion_key_outcome_stalled_returns_onion_key_stalled() {
         // Arrange
-        let onion_key = OnionKey {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: Some(OnionKeyStatus {
-                conditions: vec![
-                    Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"web-key\" has no \"hs_ed25519_secret_key\" entry."
-                            .into(),
-                        observed_generation: Some(1),
-                        reason: "SecretKeyMissing".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    },
-                    Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"web-key\" has no \"hs_ed25519_secret_key\" entry."
-                            .into(),
-                        observed_generation: Some(1),
-                        reason: "SecretKeyMissing".into(),
-                        status: "True".into(),
-                        type_: "Stalled".into(),
-                    },
-                ],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_key = onion_key(vec![
+            condition(
+                "Ready",
+                "False",
+                "SecretKeyMissing",
+                "Secret \"web-key\" has no \"hs_ed25519_secret_key\" entry.",
+            ),
+            condition(
+                "Stalled",
+                "True",
+                "SecretKeyMissing",
+                "Secret \"web-key\" has no \"hs_ed25519_secret_key\" entry.",
+            ),
+        ]);
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
@@ -151,42 +127,20 @@ mod tests {
     #[test]
     fn onion_key_outcome_not_ready_returns_onion_key_not_ready() {
         // Arrange
-        let onion_key = OnionKey {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: Some(OnionKeyStatus {
-                conditions: vec![
-                    Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"web-key\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    },
-                    Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"web-key\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "True".into(),
-                        type_: "Reconciling".into(),
-                    },
-                ],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_key = onion_key(vec![
+            condition(
+                "Ready",
+                "False",
+                "SecretNotFound",
+                "Secret \"web-key\" was not found.",
+            ),
+            condition(
+                "Reconciling",
+                "True",
+                "SecretNotFound",
+                "Secret \"web-key\" was not found.",
+            ),
+        ]);
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
@@ -204,32 +158,12 @@ mod tests {
     #[test]
     fn onion_key_outcome_ready_unknown_returns_onion_key_pending() {
         // Arrange
-        let onion_key = OnionKey {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: Some(OnionKeyStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Working on it.".into(),
-                    observed_generation: Some(1),
-                    reason: "SomeFutureReason".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_key = onion_key(vec![condition(
+            "Ready",
+            "Unknown",
+            "SomeFutureReason",
+            "Working on it.",
+        )]);
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
@@ -247,32 +181,12 @@ mod tests {
     #[test]
     fn onion_key_outcome_ready_returns_the_onion_key() {
         // Arrange
-        let onion_key = OnionKey {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: Some(OnionKeyStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-                    observed_generation: Some(1),
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "Ready".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_key = onion_key(vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )]);
 
         // Act
         let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key.clone()));

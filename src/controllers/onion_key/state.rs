@@ -41,11 +41,13 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+    use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret};
-    use kube::core::ObjectMeta;
+    use crate::{
+        controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret},
+        kubernetes::condition,
+    };
 
     #[test]
     fn conditions_valid_key_returns_ready_true() {
@@ -55,7 +57,7 @@ mod tests {
         };
         let object = OnionKey {
             metadata: ObjectMeta {
-                generation: Some(3),
+                generation: Some(1),
                 ..Default::default()
             },
             spec: OnionKeySpec {
@@ -75,14 +77,12 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            vec![Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-                observed_generation: Some(3),
-                reason: "Ready".into(),
-                status: "True".into(),
-                type_: "Ready".into(),
-            }]
+            vec![condition(
+                "Ready",
+                "True",
+                "Ready",
+                "Secret \"web-key\" holds a valid key for example.onion."
+            )]
         );
     }
 }

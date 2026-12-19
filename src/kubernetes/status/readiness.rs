@@ -54,21 +54,18 @@ pub(crate) fn readiness(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Time, jiff::Timestamp};
-
     use super::*;
+    use crate::kubernetes::condition;
 
     #[test]
     fn readiness_unobserved_generation_returns_not_observed() {
         // Arrange
-        let conditions = vec![Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Deployment \"web\" has 1/1 available replicas.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
+        let conditions = vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Deployment \"web\" has 1/1 available replicas.",
+        )];
 
         // Act
         let actual = readiness(Some(2), Some(1), &conditions);
@@ -93,22 +90,18 @@ mod tests {
     fn readiness_stalled_returns_stalled() {
         // Arrange
         let conditions = vec![
-            Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "The torrc template is invalid.".into(),
-                observed_generation: Some(1),
-                reason: "TorrcTemplateInvalid".into(),
-                status: "False".into(),
-                type_: "Ready".into(),
-            },
-            Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "The torrc template is invalid.".into(),
-                observed_generation: Some(1),
-                reason: "TorrcTemplateInvalid".into(),
-                status: "True".into(),
-                type_: "Stalled".into(),
-            },
+            condition(
+                "Ready",
+                "False",
+                "TorrcTemplateInvalid",
+                "The torrc template is invalid.",
+            ),
+            condition(
+                "Stalled",
+                "True",
+                "TorrcTemplateInvalid",
+                "The torrc template is invalid.",
+            ),
         ];
 
         // Act
@@ -124,14 +117,12 @@ mod tests {
     #[test]
     fn readiness_ready_false_returns_not_ready() {
         // Arrange
-        let conditions = vec![Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Deployment \"web\" has 0/1 available replicas.".into(),
-            observed_generation: Some(1),
-            reason: "Unavailable".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
+        let conditions = vec![condition(
+            "Ready",
+            "False",
+            "Unavailable",
+            "Deployment \"web\" has 0/1 available replicas.",
+        )];
 
         // Act
         let actual = readiness(Some(1), Some(1), &conditions);
@@ -146,14 +137,12 @@ mod tests {
     #[test]
     fn readiness_ready_unknown_returns_progressing() {
         // Arrange
-        let conditions = vec![Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Deployment \"web\" is rolling out: 0/1 replicas updated.".into(),
-            observed_generation: Some(1),
-            reason: "RolloutInProgress".into(),
-            status: "Unknown".into(),
-            type_: "Ready".into(),
-        }];
+        let conditions = vec![condition(
+            "Ready",
+            "Unknown",
+            "RolloutInProgress",
+            "Deployment \"web\" is rolling out: 0/1 replicas updated.",
+        )];
 
         // Act
         let actual = readiness(Some(1), Some(1), &conditions);
@@ -170,14 +159,12 @@ mod tests {
     #[test]
     fn readiness_ready_true_returns_ready() {
         // Arrange
-        let conditions = vec![Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Deployment \"web\" has 1/1 available replicas.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
+        let conditions = vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Deployment \"web\" has 1/1 available replicas.",
+        )];
 
         // Act
         let actual = readiness(Some(1), Some(1), &conditions);

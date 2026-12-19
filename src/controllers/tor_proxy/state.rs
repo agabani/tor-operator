@@ -65,10 +65,21 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
     use kube::core::ObjectMeta;
 
     use super::*;
+    use crate::kubernetes::condition;
+
+    fn tor_proxy() -> TorProxy {
+        TorProxy {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some("proxy".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn conditions_failure_returns_only_the_failure() {
@@ -84,14 +95,7 @@ mod tests {
             port: Ok(()),
             torrc: Ok(()),
         };
-        let object = TorProxy {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("proxy".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_proxy();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -100,22 +104,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request.".into(),
-                    observed_generation: Some(3),
-                    reason: "ApplyRejected".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request.".into(),
-                    observed_generation: Some(3),
-                    reason: "ApplyRejected".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "ApplyRejected",
+                    "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "ApplyRejected",
+                    "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request."
+                ),
             ]
         );
     }
@@ -128,14 +128,7 @@ mod tests {
             port: Err(PortError::NotFound),
             torrc: Err(TorrcTemplateError::PlaceholderNotFound),
         };
-        let object = TorProxy {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("proxy".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_proxy();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -144,22 +137,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Also: The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
-                    observed_generation: Some(3),
-                    reason: "NoPortsConfigured".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Also: The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
-                    observed_generation: Some(3),
-                    reason: "NoPortsConfigured".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "NoPortsConfigured",
+                    "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Also: The torrc template is invalid: template has no line consisting only of %{generated}."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "NoPortsConfigured",
+                    "spec.service.ports has no SOCKS or HTTP_TUNNEL port. Also: The torrc template is invalid: template has no line consisting only of %{generated}."
+                ),
             ]
         );
     }

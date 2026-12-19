@@ -39,12 +39,26 @@ pub(crate) fn onion_balance_outcome<'a>(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
+    use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::controllers::onion_balance::{OnionBalanceSpec, OnionBalanceStatus};
-    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
-    use kube::core::ObjectMeta;
+    use crate::{controllers::onion_balance::OnionBalanceStatus, kubernetes::condition};
+
+    fn onion_balance(conditions: Vec<Condition>) -> OnionBalance {
+        OnionBalance {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            status: Some(OnionBalanceStatus {
+                conditions,
+                observed_generation: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn onion_balance_outcome_missing_returns_onion_balance_pending() {
@@ -66,14 +80,7 @@ mod tests {
     #[test]
     fn onion_balance_outcome_without_status_returns_onion_balance_pending() {
         // Arrange
-        let onion_balance = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec::default(),
-            status: None,
-        };
+        let onion_balance = OnionBalance::default();
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
@@ -91,33 +98,20 @@ mod tests {
     #[test]
     fn onion_balance_outcome_stalled_returns_onion_balance_stalled() {
         // Arrange
-        let onion_balance = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec::default(),
-            status: Some(OnionBalanceStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
-                    observed_generation: Some(1),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "The torrc template is invalid: template has no line consisting only of %{generated}.".into(),
-                    observed_generation: Some(1),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_balance = onion_balance(vec![
+            condition(
+                "Ready",
+                "False",
+                "TorrcTemplateInvalid",
+                "The torrc template is invalid: template has no line consisting only of %{generated}.",
+            ),
+            condition(
+                "Stalled",
+                "True",
+                "TorrcTemplateInvalid",
+                "The torrc template is invalid: template has no line consisting only of %{generated}.",
+            ),
+        ]);
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
@@ -135,25 +129,12 @@ mod tests {
     #[test]
     fn onion_balance_outcome_not_ready_returns_onion_balance_not_ready() {
         // Arrange
-        let onion_balance = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec::default(),
-            status: Some(OnionBalanceStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Deployment \"shop\" has 0/1 available replicas.".into(),
-                    observed_generation: Some(1),
-                    reason: "Unavailable".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_balance = onion_balance(vec![condition(
+            "Ready",
+            "False",
+            "Unavailable",
+            "Deployment \"shop\" has 0/1 available replicas.",
+        )]);
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
@@ -171,25 +152,12 @@ mod tests {
     #[test]
     fn onion_balance_outcome_ready_unknown_returns_onion_balance_pending() {
         // Arrange
-        let onion_balance = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec::default(),
-            status: Some(OnionBalanceStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Deployment \"shop\" is rolling out: 0/1 replicas updated.".into(),
-                    observed_generation: Some(1),
-                    reason: "RolloutInProgress".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_balance = onion_balance(vec![condition(
+            "Ready",
+            "Unknown",
+            "RolloutInProgress",
+            "Deployment \"shop\" is rolling out: 0/1 replicas updated.",
+        )]);
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
@@ -207,25 +175,12 @@ mod tests {
     #[test]
     fn onion_balance_outcome_ready_returns_the_onion_balance() {
         // Arrange
-        let onion_balance = OnionBalance {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec::default(),
-            status: Some(OnionBalanceStatus {
-                conditions: vec![Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Deployment \"shop\" has 1/1 available replicas.".into(),
-                    observed_generation: Some(1),
-                    reason: "Ready".into(),
-                    status: "True".into(),
-                    type_: "Ready".into(),
-                }],
-                observed_generation: Some(1),
-                ..Default::default()
-            }),
-        };
+        let onion_balance = onion_balance(vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Deployment \"shop\" has 1/1 available replicas.",
+        )]);
 
         // Act
         let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
