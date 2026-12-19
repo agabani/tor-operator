@@ -62,7 +62,7 @@ where
     {
         self.metrics.kubernetes_api_usage_count::<R>("delete");
         self.api
-            .delete(&resource.try_name()?, &object.delete_params())
+            .delete(resource.try_name()?.as_str(), &object.delete_params())
             .await?;
         Ok(())
     }
@@ -105,7 +105,7 @@ where
         self.metrics.kubernetes_api_usage_count::<R>("patch");
         self.api
             .patch(
-                &resource.try_name()?,
+                resource.try_name()?.as_str(),
                 &object.patch_params(),
                 &kube::api::Patch::Apply(&resource),
             )
@@ -126,7 +126,7 @@ where
         self.metrics.kubernetes_api_usage_count::<R>("patch");
         self.api
             .patch_status(
-                &object.try_name()?,
+                object.try_name()?.as_str(),
                 &object.patch_status_params(),
                 &object.patch_status(status),
             )

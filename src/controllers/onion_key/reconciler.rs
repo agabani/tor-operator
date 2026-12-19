@@ -39,7 +39,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
         // Secret
         let hostname = reconcile_secret(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,
@@ -74,7 +74,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     if !reported {
         reconcile_onion_key(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,

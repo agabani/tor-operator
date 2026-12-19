@@ -1,7 +1,6 @@
 use std::{
     borrow::Borrow,
     fmt::{Display, Formatter, Result},
-    ops::Deref,
 };
 
 /// The name of a Kubernetes resource, borrowed.
@@ -20,29 +19,9 @@ impl<'a> ResourceName<'a> {
     }
 }
 
-impl AsRef<str> for ResourceName<'_> {
-    fn as_ref(&self) -> &str {
-        self.0
-    }
-}
-
-impl Deref for ResourceName<'_> {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        self.0
-    }
-}
-
 impl Display for ResourceName<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         f.write_str(self.0)
-    }
-}
-
-impl<'a> From<&'a str> for ResourceName<'a> {
-    fn from(value: &'a str) -> Self {
-        Self(value)
     }
 }
 
@@ -72,12 +51,6 @@ impl ResourceNameBuf {
 impl Borrow<str> for ResourceNameBuf {
     fn borrow(&self) -> &str {
         &self.0
-    }
-}
-
-impl Display for ResourceNameBuf {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.write_str(&self.0)
     }
 }
 

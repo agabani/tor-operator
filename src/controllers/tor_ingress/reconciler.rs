@@ -52,7 +52,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         // OnionBalance OnionKey
         let onion_balance_onion_key = reconcile_onion_balance_onion_key(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &object,
@@ -63,7 +63,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
             reconcile_onion_service_onion_keys(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -79,7 +79,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // OnionService OnionKeys: deletion
             reconcile_deprecated_onion_service_onion_keys(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -90,7 +90,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // OnionServices
             let onion_services = reconcile_onion_services(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -103,7 +103,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // OnionBalance
             let onion_balance = reconcile_onion_balance(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -116,7 +116,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -128,7 +128,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             (onion_balance, onion_services)
         } else {
             let onion_services = Api::<OnionService>::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             )
             .list(object.as_ref())
@@ -169,7 +169,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
     if !reported {
         reconcile_tor_ingress(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,

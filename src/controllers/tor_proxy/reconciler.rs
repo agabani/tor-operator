@@ -66,7 +66,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // ConfigMap
             reconcile_config_map(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -79,7 +79,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // Deployment
             let deployment = reconcile_deployment(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &ctx.config,
@@ -93,7 +93,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -105,7 +105,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // Service
             reconcile_service(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -131,7 +131,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
         }
     } else {
         Ok(Api::<Deployment>::new(
-            kube::Api::namespaced(ctx.client.clone(), &namespace),
+            kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
             ctx.metrics.clone(),
         )
         .get_opt(object.deployment_name())
@@ -155,7 +155,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
     if !reported {
         reconcile_tor_proxy(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,

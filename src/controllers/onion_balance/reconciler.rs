@@ -48,7 +48,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
         // OnionKey
         let onion_key = reconcile_onion_key(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &object,
@@ -66,7 +66,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
             // ConfigMap
             reconcile_config_map(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -80,7 +80,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
             // Deployment
             reconcile_deployment(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &ctx.config,
@@ -93,7 +93,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
             .await?
         } else {
             Api::<Deployment>::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             )
             .get_opt(object.deployment_name())
@@ -134,7 +134,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
     if !reported {
         reconcile_onion_balance(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,

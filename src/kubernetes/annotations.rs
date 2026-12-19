@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::BTreeMap, ops::Deref};
+use std::{borrow::Cow, collections::BTreeMap};
 
 use super::Annotation;
 
@@ -41,28 +41,8 @@ impl Annotations {
     }
 }
 
-impl Deref for Annotations {
-    type Target = BTreeMap<String, String>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<BTreeMap<String, String>> for Annotations {
-    fn from(value: BTreeMap<String, String>) -> Self {
-        Self(value)
-    }
-}
-
 impl From<Annotations> for BTreeMap<String, String> {
     fn from(value: Annotations) -> Self {
         value.0
-    }
-}
-
-impl From<&Annotations> for BTreeMap<String, String> {
-    fn from(value: &Annotations) -> Self {
-        value.0.clone()
     }
 }

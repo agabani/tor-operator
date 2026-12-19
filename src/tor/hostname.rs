@@ -87,12 +87,6 @@ impl<'a> From<&'a Hostname> for std::borrow::Cow<'a, str> {
     }
 }
 
-impl From<Hostname> for String {
-    fn from(value: Hostname) -> Self {
-        value.0
-    }
-}
-
 impl From<&Hostname> for Vec<u8> {
     fn from(value: &Hostname) -> Self {
         value.0.clone().into_bytes()
