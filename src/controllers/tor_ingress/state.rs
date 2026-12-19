@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
 use kube::{Resource, runtime::controller::Action};
 
@@ -11,7 +9,9 @@ use crate::{
         onion_key::OnionKey,
         onion_service::{OnionService, onion_services_outcome},
     },
-    kubernetes::{Failure, Object, Problem, Readiness, conditions},
+    kubernetes::{
+        Failure, Object, Problem, REQUEUE_APPLIED, REQUEUE_WAITING, Readiness, conditions,
+    },
 };
 
 pub(super) struct State {
@@ -43,9 +43,9 @@ impl State {
         if self.applied.as_ref().is_ok_and(|applied| {
             applied.onion_balance_onion_key.is_ok() && applied.onion_service_onion_keys.is_ok()
         }) {
-            Action::requeue(Duration::from_hours(1))
+            Action::requeue(REQUEUE_APPLIED)
         } else {
-            Action::requeue(Duration::from_secs(5))
+            Action::requeue(REQUEUE_WAITING)
         }
     }
 

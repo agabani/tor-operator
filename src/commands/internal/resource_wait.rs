@@ -250,7 +250,7 @@ async fn wait(
 
 #[cfg(test)]
 mod tests {
-    use hyper::{Method, StatusCode};
+    use http::{Method, StatusCode};
     use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
     use serde_json::{Value, json};
 

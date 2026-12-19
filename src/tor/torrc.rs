@@ -93,7 +93,6 @@ impl TorrcBuilder {
         }
     }
 
-    /// `/run/tor/control/socket`
     pub(crate) fn control_socket(mut self, path: &str) -> Self {
         self.0.push(format!("ControlSocket {path}").into());
         self
@@ -105,13 +104,11 @@ impl TorrcBuilder {
         self
     }
 
-    /// `/run/tor/control/cookie`
     pub(crate) fn cookie_auth_file(mut self, path: &str) -> Self {
         self.0.push(format!("CookieAuthFile {path}").into());
         self
     }
 
-    /// `~/.tor`
     pub(crate) fn data_dir(mut self, dir: &str) -> Self {
         self.0.push(format!("DataDirectory {dir}").into());
         self
@@ -127,7 +124,6 @@ impl TorrcBuilder {
         self
     }
 
-    /// `/var/lib/tor/hidden_service`
     pub(crate) fn hidden_service_dir(mut self, dir: &str) -> Self {
         self.0.push(format!("HiddenServiceDir {dir}").into());
         self
@@ -145,15 +141,11 @@ impl TorrcBuilder {
         self
     }
 
-    /// 1080
-    /// 0.0.0.0:1080
     pub(crate) fn http_tunnel_port(mut self, addr: &str) -> Self {
         self.0.push(format!("HTTPTunnelPort {addr}").into());
         self
     }
 
-    /// 9050
-    /// 0.0.0.0:9050
     pub(crate) fn socks_port(mut self, addr: &str) -> Self {
         self.0.push(format!("SocksPort {addr}").into());
         self

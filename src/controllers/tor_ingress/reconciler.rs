@@ -48,11 +48,9 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             ));
         }
 
-        // OnionBalance OnionKey
         let onion_balance_onion_key =
             reconcile_onion_balance_onion_key(&ctx.api(namespace), &object).await?;
 
-        // OnionService OnionKeys
         let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
             reconcile_onion_service_onion_keys(&ctx.api(namespace), &object, &annotations, &labels)
                 .await?;
@@ -61,7 +59,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             &onion_balance_onion_key
             && let Ok(onion_service_onion_keys) = &onion_service_onion_keys
         {
-            // OnionService OnionKeys: deletion
             reconcile_deprecated_onion_service_onion_keys(
                 &ctx.api(namespace),
                 &object,
@@ -69,7 +66,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             )
             .await?;
 
-            // OnionServices
             let onion_services = reconcile_onion_services(
                 &ctx.api(namespace),
                 &object,
@@ -79,7 +75,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             )
             .await?;
 
-            // OnionBalance
             let onion_balance = reconcile_onion_balance(
                 &ctx.api(namespace),
                 &object,
@@ -89,7 +84,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             )
             .await?;
 
-            // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
                 &ctx.api(namespace),
                 &object,
@@ -119,7 +113,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
     }
     .await;
 
-    // TorIngress
     let state = State { applied };
 
     if state
@@ -296,7 +289,7 @@ async fn reconcile_tor_ingress(
 mod tests {
     use std::time::Duration;
 
-    use hyper::{Method, StatusCode};
+    use http::{Method, StatusCode};
     use kube::core::ObjectMeta;
     use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};

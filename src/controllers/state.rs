@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use k8s_openapi::{
     api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
 };
@@ -8,7 +6,10 @@ use kube::runtime::controller::Action;
 use crate::{
     Result,
     controllers::onion_key::OnionKey,
-    kubernetes::{Failure, Problem, ResourceName, conditions, deployment_conditions},
+    kubernetes::{
+        Failure, Problem, REQUEUE_APPLIED, REQUEUE_WAITING, ResourceName, conditions,
+        deployment_conditions,
+    },
     tor::TorrcTemplateError,
 };
 
@@ -30,9 +31,9 @@ impl State {
             .as_ref()
             .is_ok_and(|applied| applied.onion_key.is_ok())
         {
-            Action::requeue(Duration::from_hours(1))
+            Action::requeue(REQUEUE_APPLIED)
         } else {
-            Action::requeue(Duration::from_secs(5))
+            Action::requeue(REQUEUE_WAITING)
         }
     }
 

@@ -214,7 +214,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use hyper::{Method, StatusCode};
+    use http::{Method, StatusCode};
     use k8s_openapi::api::core::v1::ConfigMap;
     use kube::{ResourceExt, core::ObjectMeta};
     use opentelemetry_sdk::metrics::SdkMeterProvider;

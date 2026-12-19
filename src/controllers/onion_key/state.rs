@@ -1,12 +1,10 @@
-use std::time::Duration;
-
 use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
 use kube::{Resource, runtime::controller::Action};
 
 use super::{crd::OnionKey, error::SecretError};
 use crate::{
     Result,
-    kubernetes::{Failure, conditions},
+    kubernetes::{Failure, REQUEUE_APPLIED, REQUEUE_WAITING, conditions},
     tor::Hostname,
 };
 
@@ -17,8 +15,8 @@ pub(super) struct State {
 impl State {
     pub(super) fn action(&self) -> Action {
         match self.hostname {
-            Ok(Ok(_)) => Action::requeue(Duration::from_hours(1)),
-            Ok(Err(_)) | Err(_) => Action::requeue(Duration::from_secs(5)),
+            Ok(Ok(_)) => Action::requeue(REQUEUE_APPLIED),
+            Ok(Err(_)) | Err(_) => Action::requeue(REQUEUE_WAITING),
         }
     }
 
