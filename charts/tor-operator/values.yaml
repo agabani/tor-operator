@@ -1,7 +1,5 @@
 # Default values for tor-operator.
 
-replicaCount: 1
-
 # The operator's image. Pods of OnionBalances, OnionServices, TorIngresses and
 # TorProxies also run it, as their tor-operator init container, unless env sets
 # TOR_OPERATOR_IMAGE_URI or TOR_OPERATOR_IMAGE_PULL_POLICY.

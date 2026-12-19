@@ -1,24 +1,16 @@
 //! Status conditions shared by every custom resource.
 //!
-//! Every reconcile ends in exactly one [`Outcome`]. The conditions are derived
-//! from that outcome:
+//! They follow from the most severe [`Problem`] a reconcile ends with:
 //!
-//! | Outcome     | `Ready`   | `Reconciling` | `Stalled` |
+//! | Its outcome | `Ready`   | `Reconciling` | `Stalled` |
 //! |-------------|-----------|---------------|-----------|
-//! | Ready       | `True`    | absent        | absent    |
+//! | No problem  | `True`    | absent        | absent    |
 //! | Progressing | `Unknown` | `True`        | absent    |
 //! | Blocked     | `False`   | `True`        | absent    |
 //! | Stalled     | `False`   | absent        | `True`    |
 //!
 //! This follows the Flux and kstatus conventions: `Reconciling` and `Stalled`
 //! are only present when `True`.
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "wired into the reconcilers in later steps of the status redesign"
-    )
-)]
 
 use std::cmp::Reverse;
 
@@ -31,11 +23,9 @@ pub(crate) const READY: &str = "Ready";
 pub(super) const RECONCILING: &str = "Reconciling";
 pub(crate) const STALLED: &str = "Stalled";
 
-/// The result of a reconcile, ordered from least to most severe.
+/// What a [`Problem`] means for the resource, ordered from least to most severe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Outcome {
-    /// Everything the spec asks for exists, is up to date and is available.
-    Ready,
     /// A normal change is under way and is expected to finish by itself.
     Progressing,
     /// Something is wrong; retrying may clear it without changing this resource.
@@ -118,43 +108,6 @@ pub(crate) enum Reason {
 }
 
 impl Reason {
-    /// Every reason, in declaration order.
-    ///
-    /// Keep this in step with the enum. A test checks the order and catches a
-    /// variant inserted anywhere except at the very end.
-    pub(crate) const ALL: &[Self] = &[
-        Self::OnionBalancePending,
-        Self::OnionKeyPending,
-        Self::OnionServicesPending,
-        Self::RolloutInProgress,
-        Self::WaitingForReplicas,
-        Self::OnionBalanceNotReady,
-        Self::OnionKeyNotFound,
-        Self::OnionKeyNotReady,
-        Self::OnionServicesNotReady,
-        Self::ReconcileError,
-        Self::ReplicaFailure,
-        Self::SecretNotFound,
-        Self::Unavailable,
-        Self::ApplyRejected,
-        Self::HostnameMalformed,
-        Self::HostnameMismatch,
-        Self::HostnameMissing,
-        Self::NameConflict,
-        Self::NoPortsConfigured,
-        Self::OnionBalanceStalled,
-        Self::OnionKeyStalled,
-        Self::OnionServicesStalled,
-        Self::ProgressDeadlineExceeded,
-        Self::PublicKeyMalformed,
-        Self::PublicKeyMismatch,
-        Self::PublicKeyMissing,
-        Self::SecretKeyMalformed,
-        Self::SecretKeyMissing,
-        Self::TooManyOnionServices,
-        Self::TorrcTemplateInvalid,
-    ];
-
     /// The value written to a condition's `reason` field.
     #[must_use]
     pub(crate) fn as_str(self) -> &'static str {
@@ -298,7 +251,6 @@ pub(crate) fn conditions(
     let message = message(problems, winner, current);
 
     match problems[winner].outcome() {
-        Outcome::Ready => unreachable!("a problem is never ready"),
         Outcome::Progressing => vec![
             condition(READY, "Unknown", reason, &message),
             condition(RECONCILING, "True", reason, &message),
@@ -339,9 +291,42 @@ fn message(problems: &[Problem], winner: usize, current: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use super::*;
+
+    /// Every reason, in declaration order, so that `reasons_follow_declaration_order` catches one
+    /// that is missing, unless it is the last.
+    const REASONS: &[Reason] = &[
+        Reason::OnionBalancePending,
+        Reason::OnionKeyPending,
+        Reason::OnionServicesPending,
+        Reason::RolloutInProgress,
+        Reason::WaitingForReplicas,
+        Reason::OnionBalanceNotReady,
+        Reason::OnionKeyNotFound,
+        Reason::OnionKeyNotReady,
+        Reason::OnionServicesNotReady,
+        Reason::ReconcileError,
+        Reason::ReplicaFailure,
+        Reason::SecretNotFound,
+        Reason::Unavailable,
+        Reason::ApplyRejected,
+        Reason::HostnameMalformed,
+        Reason::HostnameMismatch,
+        Reason::HostnameMissing,
+        Reason::NameConflict,
+        Reason::NoPortsConfigured,
+        Reason::OnionBalanceStalled,
+        Reason::OnionKeyStalled,
+        Reason::OnionServicesStalled,
+        Reason::ProgressDeadlineExceeded,
+        Reason::PublicKeyMalformed,
+        Reason::PublicKeyMismatch,
+        Reason::PublicKeyMissing,
+        Reason::SecretKeyMalformed,
+        Reason::SecretKeyMissing,
+        Reason::TooManyOnionServices,
+        Reason::TorrcTemplateInvalid,
+    ];
 
     #[test]
     fn conditions_without_problems_returns_ready_true() {
@@ -578,9 +563,9 @@ mod tests {
     }
 
     #[test]
-    fn reason_all_follows_declaration_order() {
+    fn reasons_follow_declaration_order() {
         // Arrange
-        let reasons = Reason::ALL;
+        let reasons = REASONS;
 
         // Act
         let actual = reasons
@@ -595,7 +580,7 @@ mod tests {
     #[test]
     fn reason_as_str_is_the_variant_name() {
         // Arrange
-        let reasons = Reason::ALL;
+        let reasons = REASONS;
 
         // Act
         let actual = reasons
@@ -611,33 +596,5 @@ mod tests {
                 .map(|reason| format!("{reason:?}"))
                 .collect::<Vec<_>>()
         );
-    }
-
-    #[test]
-    fn reason_names_are_unique_camel_case_and_never_ready() {
-        // Arrange
-        let reasons = Reason::ALL;
-
-        // Act
-        let actual = reasons
-            .iter()
-            .map(|reason| (reason.as_str(), reason.outcome()))
-            .collect::<Vec<_>>();
-
-        // Assert
-        assert_eq!(
-            actual
-                .iter()
-                .map(|(name, _)| name)
-                .collect::<HashSet<_>>()
-                .len(),
-            actual.len()
-        );
-        for (name, outcome) in &actual {
-            assert!(name.starts_with(|c: char| c.is_ascii_uppercase()), "{name}");
-            assert!(name.chars().all(|c| c.is_ascii_alphanumeric()), "{name}");
-            assert_ne!(*name, READY);
-            assert_ne!(*outcome, Outcome::Ready, "{name}");
-        }
     }
 }

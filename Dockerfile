@@ -28,7 +28,7 @@ COPY --chown=0 . .
 RUN cargo auditable build --release --target "$(uname -m)-unknown-linux-musl" \
   && cp "target/$(uname -m)-unknown-linux-musl/release/tor-operator" /root/tor-operator
 
-# 2: Copy the static excutable to an empty Docker image
+# 2: Copy the static executable to an empty Docker image
 FROM gcr.io/distroless/static:latest@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
 COPY --chown=0 --from=build /root/tor-operator /usr/bin/tor-operator
