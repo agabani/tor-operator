@@ -14,7 +14,7 @@ use kube::{
 };
 
 use super::{
-    controller::{Config, Context},
+    controller::Config,
     crd::{TorProxy, TorProxyStatus},
     generate::{
         generate_config_map, generate_deployment, generate_horizontal_pod_autoscaler,
@@ -25,18 +25,14 @@ use super::{
 use crate::{
     Result,
     kubernetes::{
-        Annotations, Api, ConditionsExt, Failure, Labels, Object, ReadyEvent,
+        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, ReadyEvent,
         Resource as KubernetesResource, SelectorLabels, publish_event,
     },
     tor::Torrc,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "applies every child in sequence; kept flat on purpose"
-)]
 #[tracing::instrument(skip_all)]
-pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Result<Action> {
+pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>) -> Result<Action> {
     let _timer = ctx
         .metrics
         .count_and_measure(TorProxy::APP_KUBERNETES_IO_COMPONENT_VALUE);
@@ -64,24 +60,12 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
 
         let applied: Result<_, Failure> = async {
             // ConfigMap
-            reconcile_config_map(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
-                &object,
-                &annotations,
-                &labels,
-                torrc,
-            )
-            .await?;
+            reconcile_config_map(&ctx.api(namespace), &object, &annotations, &labels, torrc)
+                .await?;
 
             // Deployment
             let deployment = reconcile_deployment(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &ctx.config,
                 &object,
                 &annotations,
@@ -92,10 +76,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
 
             // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
@@ -104,10 +85,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
 
             // Service
             reconcile_service(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
@@ -130,15 +108,13 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             }
         }
     } else {
-        Ok(Api::<Deployment>::new(
-            kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-            ctx.metrics.clone(),
-        )
-        .get_opt(object.deployment_name())
-        .await
-        .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
-        .ok()
-        .flatten())
+        Ok(ctx
+            .api::<Deployment>(namespace)
+            .get_opt(object.deployment_name())
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
+            .ok()
+            .flatten())
     };
 
     // TorProxy
@@ -153,16 +129,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
     });
 
     if !reported {
-        reconcile_tor_proxy(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
-            &ctx.recorder,
-            &object,
-            &state,
-        )
-        .await?;
+        reconcile_tor_proxy(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
     if let Err(failure) = state.deployment {
@@ -377,7 +344,7 @@ mod tests {
         }
     }
 
-    fn context(client: kube::Client) -> Arc<Context> {
+    fn context(client: kube::Client) -> Arc<Context<Config>> {
         let image = || ImageConfig {
             pull_policy: "IfNotPresent".into(),
             uri: "example.com/image:latest".into(),

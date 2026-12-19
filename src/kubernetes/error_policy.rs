@@ -10,15 +10,14 @@ use super::{Context, Object, Resource};
     clippy::needless_pass_by_value,
     reason = "kube's `Controller::run` calls it with owned `Arc`s"
 )]
-pub(crate) fn error_policy<O, C>(object: Arc<O>, error: &Error, ctx: Arc<C>) -> Action
+pub(crate) fn error_policy<O, C>(object: Arc<O>, error: &Error, ctx: Arc<Context<C>>) -> Action
 where
     O: Object + Resource,
-    C: Context,
 {
     tracing::warn!(error =% error, "failed to reconcile");
-    ctx.metrics()
+    ctx.metrics
         .reconcile_failure(O::APP_KUBERNETES_IO_COMPONENT_VALUE, error);
-    Action::requeue(ctx.error_backoff().next_delay(object.as_ref()))
+    Action::requeue(ctx.error_backoff.next_delay(object.as_ref()))
 }
 
 #[cfg(test)]
@@ -31,24 +30,9 @@ mod tests {
     use super::*;
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret},
-        kubernetes::ErrorBackoff,
+        kubernetes::ApiServer,
         telemetry::metrics::Metrics,
     };
-
-    struct TestContext {
-        error_backoff: ErrorBackoff,
-        metrics: Metrics,
-    }
-
-    impl Context for TestContext {
-        fn error_backoff(&self) -> &ErrorBackoff {
-            &self.error_backoff
-        }
-
-        fn metrics(&self) -> &Metrics {
-            &self.metrics
-        }
-    }
 
     fn onion_key(uid: &str) -> Arc<OnionKey> {
         Arc::new(OnionKey {
@@ -70,13 +54,12 @@ mod tests {
         })
     }
 
-    #[test]
-    fn error_policy_repeated_failures_returns_backed_off_requeue_per_object() {
+    #[tokio::test]
+    async fn error_policy_repeated_failures_returns_backed_off_requeue_per_object() {
         // Arrange
-        let ctx = Arc::new(TestContext {
-            error_backoff: ErrorBackoff::default(),
-            metrics: Metrics::new(&SdkMeterProvider::default()),
-        });
+        let (client, _api_server) = ApiServer::new();
+        let metrics = Metrics::new(&SdkMeterProvider::default());
+        let ctx = Arc::new(Context::new(client, (), metrics));
         let error = Error::SyncInvariantViolated(1);
         let first = onion_key("6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b");
         let second = onion_key("7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c");

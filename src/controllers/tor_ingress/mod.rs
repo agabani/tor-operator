@@ -5,5 +5,5 @@ mod outcome;
 mod reconciler;
 mod state;
 
-pub use controller::{Config, run_controller};
+pub use controller::run_controller;
 pub use crd::*;

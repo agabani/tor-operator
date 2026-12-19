@@ -5,20 +5,16 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::{
     Client, ResourceExt,
     core::PartialObjectMeta,
-    runtime::{
-        Controller, events::Recorder, reflector::ObjectRef, watcher::Config as WatcherConfig,
-    },
+    runtime::{Controller, reflector::ObjectRef, watcher::Config as WatcherConfig},
 };
 
 use super::{crd::OnionKey, reconciler::reconciler};
 use crate::{
-    kubernetes::{self, ErrorBackoff, error_policy},
+    kubernetes::{Context, error_policy},
     telemetry::metrics::Metrics,
 };
 
-pub struct Config {}
-
-pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
+pub async fn run_controller(client: Client, metrics: Metrics) {
     metrics.kubernetes_api_usage_count::<OnionKey>("watch");
     metrics.kubernetes_api_usage_count::<Secret>("watch");
 
@@ -39,7 +35,7 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
         .run(
             reconciler,
             error_policy,
-            Arc::new(Context::new(client, config, metrics)),
+            Arc::new(Context::new(client, (), metrics)),
         )
         .for_each(|_| async {})
         .await;
@@ -57,36 +53,6 @@ fn onion_keys_referencing(
         })
         .map(|onion_key| ObjectRef::from_obj(onion_key.as_ref()))
         .collect()
-}
-
-pub(super) struct Context {
-    pub(super) client: Client,
-    _config: Config,
-    pub(super) error_backoff: ErrorBackoff,
-    pub(super) metrics: Metrics,
-    pub(super) recorder: Recorder,
-}
-
-impl Context {
-    pub(super) fn new(client: Client, config: Config, metrics: Metrics) -> Self {
-        Self {
-            client: client.clone(),
-            _config: config,
-            error_backoff: ErrorBackoff::default(),
-            metrics,
-            recorder: Recorder::new(client, "tor-operator".into()),
-        }
-    }
-}
-
-impl kubernetes::Context for Context {
-    fn error_backoff(&self) -> &ErrorBackoff {
-        &self.error_backoff
-    }
-
-    fn metrics(&self) -> &Metrics {
-        &self.metrics
-    }
 }
 
 #[cfg(test)]
