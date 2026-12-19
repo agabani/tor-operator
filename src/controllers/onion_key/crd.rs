@@ -9,9 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    kubernetes::{
-        Annotations, Labels, Object, Resource as KubernetesResource, ResourceName, Subset,
-    },
+    kubernetes::{Object, Resource as KubernetesResource, ResourceName, Subset},
     tor::Hostname,
 };
 
@@ -152,13 +150,13 @@ impl OnionKey {
     }
 
     #[must_use]
-    pub fn secret_annotations(&self) -> Option<Annotations> {
-        self.spec.secret.annotations.clone().map(Into::into)
+    pub fn secret_annotations(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.secret.annotations.as_ref()
     }
 
     #[must_use]
-    pub fn secret_labels(&self) -> Option<Labels> {
-        self.spec.secret.labels.clone().map(Into::into)
+    pub fn secret_labels(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.secret.labels.as_ref()
     }
 
     #[must_use]

@@ -21,7 +21,9 @@ use crate::{
             OnionServiceSpecOnionBalanceOnionKey, OnionServiceSpecOnionKey,
         },
     },
-    kubernetes::{Annotations, Labels, Resource as KubernetesResource},
+    kubernetes::{
+        Annotations, ConfigMapSettings, DeploymentSettings, Labels, Resource as KubernetesResource,
+    },
 };
 
 pub(super) fn generate_onion_balance(
@@ -54,46 +56,42 @@ pub(super) fn generate_onion_balance(
         },
         spec: OnionBalanceSpec {
             config_map: Some(OnionBalanceSpecConfigMap {
-                annotations: Some(
-                    annotations
-                        .clone()
-                        .append_reverse(object.onion_balance_config_map_annotations())
-                        .into(),
-                ),
-                labels: Some(
-                    labels
-                        .clone()
-                        .append_reverse(object.onion_balance_config_map_labels())
-                        .into(),
-                ),
                 name: Some(object.onion_balance_config_map_name().into()),
+                settings: ConfigMapSettings {
+                    annotations: Some(
+                        annotations
+                            .clone()
+                            .append_reverse(object.onion_balance_config_map().annotations.as_ref())
+                            .into(),
+                    ),
+                    labels: Some(
+                        labels
+                            .clone()
+                            .append_reverse(object.onion_balance_config_map().labels.as_ref())
+                            .into(),
+                    ),
+                },
             }),
             deployment: Some(OnionBalanceSpecDeployment {
-                affinity: object.onion_balance_deployment_affinity(),
-                annotations: Some(
-                    annotations
-                        .clone()
-                        .append_reverse(object.onion_balance_deployment_annotations())
-                        .into(),
-                ),
-                containers: object.onion_balance_deployment_containers(),
-                image_pull_secrets: object.onion_balance_deployment_image_pull_secrets(),
-                init_containers: object.onion_balance_deployment_init_containers(),
-                labels: Some(
-                    labels
-                        .clone()
-                        .append_reverse(object.onion_balance_deployment_labels())
-                        .into(),
-                ),
                 name: Some(object.onion_balance_deployment_name().into()),
-                node_selector: object.onion_balance_deployment_node_selector(),
-                progress_deadline_seconds: object
-                    .onion_balance_deployment_progress_deadline_seconds(),
-                security_context: Some(object.onion_balance_deployment_security_context()),
-                tolerations: object.onion_balance_deployment_tolerations(),
-                topology_spread_constraints: object
-                    .onion_balance_deployment_topology_spread_constraints(),
-                volumes: object.onion_balance_deployment_volumes(),
+                settings: DeploymentSettings {
+                    annotations: Some(
+                        annotations
+                            .clone()
+                            .append_reverse(object.onion_balance_deployment().annotations.as_ref())
+                            .into(),
+                    ),
+                    labels: Some(
+                        labels
+                            .clone()
+                            .append_reverse(object.onion_balance_deployment().labels.as_ref())
+                            .into(),
+                    ),
+                    security_context: Some(
+                        object.onion_balance_deployment().pod_security_context(),
+                    ),
+                    ..object.onion_balance_deployment().clone()
+                },
             }),
             onion_key: OnionBalanceSpecOnionKey {
                 name: object.onion_balance_onion_key_name().into(),
@@ -115,7 +113,7 @@ pub(super) fn generate_onion_balance(
                     })
                 })
                 .collect::<Result<Vec<_>>>()?,
-            torrc: object.onion_balance_torrc(),
+            torrc: object.onion_balance_torrc().cloned(),
         },
         status: None,
     })
@@ -202,46 +200,42 @@ pub(super) fn generate_onion_service(
         },
         spec: OnionServiceSpec {
             config_map: Some(OnionServiceSpecConfigMap {
-                annotations: Some(
-                    annotations
-                        .clone()
-                        .append_reverse(object.onion_service_config_map_annotations())
-                        .into(),
-                ),
-                labels: Some(
-                    labels
-                        .clone()
-                        .append_reverse(object.onion_service_config_map_labels())
-                        .into(),
-                ),
                 name: Some(object.onion_service_config_map_name(instance).into()),
+                settings: ConfigMapSettings {
+                    annotations: Some(
+                        annotations
+                            .clone()
+                            .append_reverse(object.onion_service_config_map().annotations.as_ref())
+                            .into(),
+                    ),
+                    labels: Some(
+                        labels
+                            .clone()
+                            .append_reverse(object.onion_service_config_map().labels.as_ref())
+                            .into(),
+                    ),
+                },
             }),
             deployment: Some(OnionServiceSpecDeployment {
-                affinity: object.onion_service_deployment_affinity(),
-                annotations: Some(
-                    annotations
-                        .clone()
-                        .append_reverse(object.onion_service_deployment_annotations())
-                        .into(),
-                ),
-                containers: object.onion_service_deployment_containers(),
-                image_pull_secrets: object.onion_service_deployment_image_pull_secrets(),
-                init_containers: object.onion_service_deployment_init_containers(),
-                labels: Some(
-                    labels
-                        .clone()
-                        .append_reverse(object.onion_service_deployment_labels())
-                        .into(),
-                ),
                 name: Some(object.onion_service_deployment_name(instance).into()),
-                node_selector: object.onion_service_deployment_node_selector(),
-                progress_deadline_seconds: object
-                    .onion_service_deployment_progress_deadline_seconds(),
-                security_context: Some(object.onion_service_deployment_security_context()),
-                tolerations: object.onion_service_deployment_tolerations(),
-                topology_spread_constraints: object
-                    .onion_service_deployment_topology_spread_constraints(),
-                volumes: object.onion_service_deployment_volumes(),
+                settings: DeploymentSettings {
+                    annotations: Some(
+                        annotations
+                            .clone()
+                            .append_reverse(object.onion_service_deployment().annotations.as_ref())
+                            .into(),
+                    ),
+                    labels: Some(
+                        labels
+                            .clone()
+                            .append_reverse(object.onion_service_deployment().labels.as_ref())
+                            .into(),
+                    ),
+                    security_context: Some(
+                        object.onion_service_deployment().pod_security_context(),
+                    ),
+                    ..object.onion_service_deployment().clone()
+                },
             }),
             onion_balance: Some(OnionServiceSpecOnionBalance {
                 onion_key: OnionServiceSpecOnionBalanceOnionKey {
@@ -264,7 +258,7 @@ pub(super) fn generate_onion_service(
                     virtport: f.virtport,
                 })
                 .collect(),
-            torrc: object.onion_service_torrc(),
+            torrc: object.onion_service_torrc().cloned(),
         },
         status: None,
     })

@@ -31,14 +31,13 @@ impl Annotations {
         self
     }
 
-    pub fn append_reverse(mut self, other: Option<Self>) -> Self {
-        if let Some(other) = other {
-            let mut other = other.0;
-            other.append(&mut self.0);
-            Self(other)
-        } else {
-            self
+    /// Adds the entries of `other` that this does not already have.
+    #[must_use]
+    pub fn append_reverse(mut self, other: Option<&BTreeMap<String, String>>) -> Self {
+        for (key, value) in other.into_iter().flatten() {
+            self.0.entry(key.clone()).or_insert_with(|| value.clone());
         }
+        self
     }
 }
 

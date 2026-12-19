@@ -59,13 +59,13 @@ pub(super) fn generate_config_map(
             annotations: Some(
                 annotations
                     .clone()
-                    .append_reverse(object.config_map_annotations())
+                    .append_reverse(object.config_map().annotations.as_ref())
                     .into(),
             ),
             labels: Some(
                 labels
                     .clone()
-                    .append_reverse(object.config_map_labels())
+                    .append_reverse(object.config_map().labels.as_ref())
                     .into(),
             ),
             owner_references: Some(vec![
@@ -118,13 +118,13 @@ pub(super) fn generate_deployment(
             annotations: Some(
                 annotations
                     .clone()
-                    .append_reverse(object.deployment_annotations())
+                    .append_reverse(object.deployment().annotations.as_ref())
                     .into(),
             ),
             labels: Some(
                 labels
                     .clone()
-                    .append_reverse(object.deployment_labels())
+                    .append_reverse(object.deployment().labels.as_ref())
                     .into(),
             ),
             owner_references: Some(vec![
@@ -135,7 +135,7 @@ pub(super) fn generate_deployment(
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
-            progress_deadline_seconds: object.deployment_progress_deadline_seconds(),
+            progress_deadline_seconds: object.deployment().progress_deadline_seconds,
             replicas: Some(1),
             selector: LabelSelector {
                 match_labels: Some(selector_labels.into()),
@@ -146,28 +146,31 @@ pub(super) fn generate_deployment(
                     annotations: Some(
                         annotations
                             .clone()
-                            .append_reverse(object.deployment_annotations())
+                            .append_reverse(object.deployment().annotations.as_ref())
                             .into(),
                     ),
                     labels: Some(
                         labels
                             .clone()
-                            .append_reverse(object.deployment_labels())
+                            .append_reverse(object.deployment().labels.as_ref())
                             .into(),
                     ),
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
-                    affinity: object.deployment_affinity(),
+                    affinity: object.deployment().affinity.clone(),
                     containers: generate_deployment_containers(object, config),
-                    image_pull_secrets: object.deployment_image_pull_secrets(),
+                    image_pull_secrets: object.deployment().image_pull_secrets.clone(),
                     init_containers: Some(generate_deployment_init_containers(object, config)),
-                    node_selector: object.deployment_node_selector(),
-                    security_context: Some(object.deployment_security_context()),
+                    node_selector: object.deployment().node_selector.clone(),
+                    security_context: Some(object.deployment().pod_security_context()),
                     termination_grace_period_seconds: object
                         .deployment_termination_grace_period_seconds(),
-                    tolerations: object.deployment_tolerations(),
-                    topology_spread_constraints: object.deployment_topology_spread_constraints(),
+                    tolerations: object.deployment().tolerations.clone(),
+                    topology_spread_constraints: object
+                        .deployment()
+                        .topology_spread_constraints
+                        .clone(),
                     volumes: Some(generate_deployment_volumes(object, onion_key)),
                     ..Default::default()
                 }),
@@ -179,7 +182,7 @@ pub(super) fn generate_deployment(
 }
 
 fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec<Container> {
-    let mut containers = object.deployment_containers();
+    let mut containers = object.deployment().containers.clone().unwrap_or_default();
 
     {
         let container = vec_get_or_insert(&mut containers, |f| f.name == "tor");
@@ -277,7 +280,11 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
 }
 
 fn generate_deployment_init_containers(object: &OnionService, config: &Config) -> Vec<Container> {
-    let mut containers = object.deployment_init_containers();
+    let mut containers = object
+        .deployment()
+        .init_containers
+        .clone()
+        .unwrap_or_default();
 
     {
         let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
@@ -312,7 +319,7 @@ fn generate_deployment_init_containers(object: &OnionService, config: &Config) -
 }
 
 fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> Vec<Volume> {
-    let mut volumes = object.deployment_volumes();
+    let mut volumes = object.deployment().volumes.clone().unwrap_or_default();
 
     {
         let volume = vec_get_or_insert(&mut volumes, |f| f.name == "etc-secrets");
@@ -398,7 +405,7 @@ mod tests {
             OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionBalance,
             OnionServiceSpecOnionBalanceOnionKey,
         },
-        kubernetes::{Torrc as KubernetesTorrc, TorrcTemplateEngine},
+        kubernetes::{DeploymentSettings, Torrc as KubernetesTorrc, TorrcTemplateEngine},
     };
 
     #[test]
@@ -744,14 +751,17 @@ HiddenServiceMaxStreams 32",
         let object = &OnionService {
             spec: OnionServiceSpec {
                 deployment: Some(OnionServiceSpecDeployment {
-                    containers: Some(vec![Container {
-                        name: "tor".into(),
-                        lifecycle: Some(Lifecycle {
-                            pre_stop: Some(pre_stop.clone()),
+                    settings: DeploymentSettings {
+                        containers: Some(vec![Container {
+                            name: "tor".into(),
+                            lifecycle: Some(Lifecycle {
+                                pre_stop: Some(pre_stop.clone()),
+                                ..Default::default()
+                            }),
                             ..Default::default()
-                        }),
+                        }]),
                         ..Default::default()
-                    }]),
+                    },
                     ..Default::default()
                 }),
                 onion_balance: Some(OnionServiceSpecOnionBalance {
@@ -788,11 +798,14 @@ HiddenServiceMaxStreams 32",
         let object = &OnionService {
             spec: OnionServiceSpec {
                 deployment: Some(OnionServiceSpecDeployment {
-                    containers: Some(vec![Container {
-                        name: "tor".into(),
-                        readiness_probe: Some(probe.clone()),
+                    settings: DeploymentSettings {
+                        containers: Some(vec![Container {
+                            name: "tor".into(),
+                            readiness_probe: Some(probe.clone()),
+                            ..Default::default()
+                        }]),
                         ..Default::default()
-                    }]),
+                    },
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -920,12 +933,15 @@ HiddenServiceMaxStreams 32",
         let object = &OnionService {
             spec: OnionServiceSpec {
                 deployment: Some(OnionServiceSpecDeployment {
-                    init_containers: Some(vec![Container {
-                        image: Some("customer:tag".into()),
-                        name: "tor-operator".into(),
-                        resources: Some(resources.clone()),
+                    settings: DeploymentSettings {
+                        init_containers: Some(vec![Container {
+                            image: Some("customer:tag".into()),
+                            name: "tor-operator".into(),
+                            resources: Some(resources.clone()),
+                            ..Default::default()
+                        }]),
                         ..Default::default()
-                    }]),
+                    },
                     ..Default::default()
                 }),
                 ..Default::default()

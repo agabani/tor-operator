@@ -32,6 +32,7 @@ mod tor_container_probe;
 mod tor_env;
 mod truncate;
 mod vec_get_or_insert;
+mod workload_settings;
 
 pub use annotation::Annotation;
 pub use annotations::Annotations;
@@ -63,3 +64,4 @@ pub use tor::{Torrc, TorrcTemplateEngine};
 pub use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub use tor_env::tor_env;
 pub use vec_get_or_insert::vec_get_or_insert;
+pub use workload_settings::{ConfigMapSettings, DeploymentSettings};

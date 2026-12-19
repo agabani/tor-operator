@@ -1,10 +1,4 @@
-use std::collections::BTreeMap;
-
 use k8s_openapi::{
-    api::core::v1::{
-        Affinity, Container, LocalObjectReference, PodSecurityContext, Toleration,
-        TopologySpreadConstraint, Volume,
-    },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
     apimachinery::pkg::apis::meta::v1::Condition,
 };
@@ -13,8 +7,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    Annotations, Labels, Object, Resource as KubernetesResource, ResourceName, Subset,
-    Torrc as KubernetesTorrc, TorrcTemplateEngine, pod_security_context,
+    ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource, ResourceName,
+    Subset, Torrc as KubernetesTorrc, TorrcTemplateEngine,
 };
 
 /// # `OnionBalance`
@@ -64,62 +58,26 @@ pub struct OnionBalanceSpec {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecConfigMap {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name of the Config Map.
     ///
     /// Default: name of the `OnionBalance`
     pub name: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: ConfigMapSettings,
 }
 
 #[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecDeployment {
-    /// If specified, the pod's scheduling constraints
-    pub affinity: Option<Affinity>,
-
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Containers of the Deployment.
-    pub containers: Option<Vec<Container>>,
-
-    /// `ImagePullSecrets` is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this `PodSpec`. If specified, these secrets will be passed to individual puller implementations for them to use. More info: <https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod>
-    pub image_pull_secrets: Option<Vec<LocalObjectReference>>,
-
-    /// List of initialization containers belonging to the pod. Init containers are executed in order prior to containers being started. If any init container fails, the pod is considered to have failed and is handled according to its restartPolicy. The name for an init container or normal container must be unique among all containers. Init containers may not have Lifecycle actions, Readiness probes, Liveness probes, or Startup probes. The resourceRequirements of an init container are taken into account during scheduling by finding the highest request/limit for each resource type, and then using the max of of that value or the sum of the normal containers. Limits are applied to init containers in a similar fashion. Init containers cannot currently be added or removed. Cannot be updated. More info: <https://kubernetes.io/docs/concepts/workloads/pods/init-containers/>
-    pub init_containers: Option<Vec<Container>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name of the Deployment.
     ///
     /// Default: name of the `OnionBalance`
     pub name: Option<String>,
 
-    /// `NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>
-    pub node_selector: Option<std::collections::BTreeMap<String, String>>,
-
-    /// The maximum time in seconds for a deployment to make progress before it is considered to be failed. The deployment controller will continue to process failed deployments and a condition with a `ProgressDeadlineExceeded` reason will be surfaced in the deployment status. Note that progress will not be estimated during the time a deployment is paused. Defaults to 600s.
-    pub progress_deadline_seconds: Option<i32>,
-
-    /// `SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field.
-    pub security_context: Option<PodSecurityContext>,
-
-    /// If specified, the pod's tolerations.
-    pub tolerations: Option<Vec<Toleration>>,
-
-    /// `TopologySpreadConstraints` describes how a group of pods ought to spread across topology domains. Scheduler will schedule pods in a way which abides by the constraints. All topologySpreadConstraints are `ANDed`.
-    pub topology_spread_constraints: Option<Vec<TopologySpreadConstraint>>,
-
-    /// List of volumes that can be mounted by containers belonging to the pod. More info: <https://kubernetes.io/docs/concepts/storage/volumes>
-    pub volumes: Option<Vec<Volume>>,
+    #[serde(flatten)]
+    pub settings: DeploymentSettings,
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -191,23 +149,11 @@ impl OnionBalance {
     }
 
     #[must_use]
-    pub fn config_map_annotations(&self) -> Option<Annotations> {
+    pub fn config_map(&self) -> &ConfigMapSettings {
         self.spec
             .config_map
             .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn config_map_labels(&self) -> Option<Labels> {
-        self.spec
-            .config_map
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
+            .map_or_default(|f| &f.settings)
     }
 
     #[must_use]
@@ -220,61 +166,11 @@ impl OnionBalance {
     }
 
     #[must_use]
-    pub fn deployment_affinity(&self) -> Option<Affinity> {
+    pub fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
             .as_ref()
-            .and_then(|f| f.affinity.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn deployment_annotations(&self) -> Option<Annotations> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn deployment_containers(&self) -> Vec<Container> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.containers.as_ref())
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    #[must_use]
-    pub fn deployment_image_pull_secrets(&self) -> Option<Vec<LocalObjectReference>> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.image_pull_secrets.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn deployment_init_containers(&self) -> Vec<Container> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.init_containers.as_ref())
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    #[must_use]
-    pub fn deployment_labels(&self) -> Option<Labels> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
+            .map_or_default(|f| &f.settings)
     }
 
     #[must_use]
@@ -284,63 +180,6 @@ impl OnionBalance {
             .as_ref()
             .and_then(|f| f.name.as_ref())
             .map_or_else(|| self.default_name(), Into::into)
-    }
-
-    #[must_use]
-    pub fn deployment_node_selector(&self) -> Option<BTreeMap<String, String>> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.node_selector.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn deployment_progress_deadline_seconds(&self) -> Option<i32> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.progress_deadline_seconds)
-    }
-
-    #[must_use]
-    pub fn deployment_security_context(&self) -> PodSecurityContext {
-        pod_security_context(
-            self.spec
-                .deployment
-                .as_ref()
-                .and_then(|f| f.security_context.as_ref())
-                .cloned()
-                .unwrap_or_default(),
-        )
-    }
-
-    #[must_use]
-    pub fn deployment_tolerations(&self) -> Option<Vec<Toleration>> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.tolerations.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn deployment_topology_spread_constraints(&self) -> Option<Vec<TopologySpreadConstraint>> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.topology_spread_constraints.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn deployment_volumes(&self) -> Vec<Volume> {
-        self.spec
-            .deployment
-            .as_ref()
-            .and_then(|f| f.volumes.as_ref())
-            .cloned()
-            .unwrap_or_default()
     }
 
     #[must_use]
