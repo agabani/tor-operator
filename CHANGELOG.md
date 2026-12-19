@@ -70,6 +70,7 @@
 - `--otel-exporter-otlp-compression` and `--otel-exporter-otlp-*-compression` options being ignored over HTTP, where only the environment variables worked.
 - `autoGenerate` OnionKeys fetching and listing their Secret again on every reconcile, even when it had not changed. (OnionKey, TorIngress)
 - Operator crashing when a resource names an existing ConfigMap or Secret that has no `data`.
+- `--help` printing the values of the `OTEL_EXPORTER_OTLP_*HEADERS` environment variables, which can hold credentials.
 
 ## [1.1.0] - 2026-12-10
 

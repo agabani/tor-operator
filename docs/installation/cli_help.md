@@ -81,7 +81,7 @@ Tor Operator publishes your Kubernetes services at onion addresses, with a TorIn
 
   Possible values: `gzip`, `zstd`
 
-* `--otel-exporter-otlp-traces-endpoint <OTEL_EXPORTER_OTLP_TRACES_ENDPOINT>` — Endpoint URL for metric data only, with an optionally-specified port number. Typically ends with `v1/traces` when using OTLP/HTTP
+* `--otel-exporter-otlp-traces-endpoint <OTEL_EXPORTER_OTLP_TRACES_ENDPOINT>` — Endpoint URL for trace data only, with an optionally-specified port number. Typically ends with `v1/traces` when using OTLP/HTTP
 * `--otel-exporter-otlp-traces-headers <OTEL_EXPORTER_OTLP_TRACES_HEADERS>` — A list of headers to apply to all outgoing traces
 * `--otel-exporter-otlp-traces-protocol <OTEL_EXPORTER_OTLP_TRACES_PROTOCOL>` — Specifies the OTLP transport protocol to be used for trace data
 
