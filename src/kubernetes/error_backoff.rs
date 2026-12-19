@@ -10,16 +10,15 @@ const STALE_THRESHOLD: Duration = Duration::from_mins(10);
 
 const REPORT_AFTER_FAILURES: u32 = 2;
 
+#[derive(Default)]
 pub(crate) struct ErrorBackoff {
-    state: Mutex<HashMap<String, (u32, Instant)>>,
+    failures: Mutex<HashMap<String, Failures>>,
 }
 
-impl Default for ErrorBackoff {
-    fn default() -> Self {
-        Self {
-            state: Mutex::new(HashMap::new()),
-        }
-    }
+/// The failures of one resource since it last succeeded.
+struct Failures {
+    count: u32,
+    last: Instant,
 }
 
 impl ErrorBackoff {
@@ -31,21 +30,22 @@ impl ErrorBackoff {
             return BASE_DELAY;
         };
 
-        let mut state = self.state.lock().expect("error backoff mutex poisoned");
-
         let now = Instant::now();
 
-        state.retain(|_, entry| now.duration_since(entry.1) < STALE_THRESHOLD);
+        let mut failures = self.failures.lock().expect("error backoff mutex poisoned");
+        failures.retain(|_, entry| now.duration_since(entry.last) < STALE_THRESHOLD);
 
-        let entry = state.entry(uid.into()).or_insert((0, now));
-
-        entry.0 = entry.0.saturating_add(1);
-        entry.1 = now;
-        let attempts = entry.0;
-        drop(state);
+        let entry = failures.entry(uid.into()).or_insert(Failures {
+            count: 0,
+            last: now,
+        });
+        entry.count = entry.count.saturating_add(1);
+        entry.last = now;
+        let count = entry.count;
+        drop(failures);
 
         BASE_DELAY
-            .saturating_mul(1u32 << attempts.saturating_sub(1).min(6))
+            .saturating_mul(1 << (count - 1).min(6))
             .min(MAX_DELAY)
     }
 
@@ -54,7 +54,7 @@ impl ErrorBackoff {
         R: super::Resource,
     {
         if let Ok(uid) = resource.try_uid() {
-            self.state
+            self.failures
                 .lock()
                 .expect("error backoff mutex poisoned")
                 .remove(uid.as_str());
@@ -69,12 +69,12 @@ impl ErrorBackoff {
             return false;
         };
 
-        self.state
+        self.failures
             .lock()
             .expect("error backoff mutex poisoned")
             .get(uid.as_str())
-            .filter(|entry| entry.1.elapsed() < STALE_THRESHOLD)
-            .is_some_and(|entry| entry.0 >= REPORT_AFTER_FAILURES)
+            .filter(|failures| failures.last.elapsed() < STALE_THRESHOLD)
+            .is_some_and(|failures| failures.count >= REPORT_AFTER_FAILURES)
     }
 }
 
@@ -128,13 +128,7 @@ mod tests {
     fn should_report_unknown_object_returns_false() {
         // Arrange
         let backoff = ErrorBackoff::default();
-        let resource = ConfigMap {
-            metadata: ObjectMeta {
-                uid: Some("uid-1".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let resource = test_resource("uid-1".to_string());
 
         // Act
         let actual = backoff.should_report(&resource);
@@ -147,13 +141,7 @@ mod tests {
     fn should_report_after_one_failure_returns_false() {
         // Arrange
         let backoff = ErrorBackoff::default();
-        let resource = ConfigMap {
-            metadata: ObjectMeta {
-                uid: Some("uid-1".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let resource = test_resource("uid-1".to_string());
         backoff.next_delay(&resource);
 
         // Act
@@ -167,13 +155,7 @@ mod tests {
     fn should_report_after_two_failures_returns_true() {
         // Arrange
         let backoff = ErrorBackoff::default();
-        let resource = ConfigMap {
-            metadata: ObjectMeta {
-                uid: Some("uid-1".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let resource = test_resource("uid-1".to_string());
         backoff.next_delay(&resource);
         backoff.next_delay(&resource);
 

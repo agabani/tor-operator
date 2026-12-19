@@ -29,6 +29,12 @@ pub trait Resource: kube::ResourceExt<DynamicType = ()> {
         Ok(managed && !controlled)
     }
 
+    /// The name that objects made for this resource have, unless its spec names them.
+    fn default_name(&self) -> ResourceName<'_> {
+        self.try_name()
+            .expect(".metadata.name is always set on a live resource")
+    }
+
     fn spec(&self) -> &Self::Spec;
 
     fn try_name(&self) -> Result<ResourceName<'_>> {

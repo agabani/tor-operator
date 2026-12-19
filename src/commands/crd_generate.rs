@@ -1,9 +1,13 @@
 use std::path::PathBuf;
 
 use clap::{Args, ValueEnum};
+use kube::CustomResourceExt as _;
 use tokio::io::AsyncWriteExt as _;
 
-use crate::controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy};
+use crate::controllers::{
+    onion_balance::OnionBalance, onion_key::OnionKey, onion_service::OnionService,
+    tor_ingress::TorIngress, tor_proxy::TorProxy,
+};
 
 #[derive(Args, Debug)]
 pub struct CrdGenerateArgs {
@@ -31,82 +35,60 @@ pub enum CrdGenerateArgsFormat {
 pub async fn run(
     args: &CrdGenerateArgs,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    fn helmify(content: &str) -> String {
-        format!(
-            "{}\n{}{}\n",
-            "{{- if .Values.customResourceDefinition.create -}}",
-            content.replace(
-                "\nspec:",
-                &[
-                    "",
-                    "  labels:",
-                    "    {{- include \"tor-operator.labels\" . | nindent 4 }}",
-                    "  {{- with .Values.customResourceDefinition.annotations }}",
-                    "  annotations:",
-                    "    {{- toYaml . | nindent 4 }}",
-                    "  {{- end }}",
-                    "spec:"
-                ]
-                .join("\n"),
-            ),
-            "{{- end }}"
-        )
-    }
-
-    let crds = vec![
-        (
-            "onionbalance",
-            onion_balance::generate_custom_resource_definition(),
-        ),
-        (
-            //
-            "onionkey",
-            onion_key::generate_custom_resource_definition(),
-        ),
-        (
-            "onionservice",
-            onion_service::generate_custom_resource_definition(),
-        ),
-        (
-            "toringress",
-            tor_ingress::generate_custom_resource_definition(),
-        ),
-        (
-            //
-            "torproxy",
-            tor_proxy::generate_custom_resource_definition(),
-        ),
+    let crds = [
+        ("onionbalance", OnionBalance::crd()),
+        ("onionkey", OnionKey::crd()),
+        ("onionservice", OnionService::crd()),
+        ("toringress", TorIngress::crd()),
+        ("torproxy", TorProxy::crd()),
     ];
 
     for (name, crd) in crds {
-        let content = match args.format {
-            CrdGenerateArgsFormat::Helm => helmify(&serde_saphyr::to_string(&crd)?),
-            CrdGenerateArgsFormat::Json => serde_json::to_string_pretty(&crd)?,
-            CrdGenerateArgsFormat::Yaml => serde_saphyr::to_string(&crd)?,
+        let (content, extension) = match args.format {
+            CrdGenerateArgsFormat::Helm => (helmify(&serde_saphyr::to_string(&crd)?), "yaml"),
+            CrdGenerateArgsFormat::Json => (serde_json::to_string_pretty(&crd)?, "json"),
+            CrdGenerateArgsFormat::Yaml => (serde_saphyr::to_string(&crd)?, "yaml"),
         };
 
         if let Some(output) = &args.output {
-            let path = match args.format {
-                CrdGenerateArgsFormat::Json => output.join(format!("{name}.json")),
-                CrdGenerateArgsFormat::Helm | CrdGenerateArgsFormat::Yaml => {
-                    output.join(format!("{name}.yaml"))
-                }
-            };
-
-            tokio::fs::write(path, content).await?;
-        } else {
-            let document = match args.format {
-                CrdGenerateArgsFormat::Json => format!("{content}\n"),
-                CrdGenerateArgsFormat::Helm | CrdGenerateArgsFormat::Yaml => {
-                    format!("---\n{content}")
-                }
-            };
-
-            let mut stdout = tokio::io::stdout();
-            stdout.write_all(document.as_bytes()).await?;
-            stdout.flush().await?;
+            tokio::fs::write(output.join(name).with_extension(extension), content).await?;
+            continue;
         }
+
+        let document = match args.format {
+            CrdGenerateArgsFormat::Json => format!("{content}\n"),
+            CrdGenerateArgsFormat::Helm | CrdGenerateArgsFormat::Yaml => {
+                format!("---\n{content}")
+            }
+        };
+
+        let mut stdout = tokio::io::stdout();
+        stdout.write_all(document.as_bytes()).await?;
+        stdout.flush().await?;
     }
 
     Ok(())
+}
+
+/// Makes a CRD a template of the Helm chart, which can leave it out, label it and annotate it.
+fn helmify(content: &str) -> String {
+    format!(
+        "{}\n{}{}\n",
+        "{{- if .Values.customResourceDefinition.create -}}",
+        content.replace(
+            "\nspec:",
+            &[
+                "",
+                "  labels:",
+                "    {{- include \"tor-operator.labels\" . | nindent 4 }}",
+                "  {{- with .Values.customResourceDefinition.annotations }}",
+                "  annotations:",
+                "    {{- toYaml . | nindent 4 }}",
+                "  {{- end }}",
+                "spec:"
+            ]
+            .join("\n"),
+        ),
+        "{{- end }}"
+    )
 }

@@ -3,24 +3,19 @@ use k8s_openapi::api::core::v1::{PodSecurityContext, SeccompProfile};
 use super::constants;
 
 pub(crate) fn pod_security_context(mut value: PodSecurityContext) -> PodSecurityContext {
-    if value.fs_group.is_none() {
-        value.fs_group = Some(constants::POD_SECURITY_CONTEXT_FS_GROUP);
-    }
-
-    if value.run_as_non_root.is_none() {
-        value.run_as_non_root = Some(constants::POD_SECURITY_CONTEXT_RUN_AS_NON_ROOT);
-    }
-
-    if value.run_as_user.is_none() {
-        value.run_as_user = Some(constants::POD_SECURITY_CONTEXT_RUN_AS_USER);
-    }
-
-    if value.seccomp_profile.is_none() {
-        value.seccomp_profile = Some(SeccompProfile {
-            type_: constants::POD_SECURITY_CONTEXT_SECCOMP_PROFILE_TYPE.to_string(),
-            ..Default::default()
-        });
-    }
+    value
+        .fs_group
+        .get_or_insert(constants::POD_SECURITY_CONTEXT_FS_GROUP);
+    value
+        .run_as_non_root
+        .get_or_insert(constants::POD_SECURITY_CONTEXT_RUN_AS_NON_ROOT);
+    value
+        .run_as_user
+        .get_or_insert(constants::POD_SECURITY_CONTEXT_RUN_AS_USER);
+    value.seccomp_profile.get_or_insert_with(|| SeccompProfile {
+        type_: constants::POD_SECURITY_CONTEXT_SECCOMP_PROFILE_TYPE.to_string(),
+        ..Default::default()
+    });
 
     value
 }

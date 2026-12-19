@@ -51,34 +51,13 @@ impl Subset for k8s_openapi::api::apps::v1::DeploymentSpec {
             spec.progress_deadline_seconds
                 .unwrap_or(DEFAULT_PROGRESS_DEADLINE_SECONDS)
         };
-        if progress_deadline_seconds(self) != progress_deadline_seconds(superset) {
-            return false;
-        }
 
-        if self.replicas != superset.replicas {
-            return false;
-        }
-
-        if self.selector != superset.selector {
-            return false;
-        }
-
-        if self.template.metadata != superset.template.metadata {
-            return false;
-        }
-
-        if self.template.spec != superset.template.spec {
-            /* This can be further optimized by comparing fields
-             *
-             * The deployments operator auto populates:
-             *  - `resources`
-             *  - `termination_message_path`
-             *  - `termination_message_policy`
-             */
-            return false;
-        }
-
-        true
+        // Kubernetes fills in fields of a live template, such as a container's `resources`, so
+        // these can differ when nothing has changed. The Deployment is then only applied again.
+        progress_deadline_seconds(self) == progress_deadline_seconds(superset)
+            && self.replicas == superset.replicas
+            && self.selector == superset.selector
+            && self.template == superset.template
     }
 }
 

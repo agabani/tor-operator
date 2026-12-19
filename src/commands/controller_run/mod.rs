@@ -35,7 +35,7 @@ impl From<ImagePullPolicy> for String {
 pub struct ControllerRunArgs {
     /// Onion Balance image pull policy
     #[arg(long, env, default_value = "IfNotPresent")]
-    pub onion_balance_image_pull_policy: ImagePullPolicy,
+    onion_balance_image_pull_policy: ImagePullPolicy,
 
     /// Onion Balance image repository
     #[arg(long, env)]
@@ -63,7 +63,7 @@ pub struct ControllerRunArgs {
 
     /// Tor image pull policy
     #[arg(long, env, default_value = "IfNotPresent")]
-    pub tor_image_pull_policy: ImagePullPolicy,
+    tor_image_pull_policy: ImagePullPolicy,
 
     /// Tor image repository
     #[arg(long, env)]
@@ -83,7 +83,7 @@ pub struct ControllerRunArgs {
 
     /// Tor Operator image pull policy
     #[arg(long, env, default_value = "IfNotPresent")]
-    pub tor_operator_image_pull_policy: ImagePullPolicy,
+    tor_operator_image_pull_policy: ImagePullPolicy,
 
     /// Tor Operator image repository
     #[arg(long, env)]
@@ -103,31 +103,37 @@ pub struct ControllerRunArgs {
 }
 
 impl ControllerRunArgs {
-    #[must_use]
-    pub fn onion_balance_image_uri(&self) -> String {
-        image_uri(
-            &self.onion_balance_image_uri,
-            self.onion_balance_image_repository.as_deref(),
-            self.onion_balance_image_tag.as_deref(),
-        )
+    fn onion_balance_image(&self) -> ImageConfig {
+        ImageConfig {
+            pull_policy: self.onion_balance_image_pull_policy.into(),
+            uri: image_uri(
+                &self.onion_balance_image_uri,
+                self.onion_balance_image_repository.as_deref(),
+                self.onion_balance_image_tag.as_deref(),
+            ),
+        }
     }
 
-    #[must_use]
-    pub fn tor_image_uri(&self) -> String {
-        image_uri(
-            &self.tor_image_uri,
-            self.tor_image_repository.as_deref(),
-            self.tor_image_tag.as_deref(),
-        )
+    fn tor_image(&self) -> ImageConfig {
+        ImageConfig {
+            pull_policy: self.tor_image_pull_policy.into(),
+            uri: image_uri(
+                &self.tor_image_uri,
+                self.tor_image_repository.as_deref(),
+                self.tor_image_tag.as_deref(),
+            ),
+        }
     }
 
-    #[must_use]
-    pub fn tor_operator_image_uri(&self) -> String {
-        image_uri(
-            &self.tor_operator_image_uri,
-            self.tor_operator_image_repository.as_deref(),
-            self.tor_operator_image_tag.as_deref(),
-        )
+    fn tor_operator_image(&self) -> ImageConfig {
+        ImageConfig {
+            pull_policy: self.tor_operator_image_pull_policy.into(),
+            uri: image_uri(
+                &self.tor_operator_image_uri,
+                self.tor_operator_image_repository.as_deref(),
+                self.tor_operator_image_tag.as_deref(),
+            ),
+        }
     }
 }
 
@@ -146,40 +152,19 @@ pub async fn run(
     let client = kube::Client::try_default().await?;
 
     let onion_balance_config = onion_balance::Config {
-        onion_balance_image: ImageConfig {
-            pull_policy: args.onion_balance_image_pull_policy.into(),
-            uri: args.onion_balance_image_uri(),
-        },
-        tor_image: ImageConfig {
-            pull_policy: args.tor_image_pull_policy.into(),
-            uri: args.tor_image_uri(),
-        },
-        tor_operator_image: ImageConfig {
-            pull_policy: args.tor_operator_image_pull_policy.into(),
-            uri: args.tor_operator_image_uri(),
-        },
+        onion_balance_image: args.onion_balance_image(),
+        tor_image: args.tor_image(),
+        tor_operator_image: args.tor_operator_image(),
     };
 
     let onion_service_config = onion_service::Config {
-        tor_image: ImageConfig {
-            pull_policy: args.tor_image_pull_policy.into(),
-            uri: args.tor_image_uri(),
-        },
-        tor_operator_image: ImageConfig {
-            pull_policy: args.tor_operator_image_pull_policy.into(),
-            uri: args.tor_operator_image_uri(),
-        },
+        tor_image: args.tor_image(),
+        tor_operator_image: args.tor_operator_image(),
     };
 
     let tor_proxy_config = tor_proxy::Config {
-        tor_image: ImageConfig {
-            pull_policy: args.tor_image_pull_policy.into(),
-            uri: args.tor_image_uri(),
-        },
-        tor_operator_image: ImageConfig {
-            pull_policy: args.tor_operator_image_pull_policy.into(),
-            uri: args.tor_operator_image_uri(),
-        },
+        tor_image: args.tor_image(),
+        tor_operator_image: args.tor_operator_image(),
     };
 
     let metrics = Metrics::new(meter_provider);
@@ -390,24 +375,24 @@ mod tests {
     }
 
     #[test]
-    fn tor_operator_image_uri_repository_and_tag_returns_overridden() {
+    fn tor_operator_image_repository_and_tag_returns_overridden() {
         // Arrange
         let args = controller_run_args(Some("repository"), Some("version"));
 
         // Act
-        let actual = args.tor_operator_image_uri();
+        let actual = args.tor_operator_image().uri;
 
         // Assert
         assert_eq!(actual, "repository:version");
     }
 
     #[test]
-    fn tor_operator_image_uri_unset_returns_uri() {
+    fn tor_operator_image_unset_returns_uri() {
         // Arrange
         let args = controller_run_args(None, None);
 
         // Act
-        let actual = args.tor_operator_image_uri();
+        let actual = args.tor_operator_image().uri;
 
         // Assert
         assert_eq!(actual, "tor-operator:tag");

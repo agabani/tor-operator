@@ -2,10 +2,9 @@ use std::collections::BTreeMap;
 
 use k8s_openapi::{
     api::autoscaling::v2::{HorizontalPodAutoscalerBehavior, MetricSpec},
-    apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
     apimachinery::pkg::apis::meta::v1::Condition,
 };
-use kube::{CustomResource, CustomResourceExt};
+use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -296,15 +295,6 @@ pub struct TorIngressStatus {
 
 impl TorIngress {
     #[must_use]
-    fn default_name(&self) -> ResourceName<'_> {
-        self.metadata
-            .name
-            .as_ref()
-            .map(Into::into)
-            .expect(".metadata.name is always set on a live resource")
-    }
-
-    #[must_use]
     pub fn onion_balance_config_map(&self) -> &ConfigMapSettings {
         self.spec
             .onion_balance
@@ -580,9 +570,4 @@ impl Object for TorIngress {
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
     }
-}
-
-#[must_use]
-pub fn generate_custom_resource_definition() -> CustomResourceDefinition {
-    TorIngress::crd()
 }
