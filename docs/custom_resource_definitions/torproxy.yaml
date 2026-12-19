@@ -11,7 +11,7 @@ spec:
   scope: Namespaced
   versions:
   - additionalPrinterColumns:
-    - description: The hostname of the tor proxy
+    - description: The hostname of the TorProxy
       jsonPath: .status.hostname
       name: Hostname
       type: string
@@ -42,13 +42,13 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: Auto-generated derived type for TorProxySpec via `CustomResource`
+        description: "Sends workloads' traffic through Tor, from tor clients behind a Service. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html"
         properties:
           spec:
-            description: A `TorProxy` is collection of `Tor` clients load balanced by a `Service`.
+            description: The desired state of the `TorProxy`.
             properties:
               configMap:
-                description: Config Map settings.
+                description: The `ConfigMap` that the operator creates.
                 nullable: true
                 properties:
                   annotations:
@@ -65,14 +65,14 @@ spec:
                     type: object
                   name:
                     description: |-
-                      Name of the Config Map.
+                      Its name.
 
-                      Default: name of the `TorProxy`
+                      Default: the name of the `TorProxy`
                     nullable: true
                     type: string
                 type: object
               deployment:
-                description: Deployment settings.
+                description: The Deployment that the operator creates.
                 nullable: true
                 properties:
                   affinity:
@@ -927,7 +927,9 @@ spec:
                     nullable: true
                     type: boolean
                   containers:
-                    description: Containers of the Deployment.
+                    description: >-
+                      Your own containers. One named `tor` or `onionbalance` changes the operator's
+                      container of that name.
                     items:
                       description: A single application container that you want to run within a pod.
                       properties:
@@ -3297,9 +3299,9 @@ spec:
                     type: object
                   name:
                     description: |-
-                      Name of the Deployment.
+                      Its name.
 
-                      Default: name of the `TorProxy`
+                      Default: the name of the `TorProxy`
                     nullable: true
                     type: string
                   nodeSelector:
@@ -3320,7 +3322,7 @@ spec:
                     type: integer
                   replicas:
                     default: 3
-                    description: Number of replicas.
+                    description: The number of tor pods.
                     format: int32
                     type: integer
                   securityContext:
@@ -5170,7 +5172,7 @@ spec:
                     type: array
                 type: object
               horizontalPodAutoscaler:
-                description: "`HorizontalPodAutoscaler` settings."
+                description: A `HorizontalPodAutoscaler` that scales the tor pods.
                 nullable: true
                 properties:
                   annotations:
@@ -5303,9 +5305,7 @@ spec:
                     nullable: true
                     type: object
                   maxReplicas:
-                    description: >-
-                      maxReplicas is the upper limit for the number of replicas to which the
-                      autoscaler can scale up. It cannot be less that minReplicas.
+                    description: The most tor pods to scale up to, not less than `minReplicas`.
                     format: int32
                     type: integer
                   metrics:
@@ -5726,16 +5726,16 @@ spec:
                     type: integer
                   name:
                     description: |-
-                      Name of the `HorizontalPodAutoscaler`.
+                      Its name.
 
-                      Default: name of the `TorProxy`
+                      Default: the name of the `TorProxy`
                     nullable: true
                     type: string
                 required:
                 - maxReplicas
                 type: object
               service:
-                description: Service settings.
+                description: The Service that workloads send their traffic to.
                 properties:
                   annotations:
                     additionalProperties:
@@ -5751,27 +5751,24 @@ spec:
                     type: object
                   name:
                     description: |-
-                      Name of the Service.
+                      Its name.
 
-                      Default: name of the `TorProxy`
+                      Default: the name of the `TorProxy`
                     nullable: true
                     type: string
                   ports:
-                    description: "The list of ports that are exposed by this service. More info: <https://kubernetes.io/docs/concepts/services-networking/service/#virtual-ips-and-service-proxies>"
+                    description: The ports of the Service.
                     items:
                       properties:
                         name:
-                          description: >-
-                            The name of this port within the service. This must be a `DNS_LABEL`. All ports
-                            within a `ServiceSpec` must have unique names. When considering the endpoints
-                            for a Service, this must match the 'name' field in the `EndpointPort`.
+                          description: The name of the port, unique in the Service.
                           type: string
                         port:
-                          description: The port that will be exposed by this service.
+                          description: The port of the Service.
                           format: int32
                           type: integer
                         protocol:
-                          description: The IP protocol for this port. Supports "`HTTP_TUNNEL`", "SOCKS".
+                          description: "How clients connect: `SOCKS`, or `HTTP_TUNNEL` for clients that only take an HTTP proxy."
                           enum:
                           - HTTP_TUNNEL
                           - SOCKS
@@ -5786,24 +5783,21 @@ spec:
                 - ports
                 type: object
               torrc:
-                description: Tor torrc settings.
+                description: Your own tor options.
                 nullable: true
                 properties:
                   template:
-                    description: |-
-                      The template used to generate the torrc file.
-
-                      How the template is combined with the torrc lines generated by the Tor Operator is decided by `templateEngine`.
+                    description: "Your own tor options, which `templateEngine` combines with the operator's. More info: <https://agabani.github.io/tor-operator/docs/templating/torrc.html>"
                     nullable: true
                     type: string
                   templateEngine:
                     default: Prepend
                     description: |-
-                      The engine used to combine `template` with the torrc lines generated by the Tor Operator.
+                      How `template` and the operator's lines combine.
 
-                      `Prepend` (default): the template is placed before the generated lines.
+                      `Prepend` (default): the template goes before the operator's lines.
 
-                      `Placeholder`: the template is the whole torrc file, and its `%{generated}` line is replaced by the generated lines.
+                      `Placeholder`: the operator's lines take the place of the template's `%{generated}` line.
                     enum:
                     - Prepend
                     - Placeholder
@@ -5811,31 +5805,20 @@ spec:
                 type: object
             required:
             - service
-            title: "`TorProxy`"
             type: object
           status:
             nullable: true
             properties:
               availableReplicas:
                 default: 0
-                description: Number of available pods, from the `Deployment`'s `status.availableReplicas`.
+                description: The number of available tor pods.
                 format: int32
                 type: integer
               conditions:
                 description: |-
-                  Conditions describing the state of the `TorProxy`.
+                  The state of the `TorProxy`: `Ready`, with `Reconciling` or `Stalled` while it is not ready.
 
-                  `Ready` is always present. `Reconciling` and `Stalled` are present only
-                  when `True`.
-
-                  - `Ready=True`: ready.
-                  - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
-                    by itself. Reasons: `RolloutInProgress`, `WaitingForReplicas`.
-                  - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
-                    a change. Reasons: `ReplicaFailure`, `Unavailable`, `ReconcileError`.
-                  - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-                    `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
-                    `ProgressDeadlineExceeded`.
+                  The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
                 items:
                   description: >-
                     Condition contains details for one aspect of the current state of this API
@@ -5891,15 +5874,15 @@ spec:
                 type: string
               labelSelector:
                 default: ""
-                description: Label selector the Horizontal Pod Autoscaler will use to collect metrics.
+                description: The label selector that a `HorizontalPodAutoscaler` finds the pods by.
                 type: string
               observedGeneration:
-                description: The `metadata.generation` this status was computed from.
+                description: The `metadata.generation` that this status describes.
                 format: int64
                 nullable: true
                 type: integer
               replicas:
-                description: Number of pods, from the `Deployment`'s `status.replicas`.
+                description: The number of tor pods that exist.
                 format: int32
                 type: integer
             required:

@@ -13,21 +13,16 @@ use crate::{
     },
 };
 
-/// # `TorIngress`
-///
-/// A `TorIngress` is collection of `OnionServices` load balanced by a `OnionBalance`.
-///
-/// The user must provide the `OnionKey` for the `OnionBalance`.
-///
-/// The Tor Operator will auto generate random `OnionKeys` for the `OnionServices`.
+/// The desired state of the `TorIngress`.
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
     derive = "PartialEq",
+    doc = "Publishes a service at an onion address, from several `OnionServices` behind an `OnionBalance`. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/toringress.html",
     group = "tor.agabani.co.uk",
     kind = "TorIngress",
     namespaced,
-    printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the tor ingress", "jsonPath":".status.hostname"}"#,
+    printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the TorIngress", "jsonPath":".status.hostname"}"#,
     printcolumn = r#"{"name":"Replicas", "type":"number", "description":"Number of OnionServices that exist", "jsonPath":".status.replicas"}"#,
     printcolumn = r#"{"name":"Available", "type":"number", "description":"Number of OnionServices that are Ready", "jsonPath":".status.availableReplicas"}"#,
     printcolumn = r#"{"name":"Ready", "type":"string", "description":"Whether the TorIngress is ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].status"}"#,
@@ -40,25 +35,25 @@ use crate::{
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpec {
-    /// `HorizontalPodAutoscaler` settings.
+    /// A `HorizontalPodAutoscaler` that scales the `OnionServices`.
     pub horizontal_pod_autoscaler: Option<TorIngressSpecHorizontalPodAutoscaler>,
 
-    /// `OnionBalance` settings.
+    /// The `OnionBalance`, which publishes the address.
     pub onion_balance: TorIngressSpecOnionBalance,
 
-    /// `OnionService` settings.
+    /// The `OnionServices`, which send the traffic to your service.
     pub onion_service: TorIngressSpecOnionService,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecHorizontalPodAutoscaler {
-    /// Name of the `HorizontalPodAutoscaler`.
+    /// Its name.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name: Option<String>,
 
-    /// maxReplicas is the upper limit for the number of replicas to which the autoscaler can scale up. It cannot be less that minReplicas, or more than 10.
+    /// The most `OnionServices` to scale up to, at most 10, and not less than `minReplicas`.
     #[schemars(range(max = MAX_ONION_SERVICES))]
     pub max_replicas: i32,
 
@@ -72,33 +67,33 @@ pub(crate) struct TorIngressSpecOnionBalance {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// Config Map settings.
+    /// The `ConfigMap` that the operator creates for the `OnionBalance`.
     pub config_map: Option<TorIngressSpecOnionBalanceConfigMap>,
 
-    /// Deployment settings.
+    /// The Deployment that the operator creates for the `OnionBalance`.
     pub deployment: Option<TorIngressSpecOnionBalanceDeployment>,
 
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// Name of the `OnionBalance`.
+    /// Its name.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name: Option<String>,
 
-    /// `OnionKey` settings.
+    /// The `OnionKey` of the address to publish. Create it yourself.
     pub onion_key: TorIngressSpecOnionBalanceOnionKey,
 
-    /// Tor torrc settings.
+    /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionBalanceConfigMap {
-    /// Name of the Config Map.
+    /// Its name.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -108,9 +103,9 @@ pub(crate) struct TorIngressSpecOnionBalanceConfigMap {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionBalanceDeployment {
-    /// Name of the Deployment.
+    /// Its name.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -126,7 +121,7 @@ pub(crate) struct TorIngressSpecOnionBalanceOnionKey {
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// Name of the `OnionKey`.
+    /// The name of the `OnionKey`.
     pub name: String,
 }
 
@@ -136,32 +131,32 @@ pub(crate) struct TorIngressSpecOnionService {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// Config Map settings.
+    /// The `ConfigMap` that the operator creates for each `OnionService`.
     pub config_map: Option<TorIngressSpecOnionServiceConfigMap>,
 
-    /// Deployment settings.
+    /// The Deployment that the operator creates for each `OnionService`.
     pub deployment: Option<TorIngressSpecOnionServiceDeployment>,
 
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// Name prefix of the `OnionService`.
+    /// The start of each name, before `-` and a number.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name_prefix: Option<String>,
 
-    /// `OnionKey` settings.
+    /// The `OnionKey` that the operator generates for each `OnionService`.
     pub onion_key: Option<TorIngressSpecOnionServiceOnionKey>,
 
-    /// Onion Service Hidden Service ports.
+    /// The ports of the onion address.
     pub ports: Vec<TorIngressSpecOnionServicePort>,
 
-    /// Number of replicas, at most 10.
+    /// The number of `OnionServices`, at most 10.
     #[schemars(range(min = 0, max = MAX_ONION_SERVICES))]
     #[serde(default = "default_onion_service_replicas")]
     pub replicas: i32,
 
-    /// Tor torrc settings.
+    /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
 }
 
@@ -172,9 +167,9 @@ fn default_onion_service_replicas() -> i32 {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionServiceConfigMap {
-    /// Name prefix of the Config Map.
+    /// The start of each name, before `-` and a number.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name_prefix: Option<String>,
 
     #[serde(flatten)]
@@ -184,9 +179,9 @@ pub(crate) struct TorIngressSpecOnionServiceConfigMap {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionServiceDeployment {
-    /// Name prefix of the Deployment.
+    /// The start of each name, before `-` and a number.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name_prefix: Option<String>,
 
     #[serde(flatten)]
@@ -202,12 +197,12 @@ pub(crate) struct TorIngressSpecOnionServiceOnionKey {
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// Name prefix of the `OnionKey`.
+    /// The start of each name, before `-` and a number.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name_prefix: Option<String>,
 
-    /// Secret settings.
+    /// The Secret that holds the key.
     pub secret: Option<TorIngressSpecOnionServiceOnionKeySecret>,
 }
 
@@ -220,61 +215,53 @@ pub(crate) struct TorIngressSpecOnionServiceOnionKeySecret {
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// Name prefix of the Secret.
+    /// The start of each name, before `-` and a number.
     ///
-    /// Default: name of the `TorIngress`
+    /// Default: the name of the `TorIngress`
     pub name_prefix: Option<String>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionServicePort {
-    /// The target any incoming traffic will be redirect to.
+    /// Where to send the traffic, as `host:port`.
+    ///
+    /// Example: `example:80`
     pub target: String,
 
-    /// The virtual port that the Onion Service will be using.
+    /// The port on the onion address.
+    ///
+    /// Example: `80`
     pub virtport: i32,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressStatus {
-    /// Number of `OnionServices` that are `Ready`.
+    /// The number of `OnionServices` that are `Ready`.
     #[serde(default)]
     pub available_replicas: i32,
 
-    /// Conditions describing the state of the `TorIngress`.
+    /// The state of the `TorIngress`: `Ready`, with `Reconciling` or `Stalled` while it is not ready.
     ///
-    /// `Ready` is always present. `Reconciling` and `Stalled` are present only
-    /// when `True`.
-    ///
-    /// - `Ready=True`: ready.
-    /// - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
-    ///   by itself. Reasons: `OnionKeyPending`, `OnionBalancePending`,
-    ///   `OnionServicesPending`, `WaitingForReplicas`.
-    /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
-    ///   a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
-    ///   `OnionBalanceNotReady`, `OnionServicesNotReady`, `ReconcileError`.
-    /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `OnionKeyStalled`, `OnionBalanceStalled`, `OnionServicesStalled`,
-    ///   `ApplyRejected`, `NameConflict`, `TooManyOnionServices`.
+    /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
-    /// The onion hostname being served.
+    /// The onion address being served.
     ///
-    /// Set once the `OnionBalance` `OnionKey` is ready, and kept while it is not.
+    /// Set once the `OnionBalance`'s `OnionKey` is ready, and kept while it is not.
     pub hostname: Option<String>,
 
-    /// Label selector the Horizontal Pod Autoscaler will use to collect metrics.
+    /// The label selector that a `HorizontalPodAutoscaler` finds the pods by.
     #[serde(default)]
     pub label_selector: String,
 
-    /// The `metadata.generation` this status was computed from.
+    /// The `metadata.generation` that this status describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_generation: Option<i64>,
 
-    /// Number of `OnionServices` that exist.
+    /// The number of `OnionServices` that exist.
     pub replicas: i32,
 }
 

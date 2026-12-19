@@ -20,9 +20,9 @@ Tor Operator publishes your Kubernetes services at onion addresses, with a TorIn
 
 **Subcommands:**
 
-* `controller` — Controller
-* `crd` — Custom Resource Definition
-* `onion-key` — Onion Key
+* `controller` — The operator
+* `crd` — The custom resource definitions
+* `onion-key` — The key of an onion address
 
 **Options:**
 
@@ -93,19 +93,19 @@ Tor Operator publishes your Kubernetes services at onion addresses, with a TorIn
 
 ## `tor-operator controller`
 
-Controller
+The operator
 
 **Usage:** `tor-operator controller <COMMAND>`
 
 **Subcommands:**
 
-* `run` — Run the Tor Operator
+* `run` — Run the operator
 
 
 
 ## `tor-operator controller run`
 
-Run the Tor Operator
+Run the operator
 
 **Usage:** `tor-operator controller run [OPTIONS]`
 
@@ -155,49 +155,49 @@ Run the Tor Operator
 
 ## `tor-operator crd`
 
-Custom Resource Definition
+The custom resource definitions
 
 **Usage:** `tor-operator crd <COMMAND>`
 
 **Subcommands:**
 
-* `generate` — Generate the Tor Operator CRDs
+* `generate` — Generate the custom resource definitions
 
 
 
 ## `tor-operator crd generate`
 
-Generate the Tor Operator CRDs
+Generate the custom resource definitions
 
 **Usage:** `tor-operator crd generate [OPTIONS]`
 
 **Options:**
 
-* `--format <FORMAT>` — Format of the CRDs
+* `--format <FORMAT>` — Format of the definitions
 
   Default value: `yaml`
 
   Possible values: `helm`, `json`, `yaml`
 
-* `--output <OUTPUT>` — Output the CRDs into a directory
+* `--output <OUTPUT>` — Directory to write them to, one file each. Default: standard output
 
 
 
 ## `tor-operator onion-key`
 
-Onion Key
+The key of an onion address
 
 **Usage:** `tor-operator onion-key <COMMAND>`
 
 **Subcommands:**
 
-* `generate` — Generate a random Tor Onion Key
+* `generate` — Generate a key
 
 
 
 ## `tor-operator onion-key generate`
 
-Generate a random Tor Onion Key
+Generate a key
 
 **Usage:** `tor-operator onion-key generate [OPTIONS]`
 

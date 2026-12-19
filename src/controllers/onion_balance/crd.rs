@@ -12,18 +12,12 @@ use crate::kubernetes::{
 /// each, and tor clients reject an address with more than 20.
 pub(crate) const MAX_ONION_SERVICES: u8 = 10;
 
-/// # `OnionBalance`
-///
-/// An `OnionBalance` is an abstraction of a Tor Onion Balance.
-///
-/// Tor Onion Balance is the best way to load balance Tor Onion Services. The
-/// load of introduction and rendezvous requests gets distributed across
-/// multiple hosts while also increasing resiliency by eliminating single
-/// points of failure.
+/// The desired state of the `OnionBalance`.
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
     derive = "PartialEq",
+    doc = "Publishes several `OnionServices` under one onion address. A `TorIngress` creates one for you. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/onionbalance.html",
     group = "tor.agabani.co.uk",
     kind = "OnionBalance",
     namespaced,
@@ -38,29 +32,29 @@ pub(crate) const MAX_ONION_SERVICES: u8 = 10;
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpec {
-    /// Config Map settings.
+    /// The `ConfigMap` that the operator creates.
     pub config_map: Option<OnionBalanceSpecConfigMap>,
 
-    /// Deployment settings.
+    /// The Deployment that the operator creates.
     pub deployment: Option<OnionBalanceSpecDeployment>,
 
-    /// `OnionKey` settings.
+    /// The `OnionKey` of the address to publish.
     pub onion_key: OnionBalanceSpecOnionKey,
 
-    /// `OnionService` part of the `OnionBalance` load balancing, at most 10.
+    /// The `OnionServices` to balance, at most 10.
     #[schemars(length(max = MAX_ONION_SERVICES))]
     pub onion_services: Vec<OnionBalanceSpecOnionService>,
 
-    /// Tor torrc settings.
+    /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecConfigMap {
-    /// Name of the Config Map.
+    /// Its name.
     ///
-    /// Default: name of the `OnionBalance`
+    /// Default: the name of the `OnionBalance`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -70,9 +64,9 @@ pub(crate) struct OnionBalanceSpecConfigMap {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecDeployment {
-    /// Name of the Deployment.
+    /// Its name.
     ///
-    /// Default: name of the `OnionBalance`
+    /// Default: the name of the `OnionBalance`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -82,57 +76,45 @@ pub(crate) struct OnionBalanceSpecDeployment {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecOnionKey {
-    /// Name of the `OnionKey`.
+    /// The name of the `OnionKey`.
     pub name: String,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecOnionService {
-    /// `OnionKey` reference of the `OnionService`.
+    /// The `OnionService`'s key.
     pub onion_key: OnionBalanceSpecOnionServiceOnionKey,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecOnionServiceOnionKey {
-    /// Hostname value of the `OnionKey`.
+    /// The `OnionService`'s onion address.
     ///
-    /// Example: "abcdefg.onion"
+    /// Example: `abcdefg.onion`
     pub hostname: String,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceStatus {
-    /// Conditions describing the state of the `OnionBalance`.
+    /// The state of the `OnionBalance`: `Ready`, with `Reconciling` or `Stalled` while it is not ready.
     ///
-    /// `Ready` is always present. `Reconciling` and `Stalled` are present only
-    /// when `True`.
-    ///
-    /// - `Ready=True`: ready.
-    /// - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
-    ///   by itself. Reasons: `OnionKeyPending`, `RolloutInProgress`,
-    ///   `WaitingForReplicas`.
-    /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
-    ///   a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
-    ///   `ReplicaFailure`, `Unavailable`, `ReconcileError`.
-    /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `OnionKeyStalled`, `TooManyOnionServices`, `TorrcTemplateInvalid`, `ApplyRejected`,
-    ///   `NameConflict`, `ProgressDeadlineExceeded`.
+    /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
-    /// The onion hostname being served.
+    /// The onion address being served.
     ///
     /// Set once the `OnionKey` is ready, and kept while it is not.
     pub hostname: Option<String>,
 
-    /// The `metadata.generation` this status was computed from.
+    /// The `metadata.generation` that this status describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_generation: Option<i64>,
 
-    /// Number of `OnionServices`.
+    /// The number of `OnionServices` it balances.
     pub onion_services: i32,
 }
 

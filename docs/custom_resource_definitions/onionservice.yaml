@@ -38,18 +38,13 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: Auto-generated derived type for OnionServiceSpec via `CustomResource`
+        description: "Publishes a service at an onion address, from a single tor instance. For a highly available address, use a `TorIngress`. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/onionservice.html"
         properties:
           spec:
-            description: |-
-              An `OnionService` is an abstraction of a Tor Onion Service.
-
-              A Tor Onion Service is a service that can only be accessed over Tor.
-              Running a Tor Onion Service gives your users all the security of HTTPS with
-              the added privacy benefits of Tor.
+            description: The desired state of the `OnionService`.
             properties:
               configMap:
-                description: Config Map settings.
+                description: The `ConfigMap` that the operator creates.
                 nullable: true
                 properties:
                   annotations:
@@ -66,14 +61,14 @@ spec:
                     type: object
                   name:
                     description: |-
-                      Name of the Config Map.
+                      Its name.
 
-                      Default: name of the `OnionService`
+                      Default: the name of the `OnionService`
                     nullable: true
                     type: string
                 type: object
               deployment:
-                description: Deployment settings.
+                description: The Deployment that the operator creates.
                 nullable: true
                 properties:
                   affinity:
@@ -928,7 +923,9 @@ spec:
                     nullable: true
                     type: boolean
                   containers:
-                    description: Containers of the Deployment.
+                    description: >-
+                      Your own containers. One named `tor` or `onionbalance` changes the operator's
+                      container of that name.
                     items:
                       description: A single application container that you want to run within a pod.
                       properties:
@@ -3298,9 +3295,9 @@ spec:
                     type: object
                   name:
                     description: |-
-                      Name of the Deployment.
+                      Its name.
 
-                      Default: name of the `OnionService`
+                      Default: the name of the `OnionService`
                     nullable: true
                     type: string
                   nodeSelector:
@@ -5167,19 +5164,19 @@ spec:
                 type: object
               onionBalance:
                 description: |-
-                  `OnionBalance` the `OnionService` belongs to.
+                  The `OnionBalance` that publishes this `OnionService`.
 
-                  Default: nil / none / null / undefined.
+                  Unset for an `OnionService` published on its own.
                 nullable: true
                 properties:
                   onionKey:
-                    description: "`OnionKey` reference of the `OnionBalance`."
+                    description: The `OnionBalance`'s key.
                     properties:
                       hostname:
                         description: |-
-                          Hostname value of the `OnionKey`.
+                          The `OnionBalance`'s onion address.
 
-                          Example: "abcdefg.onion"
+                          Example: `abcdefg.onion`
                         type: string
                     required:
                     - hostname
@@ -5188,29 +5185,29 @@ spec:
                 - onionKey
                 type: object
               onionKey:
-                description: "`OnionKey` settings."
+                description: The `OnionKey` of the address to publish.
                 properties:
                   name:
-                    description: Name of the `OnionKey`.
+                    description: The name of the `OnionKey`.
                     type: string
                 required:
                 - name
                 type: object
               ports:
-                description: Onion Service Hidden Service ports.
+                description: The ports of the onion address.
                 items:
                   properties:
                     target:
                       description: |-
-                        The target any incoming traffic will be redirect to.
+                        Where to send the traffic, as `host:port`.
 
-                        Example: example.default.svc.cluster.local:80
+                        Example: `example:80`
                       type: string
                     virtport:
                       description: |-
-                        The virtual port that the Onion Service will be using.
+                        The port on the onion address.
 
-                        Example: 80
+                        Example: `80`
                       format: int32
                       type: integer
                   required:
@@ -5219,24 +5216,21 @@ spec:
                   type: object
                 type: array
               torrc:
-                description: Tor torrc settings.
+                description: Your own tor options.
                 nullable: true
                 properties:
                   template:
-                    description: |-
-                      The template used to generate the torrc file.
-
-                      How the template is combined with the torrc lines generated by the Tor Operator is decided by `templateEngine`.
+                    description: "Your own tor options, which `templateEngine` combines with the operator's. More info: <https://agabani.github.io/tor-operator/docs/templating/torrc.html>"
                     nullable: true
                     type: string
                   templateEngine:
                     default: Prepend
                     description: |-
-                      The engine used to combine `template` with the torrc lines generated by the Tor Operator.
+                      How `template` and the operator's lines combine.
 
-                      `Prepend` (default): the template is placed before the generated lines.
+                      `Prepend` (default): the template goes before the operator's lines.
 
-                      `Placeholder`: the template is the whole torrc file, and its `%{generated}` line is replaced by the generated lines.
+                      `Placeholder`: the operator's lines take the place of the template's `%{generated}` line.
                     enum:
                     - Prepend
                     - Placeholder
@@ -5245,28 +5239,15 @@ spec:
             required:
             - onionKey
             - ports
-            title: "`OnionService`"
             type: object
           status:
             nullable: true
             properties:
               conditions:
                 description: |-
-                  Conditions describing the state of the `OnionService`.
+                  The state of the `OnionService`: `Ready`, with `Reconciling` or `Stalled` while it is not ready.
 
-                  `Ready` is always present. `Reconciling` and `Stalled` are present only
-                  when `True`.
-
-                  - `Ready=True`: ready.
-                  - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
-                    by itself. Reasons: `OnionKeyPending`, `RolloutInProgress`,
-                    `WaitingForReplicas`.
-                  - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
-                    a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
-                    `ReplicaFailure`, `Unavailable`, `ReconcileError`.
-                  - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-                    `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
-                    `ProgressDeadlineExceeded`.
+                  The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
                 items:
                   description: >-
                     Condition contains details for one aspect of the current state of this API
@@ -5315,13 +5296,13 @@ spec:
                 type: array
               hostname:
                 description: |-
-                  The onion hostname being served.
+                  The onion address being served.
 
                   Set once the `OnionKey` is ready, and kept while it is not.
                 nullable: true
                 type: string
               observedGeneration:
-                description: The `metadata.generation` this status was computed from.
+                description: The `metadata.generation` that this status describes.
                 format: int64
                 nullable: true
                 type: integer
