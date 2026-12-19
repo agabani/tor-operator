@@ -130,7 +130,7 @@ pub struct TorProxySpecService {
     pub ports: Vec<TorProxySpecServicePort>,
 }
 
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxySpecServicePort {
     /// The name of this port within the service. This must be a `DNS_LABEL`. All ports within a `ServiceSpec` must have unique names. When considering the endpoints for a Service, this must match the 'name' field in the `EndpointPort`.
@@ -140,7 +140,14 @@ pub struct TorProxySpecServicePort {
     pub port: i32,
 
     /// The IP protocol for this port. Supports "`HTTP_TUNNEL`", "SOCKS".
-    pub protocol: String,
+    pub protocol: TorProxySpecServicePortProtocol,
+}
+
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum TorProxySpecServicePortProtocol {
+    HttpTunnel,
+    Socks,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -284,7 +291,7 @@ impl TorProxy {
             .service
             .ports
             .iter()
-            .filter(|port| port.protocol == "HTTP_TUNNEL")
+            .filter(|port| port.protocol == TorProxySpecServicePortProtocol::HttpTunnel)
     }
 
     pub fn service_ports_socks(&self) -> impl Iterator<Item = &TorProxySpecServicePort> {
@@ -292,7 +299,7 @@ impl TorProxy {
             .service
             .ports
             .iter()
-            .filter(|port| port.protocol == "SOCKS")
+            .filter(|port| port.protocol == TorProxySpecServicePortProtocol::Socks)
     }
 
     #[must_use]
@@ -397,6 +404,36 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&actual.settings.security_context).unwrap(),
             value["securityContext"]
+        );
+    }
+
+    #[test]
+    fn service_port_protocol_invalid_returns_error() {
+        // Arrange
+        let value = serde_json::json!({ "name": "socks", "port": 9050, "protocol": "socks" });
+
+        // Act
+        let actual = serde_json::from_value::<TorProxySpecServicePort>(value);
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[test]
+    fn service_port_protocol_valid_returns_parsed() {
+        // Arrange
+        let value = serde_json::json!(["HTTP_TUNNEL", "SOCKS"]);
+
+        // Act
+        let actual: Vec<TorProxySpecServicePortProtocol> = serde_json::from_value(value).unwrap();
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                TorProxySpecServicePortProtocol::HttpTunnel,
+                TorProxySpecServicePortProtocol::Socks,
+            ]
         );
     }
 }

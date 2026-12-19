@@ -313,7 +313,10 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::tor_proxy::crd::{TorProxySpec, TorProxySpecService, TorProxySpecServicePort},
+        controllers::tor_proxy::crd::{
+            TorProxySpec, TorProxySpecService, TorProxySpecServicePort,
+            TorProxySpecServicePortProtocol,
+        },
         kubernetes::ImageConfig,
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
@@ -413,7 +416,7 @@ mod tests {
         vec![TorProxySpecServicePort {
             name: "socks".into(),
             port: 9050,
-            protocol: "SOCKS".into(),
+            protocol: TorProxySpecServicePortProtocol::Socks,
         }]
     }
 

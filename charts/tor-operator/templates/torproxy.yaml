@@ -5772,6 +5772,9 @@ spec:
                           type: integer
                         protocol:
                           description: The IP protocol for this port. Supports "`HTTP_TUNNEL`", "SOCKS".
+                          enum:
+                          - HTTP_TUNNEL
+                          - SOCKS
                           type: string
                       required:
                       - name

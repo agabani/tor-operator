@@ -316,6 +316,7 @@ mod tests {
     use crate::{
         controllers::tor_proxy::{
             TorProxySpec, TorProxySpecDeployment, TorProxySpecService, TorProxySpecServicePort,
+            TorProxySpecServicePortProtocol,
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
@@ -353,7 +354,7 @@ SocksPort 0",
                     ports: vec![TorProxySpecServicePort {
                         name: "http-tunnel".to_string(),
                         port: 1080,
-                        protocol: "HTTP_TUNNEL".to_string(),
+                        protocol: TorProxySpecServicePortProtocol::HttpTunnel,
                     }],
                     ..Default::default()
                 },
@@ -383,7 +384,7 @@ SocksPort 0",
                     ports: vec![TorProxySpecServicePort {
                         name: "socks".to_string(),
                         port: 9050,
-                        protocol: "SOCKS".to_string(),
+                        protocol: TorProxySpecServicePortProtocol::Socks,
                     }],
                     ..Default::default()
                 },
@@ -413,12 +414,12 @@ SocksPort 0.0.0.0:9050",
                         TorProxySpecServicePort {
                             name: "http-tunnel".to_string(),
                             port: 1080,
-                            protocol: "HTTP_TUNNEL".to_string(),
+                            protocol: TorProxySpecServicePortProtocol::HttpTunnel,
                         },
                         TorProxySpecServicePort {
                             name: "socks".to_string(),
                             port: 9050,
-                            protocol: "SOCKS".to_string(),
+                            protocol: TorProxySpecServicePortProtocol::Socks,
                         },
                     ],
                     ..Default::default()
@@ -449,7 +450,7 @@ SocksPort 0.0.0.0:9050",
                     ports: vec![TorProxySpecServicePort {
                         name: "socks".to_string(),
                         port: 9050,
-                        protocol: "SOCKS".to_string(),
+                        protocol: TorProxySpecServicePortProtocol::Socks,
                     }],
                     ..Default::default()
                 },
@@ -492,7 +493,7 @@ SocksPort 0.0.0.0:9050";
                     ports: vec![TorProxySpecServicePort {
                         name: "socks".to_string(),
                         port: 9050,
-                        protocol: "SOCKS".to_string(),
+                        protocol: TorProxySpecServicePortProtocol::Socks,
                     }],
                     ..Default::default()
                 },
