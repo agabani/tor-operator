@@ -6,7 +6,7 @@ use opentelemetry::{
 
 use crate::{
     Error,
-    kubernetes::{Object, Resource},
+    kubernetes::{KubernetesResource, Object},
 };
 
 #[derive(Clone)]
@@ -109,7 +109,7 @@ impl Metrics {
 
     pub fn kubernetes_api_usage_count<R>(&self, verb: &'static str)
     where
-        R: Resource,
+        R: KubernetesResource,
     {
         self.kubernetes_api_usage_total.add(
             1,

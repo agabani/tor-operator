@@ -245,13 +245,12 @@ mod tests {
     use super::*;
     use crate::{
         controllers::tor_proxy::{
-            TorProxyHorizontalPodAutoscaler, TorProxySpec, TorProxySpecDeployment,
+            TorProxySpec, TorProxySpecDeployment, TorProxySpecHorizontalPodAutoscaler,
             TorProxySpecService, TorProxySpecServicePort, TorProxySpecServicePortProtocol,
         },
         kubernetes::{
-            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig,
-            Torrc as KubernetesTorrc, TorrcTemplateEngine, assert_pod_consistent,
-            assert_pod_hardened,
+            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig, TorrcSettings,
+            TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
         },
     };
 
@@ -326,7 +325,7 @@ SocksPort 0.0.0.0:9050",
                     }],
                     ..Default::default()
                 },
-                torrc: Some(KubernetesTorrc {
+                torrc: Some(TorrcSettings {
                     template: Some(
                         "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSocksPolicy accept *\n"
                             .into(),
@@ -502,7 +501,7 @@ SocksPolicy accept *
                 ..Default::default()
             },
             spec: TorProxySpec {
-                horizontal_pod_autoscaler: Some(TorProxyHorizontalPodAutoscaler {
+                horizontal_pod_autoscaler: Some(TorProxySpecHorizontalPodAutoscaler {
                     max_replicas: 5,
                     ..Default::default()
                 }),
@@ -538,7 +537,7 @@ SocksPolicy accept *
     fn generate_horizontal_pod_autoscaler_user_metadata_returns_it() {
         // Arrange
         let user = BTreeMap::from([("team".to_string(), "shop".to_string())]);
-        let autoscaler = TorProxyHorizontalPodAutoscaler {
+        let autoscaler = TorProxySpecHorizontalPodAutoscaler {
             settings: HorizontalPodAutoscalerSettings {
                 annotations: Some(user.clone()),
                 labels: Some(user.clone()),

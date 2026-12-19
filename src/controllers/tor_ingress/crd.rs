@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     controllers::onion_balance::MAX_ONION_SERVICES,
     kubernetes::{
-        ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, Object,
-        Resource as KubernetesResource, ResourceName, ResourceNameBuf, Torrc as KubernetesTorrc,
+        ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource,
+        Object, ResourceName, ResourceNameBuf, TorrcSettings,
     },
 };
 
@@ -41,7 +41,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpec {
     /// `HorizontalPodAutoscaler` settings.
-    pub horizontal_pod_autoscaler: Option<TorIngressHorizontalPodAutoscaler>,
+    pub horizontal_pod_autoscaler: Option<TorIngressSpecHorizontalPodAutoscaler>,
 
     /// `OnionBalance` settings.
     pub onion_balance: TorIngressSpecOnionBalance,
@@ -52,7 +52,7 @@ pub struct TorIngressSpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressHorizontalPodAutoscaler {
+pub struct TorIngressSpecHorizontalPodAutoscaler {
     /// Name of the `HorizontalPodAutoscaler`.
     ///
     /// Default: name of the `TorIngress`
@@ -90,7 +90,7 @@ pub struct TorIngressSpecOnionBalance {
     pub onion_key: TorIngressSpecOnionBalanceOnionKey,
 
     /// Tor torrc settings.
-    pub torrc: Option<KubernetesTorrc>,
+    pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -162,7 +162,7 @@ pub struct TorIngressSpecOnionService {
     pub replicas: i32,
 
     /// Tor torrc settings.
-    pub torrc: Option<KubernetesTorrc>,
+    pub torrc: Option<TorrcSettings>,
 }
 
 fn default_onion_service_replicas() -> i32 {
@@ -369,7 +369,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_torrc(&self) -> Option<&KubernetesTorrc> {
+    pub fn onion_balance_torrc(&self) -> Option<&TorrcSettings> {
         self.spec.onion_balance.torrc.as_ref()
     }
 
@@ -506,7 +506,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_torrc(&self) -> Option<&KubernetesTorrc> {
+    pub fn onion_service_torrc(&self) -> Option<&TorrcSettings> {
         self.spec.onion_service.torrc.as_ref()
     }
 }

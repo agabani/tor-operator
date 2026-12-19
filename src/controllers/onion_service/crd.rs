@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     kubernetes::{
-        ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource,
-        ResourceName, Subset, Torrc as KubernetesTorrc, TorrcTemplateEngine,
+        ConfigMapSettings, DeploymentSettings, KubernetesResource, Object, ResourceName, Subset,
+        TorrcSettings, TorrcTemplateEngine,
     },
     tor::Hostname,
 };
@@ -54,7 +54,7 @@ pub struct OnionServiceSpec {
     pub ports: Vec<OnionServiceSpecHiddenServicePort>,
 
     /// Tor torrc settings.
-    pub torrc: Option<KubernetesTorrc>,
+    pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]

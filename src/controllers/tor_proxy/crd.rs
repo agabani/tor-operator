@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, Object,
-    Resource as KubernetesResource, ResourceName, Torrc as KubernetesTorrc, TorrcTemplateEngine,
+    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource,
+    Object, ResourceName, TorrcSettings, TorrcTemplateEngine,
 };
 
 /// # `TorProxy`
@@ -40,13 +40,13 @@ pub struct TorProxySpec {
     pub deployment: Option<TorProxySpecDeployment>,
 
     /// `HorizontalPodAutoscaler` settings.
-    pub horizontal_pod_autoscaler: Option<TorProxyHorizontalPodAutoscaler>,
+    pub horizontal_pod_autoscaler: Option<TorProxySpecHorizontalPodAutoscaler>,
 
     /// Service settings.
     pub service: TorProxySpecService,
 
     /// Tor torrc settings.
-    pub torrc: Option<KubernetesTorrc>,
+    pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -83,7 +83,7 @@ fn default_deployment_replicas() -> i32 {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxyHorizontalPodAutoscaler {
+pub struct TorProxySpecHorizontalPodAutoscaler {
     /// Name of the `HorizontalPodAutoscaler`.
     ///
     /// Default: name of the `TorProxy`

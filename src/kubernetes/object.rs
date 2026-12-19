@@ -12,11 +12,12 @@ use super::{
         TOR_AGABANI_CO_UK_PART_OF_KEY,
     },
     readiness,
-    resource::Resource,
+    resource::KubernetesResource,
 };
 
 use crate::{Error, Result};
 
+/// One of the operator's own kinds, which has a status and owns other resources.
 pub trait Object: kube::ResourceExt<DynamicType = ()> {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str;
 
@@ -57,7 +58,7 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn try_owner_reference(&self) -> Result<(String, String, OwnerReference)>
     where
-        Self: Resource,
+        Self: KubernetesResource,
     {
         let uid = self.try_uid()?;
         Ok((
@@ -70,7 +71,7 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn try_owned_list_params(&self) -> Result<ListParams>
     where
-        Self: Resource,
+        Self: KubernetesResource,
     {
         Ok(ListParams::default().labels(&format!(
             "{TOR_AGABANI_CO_UK_OWNED_BY_KEY}={}",
@@ -80,7 +81,7 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn try_labels(&self) -> Result<Labels>
     where
-        Self: Resource,
+        Self: KubernetesResource,
     {
         Ok(BTreeMap::from([
             (
@@ -117,7 +118,7 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn try_label_selector<O: Object>(&self) -> Result<String>
     where
-        Self: Resource,
+        Self: KubernetesResource,
     {
         Ok(format!(
             "{APP_KUBERNETES_IO_COMPONENT_KEY}={},{TOR_AGABANI_CO_UK_PART_OF_KEY}={}",
@@ -128,7 +129,7 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn try_selector_labels(&self) -> Result<SelectorLabels>
     where
-        Self: Resource,
+        Self: KubernetesResource,
     {
         Ok(BTreeMap::from([
             (
