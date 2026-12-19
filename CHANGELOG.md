@@ -6,74 +6,53 @@
 
 ### Breaking
 
-[Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) says who each change affects and what to do.
+[Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) shows which changes affect you, and what to do.
 
-- `tor` container probes ask tor over its control socket instead of connecting to `127.0.0.1:9050`, and liveness restarts tor after 6 failed checks instead of 3. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Status redesigned around the `Ready` condition, with `Reconciling` or `Stalled`. `status.summary`, the `Initialized` condition and the per-dependency conditions are removed, and the `State` printer column is replaced by `Ready` and `Reason`. (all kinds)
-- `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` reasons renamed to `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`. (OnionKey)
-- Pods pull the operator's image for an init container: from a private registry, set `spec.deployment.imagePullSecrets`. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Generated torrc closes tor's default SOCKS port, `127.0.0.1:9050`, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Cookie authentication is on by default for every control listener, including a `ControlPort` in the torrc template. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Generated torrc no longer has `ControlPort 127.0.0.1:6666`. (OnionBalance, TorIngress)
-- Containers default to `allowPrivilegeEscalation: false`, and pods to the `RuntimeDefault` seccomp profile, so pods meet the `restricted` Pod Security Standard. (operator, OnionBalance, OnionService, TorIngress, TorProxy)
-- A container's own `securityContext` is kept, with only unset fields filled in, instead of being replaced. (OnionBalance, OnionService, TorIngress, TorProxy)
-- `tor`, `onionbalance` and `tor-operator` containers default to `readOnlyRootFilesystem: true`, and `tor` and `onionbalance` write to an `emptyDir` volume at their `TOR_TMP_DIR`. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Pods no longer mount a service account token, unless `spec.deployment.automountServiceAccountToken` is `true`. (OnionBalance, OnionService, TorIngress, TorProxy)
-- An existing object that the operator didn't create is left alone, and the resource that needs its name is `Stalled` with the reason `NameConflict`, instead of the object being overwritten, and deleted with the resource. (all kinds)
-- At most 10 OnionServices can share an address, because tor clients reject one with more: `spec.onionService.replicas` and `spec.horizontalPodAutoscaler.maxReplicas` (TorIngress), and `spec.onionServices` (OnionBalance).
-- `spec.service.ports[].protocol` must be `HTTP_TUNNEL` or `SOCKS`. One TorProxy with another value, which 1.x ignored, stops updates to every TorProxy. (TorProxy)
-- `onion-key generate` stops when a key file already exists, instead of overwriting it. (CLI)
-- The deprecated Helm values `onionBalance.image` and `tor.image` are removed: use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`.
-- `--*-image-pull-policy` options accept only `Always`, `IfNotPresent` or `Never`, so an empty value stops the operator from starting. (operator)
+- **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`.
+- **OnionKey reasons:** `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` are now `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`.
+- **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.
+- **At most 10 OnionServices per address:** tor clients reject an address with more.
+- **Private registries:** every tor pod now also pulls the operator's image, so set `imagePullSecrets` on its resource.
+- **Probes:** a pod is ready once tor has bootstrapped. A `livenessProbe` or `readinessProbe` you set on the `tor` container is now used, not ignored.
+- **SOCKS port:** tor's default `127.0.0.1:9050` is closed, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port.
+- **Control port:** every control listener needs a cookie or a password, and OnionBalance pods no longer open `127.0.0.1:6666`.
+- **Pod security:** pods meet the `restricted` Pod Security Standard by default, and tor and Onion Balance run with a read-only root filesystem. A container's own `securityContext` is now used, not replaced.
+- **Service account token:** pods no longer have one, unless `spec.deployment.automountServiceAccountToken` is `true`.
+- **No shell:** the Tor and Onion Balance images are distroless, so `kubectl exec`, hooks and probes can't run a shell, or tools such as `sleep`, in them.
+- **TorProxy ports:** `protocol` must be `HTTP_TUNNEL` or `SOCKS`. Correct any other value before you upgrade.
+- **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`.
+- **Image pull policies:** the operator does not start if one is empty or unknown.
+- **`onion-key generate`:** stops instead of overwriting a key.
 
 ### Added
 
-- `status.observedGeneration`. (all kinds)
-- `status.availableReplicas` and an `Available` printer column. (TorIngress, TorProxy)
-- `progressDeadlineSeconds` Deployment setting, past which the resource is `Stalled`. (OnionBalance, OnionService, TorIngress, TorProxy)
-- `Ready` events, and `Warning` events when a resource becomes not ready. (all kinds)
-- `KeyGenerated` and `KeyReplaced` events. (OnionKey)
-- `tor_operator_resource_condition` metric.
-- Control socket at `/run/tor/control/socket`, for your own containers to control tor. (OnionBalance, OnionService, TorIngress, TorProxy)
-- `--tor-operator-image-*` options for the operator's own image.
-- 2-minute drain on the `tor` container, so requests in flight finish when an OnionService is removed or restarted, and a 150-second termination grace period. (OnionService with an OnionBalance, TorIngress)
-- `tests.timeoutSeconds` Helm value, for how long each `helm test` request keeps trying.
-- `tests.extended` Helm value, for `helm test` to also wait for its resources to report `Ready`, with a Role that can only read them.
-- `tests.affinity`, `tests.nodeSelector`, `tests.resources` and `tests.tolerations` Helm values, for the pods `helm test` runs.
-- CLI binary for Linux (arm64).
+- Control socket, for your own containers to control tor.
+- Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.
+- `tor_operator_resource_condition` metric, to alert on resources that are not ready.
+- `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
+- `progressDeadlineSeconds` in `spec.deployment`.
+- `tests` Helm values, to place, size and time `helm test`, which no longer pulls images from Docker Hub.
+- CLI binary for Linux arm64. The Linux binaries are now static.
 
 ### Changed
 
-- `emptyDir` volumes have a `sizeLimit`, 256Mi for tor's `TOR_TMP_DIR` and 64Mi for the others, unless a volume of the same name in `spec.deployment.volumes` sets its own, so a runaway tor evicts its pod instead of filling the node's disk. (OnionBalance, OnionService, TorIngress, TorProxy)
-- `tor` and `onionbalance` containers start with the operator's binary instead of `/bin/bash`, so your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Tor and Onion Balance images are based on distroless images instead of Ubuntu, so they have no shell, and Onion Balance runs on Python 3.13 instead of 3.14. (Tor and Onion Balance images)
-- Status updates when a referenced OnionKey or Secret changes. (OnionBalance, OnionKey, OnionService)
-- Status message says when the previous configuration is still being served. (OnionBalance, OnionService, TorIngress, TorProxy)
-- `status.hostname` is kept while the OnionKey is not ready. (OnionBalance, OnionService, TorIngress)
-- `status.hostname` is kept when the ports are removed. (TorProxy)
-- `status.replicas` is the observed number of replicas. (TorIngress, TorProxy)
-- A `livenessProbe` or `readinessProbe` set on the `tor` container is kept instead of replaced. Without its own handler, the operator fills in its check and any timing left unset. (OnionBalance, OnionService, TorIngress, TorProxy)
-- Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
-- Cluster role can create and patch `events.k8s.io` events.
-- Container image is based on distroless `static`, with a static (musl) binary, instead of distroless `cc`.
-- CLI binary for Linux (x86-64) is static (musl), so it runs on any distribution, not only those with a recent glibc.
-- Onion Balance image `onion-balance-0.2.4.1` publishes a changed OnionService within 2 minutes instead of up to 15. (OnionBalance, TorIngress)
-- `helm test` runs only the operator's image, pulled with your `image` and `imagePullSecrets` values, instead of images from Docker Hub, and its log says which step failed.
+- Scaling or restarting a TorIngress disrupts less: a removed OnionService serves for 2 more minutes, and changes are published within 2 minutes instead of up to 15.
+- Your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`.
+- `status.hostname` keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)
+- `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)
+- The pods' `emptyDir` volumes have a size limit, which `spec.deployment.volumes` can change.
+- The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
 
 ### Fixed
 
-- `onionbalance` container restarting until tor has a consensus. (OnionBalance, TorIngress)
-- `OnionServices` printer column described as a hostname. (OnionBalance)
-- `onion-key generate` writing `hs_ed25519_secret_key` readable by other users.
-- `crd generate` without `--output` printing the CRDs as one YAML document, so `kubectl apply -f -` applied only the last.
-- Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
-- A telemetry shutdown failure changing the exit code.
-- A failing command losing the telemetry it had not sent yet, and printing its error in Rust's debug form.
-- `--otel-resource-attributes` being ignored, where only the environment variable worked.
-- `--otel-exporter-otlp-compression` and `--otel-exporter-otlp-*-compression` options being ignored over HTTP, where only the environment variables worked.
-- `autoGenerate` OnionKeys fetching and listing their Secret again on every reconcile, even when it had not changed. (OnionKey, TorIngress)
-- Operator crashing when a resource names an existing ConfigMap or Secret that has no `data`.
+- Operator crashing when a resource names an existing ConfigMap or Secret without `data`.
+- `onionbalance` restarting until tor is connected.
+- Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.
+- `onion-key generate` writing a secret key that other users can read.
 - `--help` printing the values of the `OTEL_EXPORTER_OTLP_*HEADERS` environment variables, which can hold credentials.
+- `crd generate | kubectl apply -f -` applying only the last definition.
+- Image options mishandling registry ports and digests.
+- `--otel-resource-attributes`, and the OTLP compression options over HTTP, being ignored.
 
 ## [1.1.0] - 2026-12-10
 
@@ -165,7 +144,7 @@
 
 ### Deprecated
 
-- Helm .Values.onionBalance. (Replaced by .Values.env.ONION*BALANCE*\*)
+- Helm .Values.onionBalance. (Replaced by `.Values.env.ONION_BALANCE_*`)
 - Helm .Values.tor. (Replaced by env: .Values.env.TOR\_\*)
 
 ## [1.0.12] - 2026-06-23
