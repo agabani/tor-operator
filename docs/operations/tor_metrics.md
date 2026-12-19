@@ -28,7 +28,7 @@ A `tor-metrics` container in the pod reads the metrics from tor and sends them, 
 
 ## Metrics
 
-All names but `tor_operator.tor.up` are tor's own, so some say `relay`, although these pods aren't relays. Some backends add `_total` to the counters without it. If your own [torrc](../templating/torrc.md) adds an onion service, it is counted together with the pod's.
+The names that start with `tor_hs_` and `tor_relay_` are tor's own, so some say `relay`, although these pods aren't relays. Some backends add `_total` to the counters without it. If your own [torrc](../templating/torrc.md) adds an onion service, it is counted together with the pod's.
 
 | Metric                                                       | Type    | Attributes                   | Description                                                         |
 | ------------------------------------------------------------ | ------- | ---------------------------- | ------------------------------------------------------------------- |
@@ -46,9 +46,26 @@ All names but `tor_operator.tor.up` are tor's own, so some say `relay`, although
 | `tor_relay_connections_total`                                | counter | `direction`, `state`, `type` | Connections from a TorProxy's clients.                              |
 | `tor_relay_traffic_bytes`                                    | counter | `direction`                  | All of the pod's traffic with the Tor network, including tor's own. |
 
+### Onion Balance
+
+A pod of an OnionBalance also sends how Onion Balance itself is doing:
+
+| Metric                                                         | Type  | Attributes                                       | Description                                                                                             |
+| -------------------------------------------------------------- | ----- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `tor_operator.onion_balance.up`                                | gauge |                                                  | `1` if Onion Balance answers. At `0`, there are no other metrics in this table.                         |
+| `tor_operator.onion_balance.onion_service.introduction_points` | gauge | `tor_operator.onion_balance.onion_service.index` | Introduction points of each OnionService, as Onion Balance last saw them.                               |
+| `tor_operator.onion_balance.onion_service.descriptor.age`      | gauge | `tor_operator.onion_balance.onion_service.index` | Seconds since Onion Balance last found each OnionService on the Tor network. It looks every 10 minutes. |
+| `tor_operator.onion_balance.publish_attempt.age`               | gauge |                                                  | Seconds since Onion Balance last tried to publish the onion address, which it does about every hour.    |
+
+The index is the OnionService's position in `spec.onionServices`, from `0`.
+
 ### Alerts
 
-| Alert when                              | For        | It means                                |
-| --------------------------------------- | ---------- | --------------------------------------- |
-| `tor_hs_intro_established_count` is `0` | 10 minutes | Nobody new can reach the onion service. |
-| `tor_operator.tor.up` is `0`            | 10 minutes | Tor isn't running, or doesn't answer.   |
+| Alert when                                                               | For        | It means                                                                  |
+| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------- |
+| `tor_hs_intro_established_count` is `0`                                  | 10 minutes | Nobody new can reach the onion service.                                   |
+| `tor_operator.tor.up` is `0`                                             | 10 minutes | Tor isn't running, or doesn't answer.                                     |
+| `tor_operator.onion_balance.up` is `0`                                   | 10 minutes | Onion Balance isn't running, or doesn't answer.                           |
+| `tor_operator.onion_balance.onion_service.introduction_points` is `0`    | 30 minutes | Onion Balance never found this OnionService.                              |
+| `tor_operator.onion_balance.onion_service.descriptor.age` is over `3600` | 1 minute   | Onion Balance treats this OnionService as down, and sends it no visitors. |
+| `tor_operator.onion_balance.publish_attempt.age` is over `7200`          | 1 minute   | The onion address is about to stop working, or already has.               |

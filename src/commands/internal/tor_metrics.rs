@@ -1,11 +1,13 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io,
+    future, io,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use clap::Args;
+use k8s_openapi::jiff::{Timestamp, tz::TimeZone};
 use opentelemetry::{
     KeyValue,
     metrics::{AsyncInstrument, Meter, MeterProvider as _},
@@ -18,18 +20,38 @@ use tokio::{
 
 use crate::{
     commands::shutdown_signal::shutdown_signal,
-    kubernetes::pod::layout::METRICS_ADDRESS,
+    kubernetes::pod::layout::{METRICS_ADDRESS, ONIONBALANCE_STATUS_SOCKET},
     telemetry::{attribute, otel, scope},
-    tor::{Metric, MetricKind, parse_metrics},
+    tor::{Metric, MetricKind, parse_metrics, parse_onionbalance_status},
 };
 
 /// tor's page has about 32 kB.
 const PAGE_LIMIT: usize = 1024 * 1024;
 
-const PAGE_TIMEOUT: Duration = Duration::from_secs(5);
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Keeps the metrics recent when they are sent.
 const READS_PER_EXPORT: u32 = 4;
+
+const ONION_BALANCE: Source = Source {
+    name: "Onion Balance",
+    up: "tor_operator.onion_balance.up",
+};
+
+const TOR: Source = Source {
+    name: "tor",
+    up: "tor_operator.tor.up",
+};
+
+/// What metrics are read from.
+struct Source {
+    name: &'static str,
+
+    /// The name of the metric that says whether it answers.
+    up: &'static str,
+}
+
+type Metrics = BTreeMap<String, Metric>;
 
 #[derive(Args, Debug, PartialEq, Eq)]
 pub struct TorMetricsArgs {
@@ -44,6 +66,10 @@ pub struct TorMetricsArgs {
     /// Namespace of the resource
     #[arg(long)]
     pub namespace: String,
+
+    /// Onion Balance's status socket, in the pod of an `OnionBalance`
+    #[arg(long)]
+    pub onionbalance_status_socket: Option<PathBuf>,
 
     /// Address of tor's `MetricsPort`
     #[arg(long, env, default_value = METRICS_ADDRESS)]
@@ -67,26 +93,58 @@ pub(crate) fn container_args(kind: &str, name: &str, namespace: &str) -> Vec<Str
     .to_vec()
 }
 
-/// Sends tor's metrics until told to stop. While tor doesn't answer, it sends only that.
+/// The `tor-metrics` container's further arguments, in the pod of an `OnionBalance`.
+pub(crate) fn onionbalance_container_args() -> [String; 2] {
+    ["--onionbalance-status-socket", ONIONBALANCE_STATUS_SOCKET].map(str::to_string)
+}
+
+/// Sends the metrics of tor, and of Onion Balance if it runs in the pod, until told to stop. While
+/// one doesn't answer, it sends only that.
 pub async fn run(args: &TorMetricsArgs, provider: &otel::Provider) {
     let meter = provider.meter().meter_with_scope(scope());
 
+    let export_interval = provider.metric_export_interval();
+
+    let onion_balance = async {
+        let Some(socket) = &args.onionbalance_status_socket else {
+            return future::pending().await;
+        };
+        let forwarder = Forwarder::new(args, ONION_BALANCE, meter.clone());
+        forward(args, forwarder, export_interval, async || {
+            read_onion_balance(socket).await
+        })
+        .await;
+    };
+    let tor = forward(
+        args,
+        Forwarder::new(args, TOR, meter.clone()),
+        export_interval,
+        async || read_tor(&args.tor_metrics_address).await,
+    );
+
     tokio::select! {
-        () = forward(args, Forwarder::new(args, meter), provider.metric_export_interval()) => {},
+        () = onion_balance => {},
         () = shutdown_signal() => {},
+        () = tor => {},
     }
 }
 
-async fn forward(args: &TorMetricsArgs, mut forwarder: Forwarder, export_interval: Duration) {
+async fn forward(
+    args: &TorMetricsArgs,
+    mut forwarder: Forwarder,
+    export_interval: Duration,
+    read: impl AsyncFn() -> io::Result<Metrics>,
+) {
     let mut reported = None;
 
     loop {
-        let page = get_page(&args.tor_metrics_address).await;
-        forwarder.set(page.as_deref().ok().map(parse_metrics));
-
-        let error = page.err().map(|error| error.to_string());
+        let (metrics, error) = match read().await {
+            Ok(metrics) => (Some(metrics), None),
+            Err(error) => (None, Some(error.to_string())),
+        };
+        forwarder.set(metrics);
         if error != reported {
-            log_change(args, error.as_deref());
+            log_change(args, forwarder.source.name, error.as_deref());
             reported = error;
         }
 
@@ -94,8 +152,8 @@ async fn forward(args: &TorMetricsArgs, mut forwarder: Forwarder, export_interva
     }
 }
 
-/// Logs that tor stopped answering, with the `error`, or that it answers again.
-fn log_change(args: &TorMetricsArgs, error: Option<&str>) {
+/// Logs that `source` stopped answering, with the `error`, or that it answers again.
+fn log_change(args: &TorMetricsArgs, source: &str, error: Option<&str>) {
     let TorMetricsArgs {
         kind,
         name,
@@ -111,7 +169,7 @@ fn log_change(args: &TorMetricsArgs, error: Option<&str>) {
                 { attribute::RESOURCE_NAMESPACE } = namespace,
                 { attribute::RESOURCE_NAME } = name,
             },
-            "could not read tor's metrics: {error}"
+            "could not read the metrics of {source}: {error}"
         );
     } else {
         tracing::info!(
@@ -121,14 +179,42 @@ fn log_change(args: &TorMetricsArgs, error: Option<&str>) {
                 { attribute::RESOURCE_NAMESPACE } = namespace,
                 { attribute::RESOURCE_NAME } = name,
             },
-            "reading tor's metrics again"
+            "reading the metrics of {source} again"
         );
     }
 }
 
+async fn read_onion_balance(socket: &Path) -> io::Result<Metrics> {
+    let status = get_status(socket).await?;
+    let now = Timestamp::now().to_zoned(TimeZone::UTC).datetime();
+    parse_onionbalance_status(&status, now).map_err(io::Error::other)
+}
+
+async fn read_tor(address: &str) -> io::Result<Metrics> {
+    get_page(address).await.map(|page| parse_metrics(&page))
+}
+
+#[cfg(unix)]
+async fn get_status(socket: &Path) -> io::Result<String> {
+    timeout(READ_TIMEOUT, async {
+        let mut status = String::new();
+        tokio::net::UnixStream::connect(socket)
+            .await?
+            .read_to_string(&mut status)
+            .await?;
+        Ok(status)
+    })
+    .await?
+}
+
+#[cfg(not(unix))]
+fn get_status(_: &Path) -> impl Future<Output = io::Result<String>> {
+    future::ready(Err(io::ErrorKind::Unsupported.into()))
+}
+
 /// Reads no further than the page: tor keeps the connection open.
 async fn get_page(address: &str) -> io::Result<String> {
-    timeout(PAGE_TIMEOUT, async {
+    timeout(READ_TIMEOUT, async {
         let mut stream = BufReader::new(TcpStream::connect(address).await?);
         stream.write_all(b"GET /metrics HTTP/1.0\r\n\r\n").await?;
 
@@ -164,17 +250,18 @@ async fn content_length<S: AsyncBufRead + Unpin>(stream: &mut S) -> io::Result<u
     }
 }
 
-/// Holds tor's latest metrics for the exporter, which asks for them when it sends.
+/// Holds the latest metrics for the exporter, which asks for them when it sends.
 struct Forwarder {
     attributes: Vec<KeyValue>,
-    /// `None` while tor doesn't answer.
-    latest: Arc<Mutex<Option<BTreeMap<String, Metric>>>>,
+    /// `None` while the source doesn't answer.
+    latest: Arc<Mutex<Option<Metrics>>>,
     meter: Meter,
     observed: BTreeSet<String>,
+    source: Source,
 }
 
 impl Forwarder {
-    fn new(args: &TorMetricsArgs, meter: Meter) -> Self {
+    fn new(args: &TorMetricsArgs, source: Source, meter: Meter) -> Self {
         let forwarder = Self {
             attributes: vec![
                 KeyValue::new(attribute::RESOURCE_KIND, args.kind.clone()),
@@ -184,18 +271,19 @@ impl Forwarder {
             latest: Arc::default(),
             meter,
             observed: BTreeSet::new(),
+            source,
         };
         forwarder.observe_up();
         forwarder
     }
 
-    /// tor's own metrics are gone when it doesn't answer, which no alert on their values sees.
+    /// The other metrics are gone when the source doesn't answer, which no alert on their values sees.
     fn observe_up(&self) {
         let attributes = self.attributes.clone();
         let latest = Arc::clone(&self.latest);
         self.meter
-            .u64_observable_gauge("tor_operator.tor.up")
-            .with_description("Whether tor answers with its metrics.")
+            .u64_observable_gauge(self.source.up)
+            .with_description(format!("Whether {} answers.", self.source.name))
             .with_unit("1")
             .with_callback(move |observer| {
                 let up = latest.lock().expect("no holder panics").is_some();
@@ -204,7 +292,7 @@ impl Forwarder {
             .build();
     }
 
-    fn set(&mut self, metrics: Option<BTreeMap<String, Metric>>) {
+    fn set(&mut self, metrics: Option<Metrics>) {
         for (name, metric) in metrics.iter().flatten() {
             if self.observed.insert(name.clone()) {
                 self.observe(name, metric);
@@ -242,6 +330,7 @@ impl Forwarder {
                 self.meter
                     .f64_observable_counter(name)
                     .with_description(description)
+                    .with_unit(metric.unit)
                     .with_callback(callback)
                     .build();
             }
@@ -249,6 +338,7 @@ impl Forwarder {
                 self.meter
                     .f64_observable_gauge(name)
                     .with_description(description)
+                    .with_unit(metric.unit)
                     .with_callback(callback)
                     .build();
             }
@@ -258,9 +348,11 @@ impl Forwarder {
 
 #[cfg(test)]
 mod tests {
-    use tokio::{net::TcpListener, time::Instant};
+    use tokio::{net::TcpListener, sync::mpsc::unbounded_channel, time::Instant};
 
     use super::*;
+    #[cfg(unix)]
+    use crate::temp_dir::TempDir;
     use crate::{
         cli::{InternalCommands, TorCommands, parse_internal},
         telemetry::{TestMetrics, logged},
@@ -278,6 +370,7 @@ tor_hs_intro_established_count{onion="a"} 6
             kind: "OnionService".into(),
             name: "web".into(),
             namespace: "shop".into(),
+            onionbalance_status_socket: None,
             tor_metrics_address: METRICS_ADDRESS.into(),
         }
     }
@@ -313,29 +406,31 @@ tor_hs_intro_established_count{onion="a"} 6
     }
 
     #[tokio::test]
-    async fn forward_export_interval_returns_tor_read_more_than_once_in_it() {
+    async fn forward_export_interval_returns_more_than_one_read_in_it() {
         // Arrange
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let args = TorMetricsArgs {
-            tor_metrics_address: listener.local_addr().unwrap().to_string(),
-            ..args()
-        };
-        let forwarder = Forwarder::new(&args, TestMetrics::new().provider.meter("test"));
+        let args = args();
+        let forwarder = Forwarder::new(&args, TOR, TestMetrics::new().provider.meter("test"));
         let export_interval = Duration::from_secs(1);
+        let (sender, mut receiver) = unbounded_channel();
+        let read = async || {
+            sender.send(Instant::now()).unwrap();
+            Ok(Metrics::new())
+        };
         let reads = async {
-            listener.accept().await.unwrap();
-            let first = Instant::now();
-            listener.accept().await.unwrap();
-            first.elapsed()
+            [
+                receiver.recv().await.unwrap(),
+                receiver.recv().await.unwrap(),
+            ]
         };
 
         // Act
-        let actual = tokio::select! {
-            () = forward(&args, forwarder, export_interval) => unreachable!(),
-            elapsed = reads => elapsed,
+        let [first, second] = tokio::select! {
+            () = forward(&args, forwarder, export_interval, read) => unreachable!(),
+            reads = reads => reads,
         };
 
         // Assert
+        let actual = second - first;
         assert!(actual < export_interval, "{actual:?}");
     }
 
@@ -343,7 +438,7 @@ tor_hs_intro_established_count{onion="a"} 6
     fn forwarder_set_none_returns_no_metrics() {
         // Arrange
         let test = TestMetrics::new();
-        let mut forwarder = Forwarder::new(&args(), test.provider.meter("test"));
+        let mut forwarder = Forwarder::new(&args(), TOR, test.provider.meter("test"));
         forwarder.set(Some(parse_metrics(PAGE)));
 
         // Act
@@ -360,7 +455,7 @@ tor_hs_intro_established_count{onion="a"} 6
     fn forwarder_set_returns_metrics_with_their_resource() {
         // Arrange
         let test = TestMetrics::new();
-        let mut forwarder = Forwarder::new(&args(), test.provider.meter("test"));
+        let mut forwarder = Forwarder::new(&args(), TOR, test.provider.meter("test"));
 
         // Act
         forwarder.set(Some(parse_metrics(PAGE)));
@@ -378,7 +473,7 @@ tor_hs_intro_established_count{onion="a"} 6
     fn forwarder_set_twice_returns_the_latest() {
         // Arrange
         let test = TestMetrics::new();
-        let mut forwarder = Forwarder::new(&args(), test.provider.meter("test"));
+        let mut forwarder = Forwarder::new(&args(), TOR, test.provider.meter("test"));
         forwarder.set(Some(parse_metrics(PAGE)));
 
         // Act
@@ -397,7 +492,7 @@ tor_hs_intro_established_count{onion="a"} 6
     fn forwarder_up_returns_whether_tor_answers() {
         // Arrange
         let test = TestMetrics::new();
-        let mut forwarder = Forwarder::new(&args(), test.provider.meter("test"));
+        let mut forwarder = Forwarder::new(&args(), TOR, test.provider.meter("test"));
 
         // Act
         let actual = [Some(BTreeMap::new()), None].map(|metrics| {
@@ -460,13 +555,13 @@ tor_hs_intro_established_count{onion="a"} 6
     #[tokio::test]
     async fn log_change_error_returns_it_with_the_resource() {
         // Act
-        let actual = logged(async { log_change(&args(), Some("refused")) }).await;
+        let actual = logged(async { log_change(&args(), "tor", Some("refused")) }).await;
 
         // Assert
         assert_eq!(
             actual,
             [
-                r#"WARN could not read tor's metrics: refused tor_operator.resource.kind="OnionService" tor_operator.resource.namespace="shop" tor_operator.resource.name="web""#
+                r#"WARN could not read the metrics of tor: refused tor_operator.resource.kind="OnionService" tor_operator.resource.namespace="shop" tor_operator.resource.name="web""#
             ]
         );
     }
@@ -474,14 +569,55 @@ tor_hs_intro_established_count{onion="a"} 6
     #[tokio::test]
     async fn log_change_no_error_returns_that_tor_answers_again() {
         // Act
-        let actual = logged(async { log_change(&args(), None) }).await;
+        let actual = logged(async { log_change(&args(), "tor", None) }).await;
 
         // Assert
         assert_eq!(
             actual,
             [
-                r#"INFO reading tor's metrics again tor_operator.resource.kind="OnionService" tor_operator.resource.namespace="shop" tor_operator.resource.name="web""#
+                r#"INFO reading the metrics of tor again tor_operator.resource.kind="OnionService" tor_operator.resource.namespace="shop" tor_operator.resource.name="web""#
             ]
         );
+    }
+
+    #[test]
+    fn onionbalance_container_args_returns_parsed_socket() {
+        // Arrange
+        let mut argv = vec!["tor-operator".to_string()];
+        argv.extend(container_args("OnionBalance", "web", "shop"));
+        argv.extend(onionbalance_container_args());
+
+        // Act
+        let actual = parse_internal(argv);
+
+        // Assert
+        let InternalCommands::Tor(TorCommands::Metrics(actual)) = actual else {
+            panic!("not tor metrics");
+        };
+        assert_eq!(
+            actual.onionbalance_status_socket,
+            Some("/run/onionbalance/status".into())
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn read_onion_balance_socket_returns_metrics() {
+        // Arrange
+        let dir = TempDir::new("tor-metrics-onion-balance");
+        let socket = dir.0.join("status");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let status = br#"{"services": [{"instances": [{"introPointsNum": 3}]}]}"#;
+            stream.write_all(status).await.unwrap();
+        });
+
+        // Act
+        let actual = read_onion_balance(&socket).await.unwrap();
+
+        // Assert
+        let points = &actual["tor_operator.onion_balance.onion_service.introduction_points"];
+        assert!(points.samples.values().eq(&[3.0]), "{points:?}");
     }
 }

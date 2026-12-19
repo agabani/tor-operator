@@ -11,13 +11,14 @@ use kube::core::ObjectMeta;
 
 use super::{controller::Config, crd::OnionBalance};
 use crate::{
-    commands::internal::{onionbalance_run, tor_run},
+    commands::internal::{onionbalance_run, tor_metrics, tor_run},
     controllers::onion_key::OnionKey,
     kubernetes::{
         Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod::layout::{
             CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
-            ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_TMP_VOLUME,
+            ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_STATUS_SOCKET,
+            ONIONBALANCE_TMP_VOLUME, RUN_ONIONBALANCE_MOUNT, RUN_ONIONBALANCE_VOLUME,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
             TMP_HIDDEN_SERVICE_DIR, TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT,
             TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT,
@@ -59,6 +60,9 @@ pub(super) fn generate_config_yaml(object: &OnionBalance) -> ConfigYaml {
                 .collect(),
             key: tmp_path(&format!("{TMP_HIDDEN_SERVICE_DIR}/{SECRET_KEY_FILE}")),
         }],
+        status_socket_location: object
+            .metrics_enabled()
+            .then(|| ONIONBALANCE_STATUS_SOCKET.into()),
     }
 }
 
@@ -141,6 +145,14 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         volume_mount(container, ONIONBALANCE_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, true);
+        if object.metrics_enabled() {
+            volume_mount(
+                container,
+                RUN_ONIONBALANCE_VOLUME,
+                RUN_ONIONBALANCE_MOUNT,
+                false,
+            );
+        }
         tor_tmp_dir_mount(container, ONIONBALANCE_TMP_VOLUME);
         read_only_root_filesystem(container);
     }
@@ -157,12 +169,23 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
 
-    tor_metrics_container(
+    if let Some(container) = tor_metrics_container(
         &mut containers,
         &config.tor_operator_image,
         object,
         object.metrics_enabled(),
-    );
+    ) {
+        container
+            .args
+            .get_or_insert_default()
+            .extend(tor_metrics::onionbalance_container_args());
+        volume_mount(
+            container,
+            RUN_ONIONBALANCE_VOLUME,
+            RUN_ONIONBALANCE_MOUNT,
+            true,
+        );
+    }
 
     secure_containers(&mut containers);
     containers
@@ -192,6 +215,9 @@ pub(super) fn generate_deployment_volumes(
         &[TORRC_KEY],
     );
     empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
+    if object.metrics_enabled() {
+        empty_dir_volume(&mut volumes, RUN_ONIONBALANCE_VOLUME, VOLUME_SIZE_LIMIT);
+    }
     empty_dir_volume(&mut volumes, RUN_TOR_VOLUME, VOLUME_SIZE_LIMIT);
     empty_dir_volume(&mut volumes, ONIONBALANCE_TMP_VOLUME, VOLUME_SIZE_LIMIT);
     empty_dir_volume(&mut volumes, TOR_TMP_VOLUME, TOR_TMP_SIZE_LIMIT);
@@ -276,6 +302,27 @@ mod tests {
     name: hostname3.onion
   key: ${TOR_TMP_DIR}/var/lib/tor/hidden_service/hs_ed25519_secret_key
 "
+        );
+    }
+
+    #[test]
+    fn generate_config_yaml_metrics_returns_the_status_socket() {
+        // Arrange
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_config_yaml(&object).to_string();
+
+        // Assert
+        assert!(
+            actual.contains("\nstatus-socket-location: /run/onionbalance/status\n"),
+            "{actual}"
         );
     }
 
@@ -442,6 +489,81 @@ mod tests {
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
+    }
+
+    #[test]
+    fn generate_deployment_metrics_returns_consistent_pod() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &OnionBalance {
+            metadata: metadata.clone(),
+            spec: OnionBalanceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+        let config_map = generate_config_map(
+            object,
+            &Annotations::default(),
+            &Labels::default(),
+            &generate_torrc(object).unwrap(),
+            &generate_config_yaml(object),
+        );
+        let secret = generated_secret(onion_key);
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        );
+
+        // Assert
+        assert_pod_consistent(
+            actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
+            &[&config_map],
+            &[&secret],
+        );
+    }
+
+    #[test]
+    fn generate_deployment_metrics_returns_tor_metrics_with_only_the_status_socket() {
+        // Arrange
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        let mounts = |name: &str| {
+            let container = actual.iter().find(|f| f.name == name).unwrap();
+            let mounts = container.volume_mounts.iter().flatten();
+            mounts
+                .filter(|f| name == "tor-metrics" || f.name == "run-onionbalance")
+                .map(|f| (f.name.as_str(), f.read_only))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(mounts("onionbalance"), [("run-onionbalance", Some(false))]);
+        assert_eq!(mounts("tor-metrics"), [("run-onionbalance", Some(true))]);
     }
 
     #[test]
