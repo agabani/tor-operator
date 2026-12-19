@@ -36,7 +36,8 @@ pub(crate) fn tor_container<'a>(
 }
 
 /// The init containers: the Deployment's own, and `tor-operator`, which copies its binary to the
-/// `opt-tor-operator` volume for the `tor` container's probes.
+/// `opt-tor-operator` volume for the `tor` container's probes. It sets no command, so it runs the
+/// operator image's entrypoint, as the operator's own pod does.
 pub(crate) fn tor_operator_init_containers(
     settings: &DeploymentSettings,
     image: &ImageConfig,
@@ -51,7 +52,7 @@ pub(crate) fn tor_operator_init_containers(
         "copy".into(),
         TOR_OPERATOR_BINARY.into(),
     ]);
-    container.command = Some(vec!["tor-operator".into()]);
+    container.command = None;
     container.image = Some(image.uri.clone());
     container.image_pull_policy = Some(image.pull_policy.clone());
     volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, false);
@@ -179,6 +180,27 @@ mod tests {
     }
 
     #[test]
+    fn tor_operator_init_containers_customer_command_returns_entrypoint() {
+        // Arrange
+        let settings = DeploymentSettings {
+            init_containers: Some(vec![Container {
+                command: Some(vec!["/bin/sh".to_string()]),
+                name: "tor-operator".to_string(),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = tor_operator_init_containers(&settings, &image())[0]
+            .command
+            .clone();
+
+        // Assert
+        assert_eq!(actual, None);
+    }
+
+    #[test]
     fn tor_operator_init_containers_customer_tor_operator_returns_merged() {
         // Arrange
         let resources = ResourceRequirements {
@@ -219,11 +241,8 @@ mod tests {
             .into_iter()
             .find(|f| f.name == TOR_OPERATOR_CONTAINER)
             .unwrap();
-        let command_line = container
-            .command
-            .into_iter()
-            .flatten()
-            .chain(container.args.into_iter().flatten());
+        let command_line =
+            std::iter::once("tor-operator".to_string()).chain(container.args.into_iter().flatten());
 
         // Act
         let InternalCommands::Binary(binary) = parse_internal(command_line) else {
@@ -258,7 +277,6 @@ mod tests {
                     "copy".to_string(),
                     "/opt/tor-operator/tor-operator".to_string(),
                 ]),
-                command: Some(vec!["tor-operator".to_string()]),
                 image: Some("uri".to_string()),
                 image_pull_policy: Some("pull-policy".to_string()),
                 name: "tor-operator".to_string(),
