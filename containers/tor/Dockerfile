@@ -10,7 +10,7 @@ ARG TOR_VERSION=0.4.9.18
 ARG ZLIB_SHA=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 ARG ZLIB_VERSION=1.4
 
-FROM ubuntu:26.04 AS build
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS build
 
 ARG LIBEVENT_SHA
 ARG LIBEVENT_VERSION
@@ -102,7 +102,7 @@ COPY --chown=0:0 --chmod=644 Dockerfile /usr/src/tor/Dockerfile
 
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /tor-${TOR_VERSION}/install/bin/tor /usr/local/bin/tor
 
-FROM gcr.io/distroless/static
+FROM gcr.io/distroless/static:latest@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
 COPY --from=rootfs / /
 
