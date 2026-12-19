@@ -21,6 +21,7 @@
 - Pods no longer mount a service account token, unless `spec.deployment.automountServiceAccountToken` is `true`. (OnionBalance, OnionService, TorIngress, TorProxy)
 - An existing object that the operator didn't create is left alone, and the resource that needs its name is `Stalled` with the reason `NameConflict`, instead of the object being overwritten, and deleted with the resource. (all kinds)
 - At most 10 OnionServices can share an address, because tor clients reject one with more: `spec.onionService.replicas` and `spec.horizontalPodAutoscaler.maxReplicas` (TorIngress), and `spec.onionServices` (OnionBalance).
+- `spec.service.ports[].protocol` must be `HTTP_TUNNEL` or `SOCKS`. One TorProxy with another value, which 1.x ignored, stops updates to every TorProxy. (TorProxy)
 - `onion-key generate` stops when a key file already exists, instead of overwriting it. (CLI)
 - The deprecated Helm values `onionBalance.image` and `tor.image` are removed: use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`.
 - `--*-image-pull-policy` options accept only `Always`, `IfNotPresent` or `Never`, so an empty value stops the operator from starting. (operator)
@@ -51,7 +52,6 @@
 - `status.hostname` is kept while the OnionKey is not ready. (OnionBalance, OnionService, TorIngress)
 - `status.hostname` is kept when the ports are removed. (TorProxy)
 - `status.replicas` is the observed number of replicas. (TorIngress, TorProxy)
-- `spec.service.ports[].protocol` must be `HTTP_TUNNEL` or `SOCKS`, so a port with another protocol is rejected instead of ignored. (TorProxy)
 - A `livenessProbe` or `readinessProbe` set on the `tor` container is kept instead of replaced. Without its own handler, the operator fills in its check and any timing left unset. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.
