@@ -345,8 +345,8 @@ mod tests {
     use super::*;
     use crate::{
         controllers::tor_proxy::{
-            TorProxySpec, TorProxySpecDeployment, TorProxySpecService, TorProxySpecServicePort,
-            TorProxySpecServicePortProtocol,
+            TorProxyHorizontalPodAutoscaler, TorProxySpec, TorProxySpecDeployment,
+            TorProxySpecService, TorProxySpecServicePort, TorProxySpecServicePortProtocol,
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
@@ -764,6 +764,52 @@ SocksPolicy accept *
                     ..Default::default()
                 }),
                 name: "run-tor".into(),
+                ..Default::default()
+            })
+        );
+    }
+
+    #[test]
+    fn generate_horizontal_pod_autoscaler_spec_returns_it_scaling_the_tor_proxy() {
+        // Arrange
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                name: Some("proxy".into()),
+                namespace: Some("shop".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
+            spec: TorProxySpec {
+                horizontal_pod_autoscaler: Some(TorProxyHorizontalPodAutoscaler {
+                    max_replicas: 5,
+                    min_replicas: Some(2),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_horizontal_pod_autoscaler(
+            &object,
+            &Annotations::default(),
+            &Labels::default(),
+        )
+        .unwrap()
+        .unwrap();
+
+        // Assert
+        assert_eq!(
+            actual.spec,
+            Some(HorizontalPodAutoscalerSpec {
+                max_replicas: 5,
+                min_replicas: Some(2),
+                scale_target_ref: CrossVersionObjectReference {
+                    api_version: Some("tor.agabani.co.uk/v1".into()),
+                    kind: "TorProxy".into(),
+                    name: "proxy".into(),
+                },
                 ..Default::default()
             })
         );

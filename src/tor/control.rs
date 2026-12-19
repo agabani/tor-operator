@@ -655,6 +655,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn authenticate_safecookie_short_cookie_returns_error() {
+        // Arrange
+        let cookie_file = std::env::temp_dir().join(format!(
+            "tor-operator-authenticate-safecookie-short-cookie-{}",
+            std::process::id()
+        ));
+        std::fs::write(&cookie_file, [0xAA; 31]).unwrap();
+        let mut control = control(&format!(
+            concat!(
+                "250-PROTOCOLINFO 1\r\n",
+                "250-AUTH METHODS=COOKIE,SAFECOOKIE COOKIEFILE=\"{}\"\r\n",
+                "250 OK\r\n",
+            ),
+            cookie_file.display().to_string().replace('\\', "\\\\"),
+        ));
+
+        // Act
+        let actual = control.authenticate_with(&[0xBB; 32]).await;
+
+        // Assert
+        std::fs::remove_file(&cookie_file).unwrap();
+        let error = actual.unwrap_err().to_string();
+        assert!(error.contains("is not 32 bytes"), "{error}");
+    }
+
+    #[tokio::test]
     async fn authenticate_safecookie_wrong_server_hash_returns_error() {
         // Arrange
         let cookie_file = std::env::temp_dir().join(format!(

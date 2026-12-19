@@ -425,6 +425,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_onion_key_deleted_returns_status_with_the_previous_hostname() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = onion_service();
+        Arc::make_mut(&mut object).status = Some(OnionServiceStatus {
+            hostname: Some("example.onion".into()),
+            ..Default::default()
+        });
+
+        // Act
+        let (_, actual) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .error(Method::GET, ONION_KEY, StatusCode::NOT_FOUND)
+                .await;
+            api_server
+                .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+                .await;
+            let status = api_server
+                .patch_status(ONION_SERVICE_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        assert_eq!(actual["status"]["hostname"], "example.onion");
+    }
+
+    #[tokio::test]
     async fn reconciler_ready_onion_key_returns_ready_with_its_hostname() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
