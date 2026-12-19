@@ -16,34 +16,30 @@ env:
     value: otlp
 ```
 
-Every `OTEL_*` option, such as per-signal endpoints, headers and compression, is in the [command-line help](../installation/cli_help.md#tor-operator).
+The other `OTEL_*` options, such as per-signal endpoints, headers and compression, are in the [command-line help](../installation/cli_help.md#tor-operator).
 
 ## Metrics
 
-| Metric                                     | Type      | Attributes                                    | Description                                        |
-| ------------------------------------------ | --------- | --------------------------------------------- | -------------------------------------------------- |
-| `tor_operator_kubernetes_api_usage_total`  | counter   | `group`, `kind`, `verb`, `version`            | The total number of Kubernetes API requests made.  |
-| `tor_operator_reconcile_duration_seconds`  | histogram | `controller`                                  | The reconcile duration in seconds.                 |
-| `tor_operator_reconciliation_errors_total` | counter   | `controller`, `error`                         | The total number of reconciliation errors.         |
-| `tor_operator_reconciliations_total`       | counter   | `controller`                                  | The total number of reconciliations.               |
-| `tor_operator_resource_condition`          | gauge     | `kind`, `name`, `namespace`, `status`, `type` | The conditions currently present on each resource. |
+| Metric                                     | Type      | Attributes                                                                                   | Description                                                   |
+| ------------------------------------------ | --------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `tor_operator.kubernetes.request.duration` | histogram | `error.type`, `tor_operator.kubernetes.verb`, `tor_operator.object.kind`                     | How long requests to the Kubernetes API took, except watches. |
+| `tor_operator.reconcile.duration`          | histogram | `error.type`, `tor_operator.resource.kind`                                                   | How long reconciles took.                                     |
+| `tor_operator.resource.condition`          | gauge     | `tor_operator.condition.{reason,status,type}`, `tor_operator.resource.{kind,name,namespace}` | The conditions currently present on each resource.            |
+| `tor_operator.watch.errors`                | counter   | `tor_operator.resource.kind`                                                                 | Errors while watching the Kubernetes API for changes.         |
 
-`controller` is one of `onion-balance`, `onion-key`, `onion-service`, `tor-ingress` or `tor-proxy`. Your metrics backend may add a suffix, such as `_total`, to these names.
+Durations are in seconds. `error.type` is there only after a failure: for a request that the Kubernetes API rejected, it is the status code, such as `403`. Some backends change the names: Prometheus shows `tor_operator_reconcile_duration_seconds`.
 
-### Resource conditions
+Metrics are sent every 60 seconds. `OTEL_METRIC_EXPORT_INTERVAL` changes that, in milliseconds. If your backend accepts only delta metrics, as Dynatrace does, set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` to `delta`.
 
-`tor_operator_resource_condition` has the value `1` for each [condition](status_conditions.md) a resource has: `Ready`, and `Reconciling` or `Stalled` when present. The reason is not an attribute; it is in the resource's status and events.
+### Alerts
 
-Example alerts, for Prometheus:
+`tor_operator.resource.condition` has the value `1` for each [condition](status_conditions.md) a resource has: `Ready`, and `Reconciling` or `Stalled` when present.
 
-```yaml
-- alert: TorResourceStalled
-  expr: tor_operator_resource_condition{type="Stalled", status="True"} == 1
-  for: 1m
-- alert: TorResourceNotReady
-  expr: tor_operator_resource_condition{type="Ready", status="False"} == 1
-  for: 10m
-```
+| Alert when                                                                             | For        | It means                                       |
+| -------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------- |
+| `tor_operator.resource.condition` is `1` with the type `Stalled` and the status `True` | 1 minute   | A resource needs you to fix something.         |
+| `tor_operator.resource.condition` is `1` with the type `Ready` and the status `False`  | 10 minutes | A resource is not working.                     |
+| `tor_operator.watch.errors` increases                                                  | 10 minutes | The operator misses changes to your resources. |
 
 ## Traces
 

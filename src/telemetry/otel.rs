@@ -7,7 +7,10 @@ use opentelemetry_otlp::{
     tonic_types::{metadata::MetadataMap, transport::ClientTlsConfig},
 };
 use opentelemetry_sdk::{
-    Resource, logs::SdkLoggerProvider, metrics::SdkMeterProvider, trace::SdkTracerProvider,
+    Resource,
+    logs::SdkLoggerProvider,
+    metrics::{PeriodicReader, SdkMeterProvider, exporter::PushMetricExporter},
+    trace::SdkTracerProvider,
 };
 use tracing_subscriber::{
     EnvFilter, Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _,
@@ -323,10 +326,12 @@ fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<SdkMeterProvide
     let Some(exporter) = &args.otel_metrics_exporter else {
         return Ok(provider_builder.build());
     };
+    let interval = Duration::from_millis(args.otel_metric_export_interval);
 
     if exporter.contains(&OtelExporter::Console) {
         let exporter_builder = opentelemetry_stdout::MetricExporterBuilder::default();
-        provider_builder = provider_builder.with_periodic_exporter(exporter_builder.build());
+        provider_builder =
+            provider_builder.with_reader(periodic_reader(exporter_builder.build(), interval));
     }
 
     if exporter.contains(&OtelExporter::Otlp) {
@@ -340,10 +345,16 @@ fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<SdkMeterProvide
             }
         };
 
-        provider_builder = provider_builder.with_periodic_exporter(exporter);
+        provider_builder = provider_builder.with_reader(periodic_reader(exporter, interval));
     }
 
     Ok(provider_builder.build())
+}
+
+fn periodic_reader<E: PushMetricExporter>(exporter: E, interval: Duration) -> PeriodicReader<E> {
+    PeriodicReader::builder(exporter)
+        .with_interval(interval)
+        .build()
 }
 
 fn tracer_provider(args: &OtelArgs, resource: Resource) -> Result<SdkTracerProvider> {
@@ -443,6 +454,9 @@ fn grpc_tls_config(endpoint: &str) -> Option<ClientTlsConfig> {
 #[cfg(test)]
 mod tests {
     use clap::Parser as _;
+    use opentelemetry::metrics::MeterProvider as _;
+    use opentelemetry_sdk::metrics::InMemoryMetricExporter;
+    use tokio::time::timeout;
 
     use super::*;
 
@@ -717,6 +731,30 @@ mod tests {
             ["key1", "key2", "key3"].map(|key| actual.get(key).unwrap()),
             ["value1", "value2", ""]
         );
+    }
+
+    #[tokio::test]
+    async fn periodic_reader_interval_returns_metrics_after_it() {
+        // Arrange
+        let exporter = InMemoryMetricExporter::default();
+        let provider = SdkMeterProvider::builder()
+            .with_reader(periodic_reader(exporter.clone(), Duration::from_millis(1)))
+            .build();
+
+        // Act
+        provider
+            .meter("test")
+            .u64_counter("test")
+            .build()
+            .add(1, &[]);
+
+        // Assert
+        let sent = async {
+            while exporter.get_finished_metrics().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        };
+        timeout(Duration::from_secs(30), sent).await.unwrap();
     }
 
     #[test]

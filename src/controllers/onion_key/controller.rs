@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use futures::StreamExt;
 use k8s_openapi::api::core::v1::Secret;
 use kube::{
     Client, ResourceExt,
@@ -10,35 +9,24 @@ use kube::{
 
 use super::{crd::OnionKey, reconciler::reconciler};
 use crate::{
-    kubernetes::{Context, error_policy, observe},
+    kubernetes::{Context, run},
     telemetry::metrics::Metrics,
 };
 
 pub(crate) async fn run_controller(client: Client, metrics: Metrics) {
-    metrics.kubernetes_api_usage_count::<OnionKey>("watch");
-    metrics.kubernetes_api_usage_count::<Secret>("watch");
-
     let controller = Controller::new(
         kube::Api::<OnionKey>::all(client.clone()),
         WatcherConfig::default(),
     );
     let store = controller.store();
-    metrics.observe_conditions(controller.store());
 
-    controller
-        .watches(
-            kube::Api::<PartialObjectMeta<Secret>>::all(client.clone()),
-            WatcherConfig::default(),
-            move |secret| onion_keys_referencing(&secret, &store.state()),
-        )
-        .shutdown_on_signal()
-        .run(
-            |object, ctx| observe(reconciler, object, ctx),
-            error_policy,
-            Arc::new(Context::new(client, (), metrics)),
-        )
-        .for_each(|_| async {})
-        .await;
+    let controller = controller.watches(
+        kube::Api::<PartialObjectMeta<Secret>>::all(client.clone()),
+        WatcherConfig::default(),
+        move |secret| onion_keys_referencing(&secret, &store.state()),
+    );
+
+    run(controller, reconciler, Context::new(client, (), metrics)).await;
 }
 
 fn onion_keys_referencing(

@@ -69,4 +69,4 @@ Unlike kstatus, Argo CD shows Blocked as Degraded, so a missing OnionKey or a cr
 
 ## Alerts
 
-The operator exports each resource's conditions as a metric, with example alerts, in [OpenTelemetry](opentelemetry.md#resource-conditions).
+The operator exports each resource's conditions as a metric, with example alerts, in [OpenTelemetry](opentelemetry.md#alerts).

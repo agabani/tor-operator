@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use kube::runtime::controller::Action;
 use tracing::Span;
@@ -7,7 +7,7 @@ use super::Context;
 use crate::{
     Result,
     kubernetes::{KubernetesResource, Object},
-    telemetry::{in_span, record_error},
+    telemetry::{attribute, in_span, record_error},
 };
 
 /// Runs `reconciler` with the span, logs and metrics that every reconcile has.
@@ -25,30 +25,30 @@ where
     let span = tracing::info_span!(
         "reconcile",
         otel.name = format!("reconcile {}", O::kind(&())),
-        tor_operator.resource.kind = %O::kind(&()),
-        tor_operator.resource.namespace = object.namespace(),
-        tor_operator.resource.name = object.name_any(),
+        { attribute::RESOURCE_KIND } = %O::kind(&()),
+        { attribute::RESOURCE_NAMESPACE } = object.namespace(),
+        { attribute::RESOURCE_NAME } = object.name_any(),
     );
 
-    let _timer = ctx
-        .metrics
-        .count_and_measure(O::APP_KUBERNETES_IO_COMPONENT_VALUE);
-
-    in_span(span, async {
+    let started = Instant::now();
+    let result = in_span(span, async {
         tracing::debug!("reconciling");
         let action = reconciler(object, Arc::clone(&ctx)).await?;
         tracing::debug!(?action, "reconciled");
         Ok(action)
     })
     .await
-    .inspect_err(|error| record_error(&root, error))
+    .inspect_err(|error| record_error(&root, error));
+    ctx.metrics
+        .record_reconcile::<O>(started.elapsed(), result.as_ref().err());
+
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use kube::core::ObjectMeta;
     use opentelemetry::trace::Status;
-    use opentelemetry_sdk::metrics::SdkMeterProvider;
     use tracing::Instrument as _;
 
     use super::*;
@@ -56,16 +56,12 @@ mod tests {
         Error,
         controllers::onion_key::{OnionKey, OnionKeySpec},
         kubernetes::ApiServer,
-        telemetry::{exported_spans, metrics::Metrics, span_attribute},
+        telemetry::{TestMetrics, exported_spans, metrics::Metrics, span_attribute},
     };
 
-    fn context() -> Arc<Context> {
+    fn context(metrics: Metrics) -> Arc<Context> {
         let (client, _api_server) = ApiServer::new();
-        Arc::new(Context::new(
-            client,
-            (),
-            Metrics::new(&SdkMeterProvider::default()),
-        ))
+        Arc::new(Context::new(client, (), metrics))
     }
 
     fn onion_key() -> Arc<OnionKey> {
@@ -81,21 +77,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn observe_failure_returns_span_with_error() {
+    async fn observe_failure_returns_duration_with_error_type() {
         // Arrange
-        let reconcile = observe(
-            async |_, _| Err(Error::SyncInvariantViolated(1)),
-            onion_key(),
-            context(),
-        );
+        let test = TestMetrics::new();
 
         // Act
-        let (_, spans) = exported_spans(reconcile).await;
+        let _ = observe(
+            async |_, _| Err(Error::SyncInvariantViolated(1)),
+            onion_key(),
+            context(test.metrics.clone()),
+        )
+        .await;
 
         // Assert
         assert_eq!(
-            spans[0].status,
-            Status::error("sync invariant violated: 1 resources were not patched")
+            test.series("tor_operator.reconcile.duration"),
+            ["error.type=sync_invariant_violated tor_operator.resource.kind=OnionKey 1"]
         );
     }
 
@@ -105,7 +102,7 @@ mod tests {
         let reconcile = observe(
             async |_, _| Err(Error::SyncInvariantViolated(1)),
             onion_key(),
-            context(),
+            context(TestMetrics::new().metrics),
         );
 
         // Act
@@ -120,20 +117,43 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn observe_reconcile_returns_span_naming_the_resource() {
+    async fn observe_failure_returns_span_with_error() {
         // Arrange
         let reconcile = observe(
-            async |_, _| Ok(Action::await_change()),
+            async |_, _| Err(Error::SyncInvariantViolated(1)),
             onion_key(),
-            context(),
+            context(TestMetrics::new().metrics),
         );
 
         // Act
         let (_, spans) = exported_spans(reconcile).await;
 
         // Assert
-        let actual = ["kind", "namespace", "name"]
-            .map(|key| span_attribute(&spans[0], &format!("tor_operator.resource.{key}")));
+        assert_eq!(
+            spans[0].status,
+            Status::error("sync invariant violated: 1 resources were not patched")
+        );
+    }
+
+    #[tokio::test]
+    async fn observe_reconcile_returns_span_naming_the_resource() {
+        // Arrange
+        let reconcile = observe(
+            async |_, _| Ok(Action::await_change()),
+            onion_key(),
+            context(TestMetrics::new().metrics),
+        );
+
+        // Act
+        let (_, spans) = exported_spans(reconcile).await;
+
+        // Assert
+        let actual = [
+            attribute::RESOURCE_KIND,
+            attribute::RESOURCE_NAMESPACE,
+            attribute::RESOURCE_NAME,
+        ]
+        .map(|key| span_attribute(&spans[0], key));
         assert_eq!(
             (spans[0].name.as_ref(), actual),
             (

@@ -22,13 +22,15 @@
 - **TorProxy ports:** `protocol` must be `HTTP_TUNNEL` or `SOCKS`. Correct any other value before you upgrade.
 - **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`.
 - **Image pull policies:** the operator does not start if one is empty or unknown.
+- **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.
 - **`onion-key generate`:** stops instead of overwriting a key.
 
 ### Added
 
 - Control socket, for your own containers to control tor.
 - Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.
-- `tor_operator_resource_condition` metric, to alert on resources that are not ready.
+- `tor_operator.resource.condition` metric, to alert on resources that are not ready.
+- `tor_operator.watch.errors` metric, to alert when the operator misses changes.
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
 - `progressDeadlineSeconds` in `spec.deployment`.
@@ -54,6 +56,7 @@
 - `onion-key generate` writing a secret key that other users can read.
 - `--help` printing the values of the `OTEL_EXPORTER_OTLP_*HEADERS` environment variables, which can hold credentials.
 - `crd generate | kubectl apply -f -` applying only the last definition.
+- The reconcile duration metric putting every reconcile under 5 seconds in one bucket.
 - Image options mishandling registry ports and digests.
 - `--otel-resource-attributes`, and the OTLP compression options over HTTP, being ignored.
 

@@ -8,6 +8,7 @@ use tracing_subscriber::{
     registry::LookupSpan,
 };
 
+use super::attribute;
 use crate::{Error, Result};
 
 /// Runs `future` in `span`, which shows its error.
@@ -19,7 +20,7 @@ pub(crate) async fn in_span<T>(span: Span, future: impl Future<Output = Result<T
 }
 
 pub(crate) fn record_error(span: &Span, error: &Error) {
-    span.set_attribute("error.type", error.error_type());
+    span.set_attribute(attribute::ERROR_TYPE, error.error_type());
     span.set_status(Status::error(error.to_string()));
 }
 
@@ -96,7 +97,7 @@ pub(crate) mod tests {
 
         // Assert
         assert_eq!(
-            span_attribute(&actual, "error.type"),
+            span_attribute(&actual, attribute::ERROR_TYPE),
             Some("sync_invariant_violated".into())
         );
     }

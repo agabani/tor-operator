@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Instant};
 
 use futures::TryFutureExt as _;
 use kube::core::ObjectList;
@@ -8,7 +8,7 @@ use super::Subset;
 use crate::{
     Error, Result,
     kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf},
-    telemetry::{in_span, metrics::Metrics},
+    telemetry::{attribute, in_span, metrics::Metrics},
 };
 
 pub(crate) struct Api<K> {
@@ -120,24 +120,26 @@ where
         Ok(())
     }
 
-    /// Sends `request`, counted and in a span of its own.
+    /// Sends `request`, timed and in a span of its own.
     async fn request<T>(
         &self,
         verb: &'static str,
         name: Option<ResourceName<'_>>,
         request: impl Future<Output = kube::Result<T>>,
     ) -> Result<T> {
-        self.metrics.kubernetes_api_usage_count::<R>(verb);
-
         let span = tracing::info_span!(
             "request",
             otel.kind = "client",
             otel.name = format!("{verb} {}", R::kind(&())),
-            tor_operator.object.kind = %R::kind(&()),
-            tor_operator.object.name = name.map(field::display),
+            { attribute::OBJECT_KIND } = %R::kind(&()),
+            { attribute::OBJECT_NAME } = name.map(field::display),
         );
 
-        in_span(span, request.err_into()).await
+        let started = Instant::now();
+        let response = in_span(span, request.err_into()).await;
+        self.metrics
+            .record_request::<R>(verb, started.elapsed(), response.as_ref().err());
+        response
     }
 }
 
@@ -170,7 +172,7 @@ where
         let span = tracing::info_span!(
             "apply",
             otel.name = format!("apply {}", R::kind(&())),
-            tor_operator.object.kind = %R::kind(&()),
+            { attribute::OBJECT_KIND } = %R::kind(&()),
         );
 
         in_span(span, async {
@@ -230,7 +232,7 @@ mod tests {
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::ApiServer,
-        telemetry::{exported_spans, span_attribute},
+        telemetry::{TestMetrics, exported_spans, span_attribute},
         tor::Hostname,
     };
 
@@ -295,6 +297,30 @@ mod tests {
 
     fn torrc(config_map: &ConfigMap) -> &str {
         &config_map.data.as_ref().unwrap()["torrc"]
+    }
+
+    #[tokio::test]
+    async fn get_opt_rejected_returns_duration_with_status_code() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let test = TestMetrics::new();
+        let api =
+            Api::<ConfigMap>::new(kube::Api::namespaced(client, "shop"), test.metrics.clone());
+        let name = "web".to_owned();
+
+        // Act
+        let _ = tokio::join!(
+            api.get_opt((&name).into()),
+            api_server.error(Method::GET, CONFIG_MAP, StatusCode::FORBIDDEN),
+        );
+
+        // Assert
+        assert_eq!(
+            test.series("tor_operator.kubernetes.request.duration"),
+            [
+                "error.type=403 tor_operator.kubernetes.verb=get tor_operator.object.kind=ConfigMap 1"
+            ]
+        );
     }
 
     #[tokio::test]
@@ -488,7 +514,7 @@ mod tests {
         // Assert
         let patch = spans.iter().find(|span| span.name == "patch ConfigMap");
         assert_eq!(
-            span_attribute(patch.unwrap(), "error.type"),
+            span_attribute(patch.unwrap(), attribute::ERROR_TYPE),
             Some("403".into())
         );
     }
