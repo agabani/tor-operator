@@ -1,9 +1,9 @@
-use kube::{Resource, ResourceExt};
+use kube::ResourceExt;
 
 use super::crd::OnionService;
 use crate::{
     Result,
-    kubernetes::{Problem, Readiness, Reason, readiness},
+    kubernetes::{Object, Problem, Readiness, Reason},
 };
 
 /// How many failing `OnionServices` a roll-up message names before "and N more.".
@@ -21,13 +21,7 @@ pub(crate) fn onion_services_outcome(onion_services: &[OnionService]) -> Result<
     let mut stalled = vec![];
 
     for onion_service in onion_services {
-        let status = onion_service.status.as_ref();
-
-        match readiness(
-            onion_service.meta().generation,
-            status.and_then(|status| status.observed_generation),
-            status.map_or(&[], |status| &status.conditions),
-        ) {
+        match onion_service.readiness() {
             Readiness::NotObserved | Readiness::Progressing(_) => pending += 1,
             Readiness::NotReady(message) => not_ready.push((onion_service.name_any(), message)),
             Readiness::Ready => ready += 1,

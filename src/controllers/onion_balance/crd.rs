@@ -204,13 +204,6 @@ impl OnionBalance {
             .as_ref()
             .map_or_default(|f| f.template_engine)
     }
-
-    #[must_use]
-    pub fn status_conditions(&self) -> &[Condition] {
-        self.status
-            .as_ref()
-            .map_or(&[], |status| &status.conditions)
-    }
 }
 
 impl KubernetesResource for OnionBalance {
@@ -230,6 +223,12 @@ impl Object for OnionBalance {
         self.status
             .as_ref()
             .map_or(&[], |status| &status.conditions)
+    }
+
+    fn observed_generation(&self) -> Option<i64> {
+        self.status
+            .as_ref()
+            .and_then(|status| status.observed_generation)
     }
 
     fn status(&self) -> Option<&Self::Status> {

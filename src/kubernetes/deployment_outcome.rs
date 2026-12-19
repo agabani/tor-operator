@@ -1,6 +1,8 @@
-use k8s_openapi::api::apps::v1::Deployment;
+use k8s_openapi::{
+    api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
+};
 
-use super::{Problem, Reason, ResourceName, sanitize::sanitize};
+use super::{Problem, Reason, ResourceName, conditions, sanitize::sanitize};
 
 /// What the Kubernetes API sets `progressDeadlineSeconds` to when it is unset.
 pub(super) const DEFAULT_PROGRESS_DEADLINE_SECONDS: i32 = 600;
@@ -8,10 +10,39 @@ pub(super) const DEFAULT_PROGRESS_DEADLINE_SECONDS: i32 = 600;
 const NEW_RS_AVAILABLE_REASON: &str = "NewReplicaSetAvailable";
 const TIMED_OUT_REASON: &str = "ProgressDeadlineExceeded";
 
+/// The conditions of a resource that runs a Deployment, given the problems found before it could
+/// be applied.
+pub(crate) fn deployment_conditions(
+    name: ResourceName<'_>,
+    deployment: Option<&Deployment>,
+    problems: &[Problem],
+    generation: Option<i64>,
+    now: Timestamp,
+) -> Vec<Condition> {
+    if problems.is_empty() {
+        return match deployment_outcome(name, deployment) {
+            Ok(ready_message) => conditions(&[], &ready_message, generation, now),
+            Err(problem) => conditions(&[problem], "", generation, now),
+        };
+    }
+
+    let serving = deployment
+        .and_then(|deployment| deployment.status.as_ref())
+        .and_then(|status| status.available_replicas)
+        .is_some_and(|available| available > 0);
+    let current = if serving {
+        format!("Deployment \"{name}\" is still serving the previous configuration.")
+    } else {
+        String::new()
+    };
+
+    conditions(problems, &current, generation, now)
+}
+
 /// Returns the `Ready` message, or the problem, for a workload's Deployment.
 ///
 /// The rules are evaluated in order and the first match wins.
-pub(crate) fn deployment_outcome(
+fn deployment_outcome(
     name: ResourceName<'_>,
     deployment: Option<&Deployment>,
 ) -> Result<String, Problem> {
@@ -140,10 +171,196 @@ pub(crate) fn deployment_outcome(
 mod tests {
     use k8s_openapi::{
         api::apps::v1::{DeploymentCondition, DeploymentSpec, DeploymentStatus},
-        apimachinery::pkg::apis::meta::v1::ObjectMeta,
+        apimachinery::pkg::apis::meta::v1::{ObjectMeta, Time},
     };
 
     use super::*;
+
+    #[test]
+    fn deployment_conditions_available_deployment_returns_ready_true() {
+        // Arrange
+        let deployment = Deployment {
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                available_replicas: Some(1),
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = deployment_conditions(
+            ResourceName::new("web"),
+            Some(&deployment),
+            &[],
+            Some(3),
+            Timestamp::from_second(1).unwrap(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            [Condition {
+                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                message: "Deployment \"web\" has 1/1 available replicas.".into(),
+                observed_generation: Some(3),
+                reason: "Ready".into(),
+                status: "True".into(),
+                type_: "Ready".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn deployment_conditions_problem_with_available_deployment_returns_still_serving() {
+        // Arrange
+        let deployment = Deployment {
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                available_replicas: Some(1),
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let problem = Problem::new(Reason::OnionKeyNotFound, "OnionKey is missing.");
+
+        // Act
+        let actual = deployment_conditions(
+            ResourceName::new("web"),
+            Some(&deployment),
+            &[problem],
+            Some(3),
+            Timestamp::from_second(1).unwrap(),
+        );
+
+        // Assert
+        assert_eq!(actual, [Condition {
+                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                message: "OnionKey is missing. Deployment \"web\" is still serving the previous configuration.".into(),
+                observed_generation: Some(3),
+                reason: "OnionKeyNotFound".into(),
+                status: "False".into(),
+                type_: "Ready".into(),
+            }, Condition {
+                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                message: "OnionKey is missing. Deployment \"web\" is still serving the previous configuration.".into(),
+                observed_generation: Some(3),
+                reason: "OnionKeyNotFound".into(),
+                status: "True".into(),
+                type_: "Reconciling".into(),
+            }]);
+    }
+
+    #[test]
+    fn deployment_conditions_problem_with_unavailable_deployment_returns_only_the_problem() {
+        // Arrange
+        let deployment = Deployment {
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                available_replicas: None,
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let problem = Problem::new(Reason::OnionKeyNotFound, "OnionKey is missing.");
+
+        // Act
+        let actual = deployment_conditions(
+            ResourceName::new("web"),
+            Some(&deployment),
+            &[problem],
+            Some(3),
+            Timestamp::from_second(1).unwrap(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "OnionKey is missing.".into(),
+                    observed_generation: Some(3),
+                    reason: "OnionKeyNotFound".into(),
+                    status: "False".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "OnionKey is missing.".into(),
+                    observed_generation: Some(3),
+                    reason: "OnionKeyNotFound".into(),
+                    status: "True".into(),
+                    type_: "Reconciling".into(),
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn deployment_conditions_unavailable_deployment_returns_its_problem() {
+        // Arrange
+        let deployment = Deployment {
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                available_replicas: None,
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = deployment_conditions(
+            ResourceName::new("web"),
+            Some(&deployment),
+            &[],
+            Some(3),
+            Timestamp::from_second(1).unwrap(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Deployment \"web\": 1/1 replicas updated, 0 available.".into(),
+                    observed_generation: Some(3),
+                    reason: "RolloutInProgress".into(),
+                    status: "Unknown".into(),
+                    type_: "Ready".into(),
+                },
+                Condition {
+                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+                    message: "Deployment \"web\": 1/1 replicas updated, 0 available.".into(),
+                    observed_generation: Some(3),
+                    reason: "RolloutInProgress".into(),
+                    status: "True".into(),
+                    type_: "Reconciling".into(),
+                }
+            ]
+        );
+    }
 
     #[test]
     fn deployment_outcome_missing_returns_rollout_in_progress() {

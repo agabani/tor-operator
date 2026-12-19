@@ -98,14 +98,12 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
         .await;
 
         match applied {
-            Ok(deployment) => Ok(deployment),
-            Err(failure) => {
-                if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) {
-                    return Err(failure.error);
-                }
-
-                Err(failure)
+            Err(failure)
+                if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) =>
+            {
+                return Err(failure.error);
             }
+            deployment => deployment,
         }
     } else {
         Ok(ctx
@@ -124,9 +122,10 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
         torrc: torrc.map(|_| ()),
     };
 
-    let reported = state.deployment.as_ref().is_err_and(|failure| {
-        failure.is_reported(object.status_conditions(), object.meta().generation)
-    });
+    let reported = state
+        .deployment
+        .as_ref()
+        .is_err_and(|failure| failure.is_reported(object.conditions(), object.meta().generation));
 
     if !reported {
         reconcile_tor_proxy(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
@@ -210,7 +209,7 @@ async fn reconcile_tor_proxy(
     object: &TorProxy,
     state: &State,
 ) -> Result<()> {
-    let previous = object.status_conditions();
+    let previous = object.conditions();
 
     let (available_replicas, replicas) = match &state.deployment {
         Ok(deployment) => {

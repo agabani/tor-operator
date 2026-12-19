@@ -4,7 +4,7 @@ use super::{READY, STALLED, sanitize::sanitize};
 
 /// How ready one of our own objects is, read from its conditions the way kstatus does.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Readiness {
+pub enum Readiness {
     /// It has no status, has not caught up with its generation, or has no `Ready` condition.
     NotObserved,
 

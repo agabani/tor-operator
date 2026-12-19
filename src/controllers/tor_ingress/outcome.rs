@@ -1,9 +1,9 @@
-use kube::{Resource, ResourceExt};
+use kube::ResourceExt;
 
 use crate::{
     Result,
     controllers::onion_key::OnionKey,
-    kubernetes::{Problem, Readiness, Reason, readiness},
+    kubernetes::{Object, Problem, Readiness, Reason},
 };
 
 /// How many `OnionKeys` an outcome message names before "and N more".
@@ -22,13 +22,7 @@ pub(super) fn onion_service_onion_keys_outcome<'a>(
     let mut stalled = vec![];
 
     for onion_key in onion_keys {
-        let status = onion_key.status.as_ref();
-
-        match readiness(
-            onion_key.meta().generation,
-            status.and_then(|status| status.observed_generation),
-            status.map_or(&[], |status| &status.conditions),
-        ) {
+        match onion_key.readiness() {
             Readiness::NotObserved | Readiness::Progressing(_) => {
                 pending.push(onion_key.name_any());
             }

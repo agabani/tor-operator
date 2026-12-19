@@ -34,38 +34,31 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     let annotations = Annotations::new();
     let labels = object.try_labels()?;
 
-    let applied: Result<_, Failure> = async {
-        // Secret
-        let hostname = reconcile_secret(
-            &ctx.api(namespace),
-            &ctx.recorder,
-            &object,
-            &annotations,
-            &labels,
-        )
-        .await?;
-
-        Ok(hostname)
-    }
+    let applied = reconcile_secret(
+        &ctx.api(namespace),
+        &ctx.recorder,
+        &object,
+        &annotations,
+        &labels,
+    )
     .await;
 
     let hostname = match applied {
-        Ok(hostname) => Ok(hostname),
-        Err(failure) => {
-            if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) {
-                return Err(failure.error);
-            }
-
-            Err(failure)
+        Err(failure)
+            if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) =>
+        {
+            return Err(failure.error);
         }
+        hostname => hostname,
     };
 
     // OnionKey
     let state = State { hostname };
 
-    let reported = state.hostname.as_ref().is_err_and(|failure| {
-        failure.is_reported(object.status_conditions(), object.meta().generation)
-    });
+    let reported = state
+        .hostname
+        .as_ref()
+        .is_err_and(|failure| failure.is_reported(object.conditions(), object.meta().generation));
 
     if !reported {
         reconcile_onion_key(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
@@ -119,7 +112,7 @@ async fn reconcile_onion_key(
     object: &OnionKey,
     state: &State,
 ) -> Result<()> {
-    let previous = object.status_conditions();
+    let previous = object.conditions();
 
     let status = OnionKeyStatus {
         auto_generated: object.auto_generate(),

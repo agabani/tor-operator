@@ -160,13 +160,6 @@ impl OnionKey {
     pub fn secret_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.secret.name)
     }
-
-    #[must_use]
-    pub fn status_conditions(&self) -> &[Condition] {
-        self.status
-            .as_ref()
-            .map_or(&[], |status| &status.conditions)
-    }
 }
 
 impl KubernetesResource for OnionKey {
@@ -186,6 +179,12 @@ impl Object for OnionKey {
         self.status
             .as_ref()
             .map_or(&[], |status| &status.conditions)
+    }
+
+    fn observed_generation(&self) -> Option<i64> {
+        self.status
+            .as_ref()
+            .and_then(|status| status.observed_generation)
     }
 
     fn status(&self) -> Option<&Self::Status> {
