@@ -528,4 +528,55 @@ mod tests {
             },]
         );
     }
+
+    #[test]
+    fn conditions_stalled_onion_service_returns_ready_false_with_onion_services_stalled() {
+        // Arrange
+        let condition = |type_: &str, status: &str| Condition {
+            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
+            message: "Deployment \"shop-0\" is rejected.".into(),
+            observed_generation: Some(1),
+            reason: "ApplyRejected".into(),
+            status: status.into(),
+            type_: type_.into(),
+        };
+        let state = State {
+            applied: Ok(Applied {
+                onion_balance: None,
+                onion_balance_onion_key: Ok(OnionKey::default()),
+                onion_service_onion_keys: Ok(HashMap::new()),
+                onion_services: vec![OnionService {
+                    metadata: ObjectMeta {
+                        generation: Some(1),
+                        name: Some("shop-0".into()),
+                        ..Default::default()
+                    },
+                    spec: OnionServiceSpec::default(),
+                    status: Some(OnionServiceStatus {
+                        conditions: vec![condition("Ready", "False"), condition("Stalled", "True")],
+                        observed_generation: Some(1),
+                        ..Default::default()
+                    }),
+                }],
+            }),
+        };
+
+        let object = TorIngress {
+            metadata: ObjectMeta {
+                name: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let conditions = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        let actual = conditions
+            .iter()
+            .find(|condition| condition.type_ == "Ready")
+            .map(|condition| (condition.status.as_str(), condition.reason.as_str()));
+        assert_eq!(actual, Some(("False", "OnionServicesStalled")));
+    }
 }

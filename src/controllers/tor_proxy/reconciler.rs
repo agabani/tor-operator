@@ -515,6 +515,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_ports_removed_returns_status_with_the_previous_hostname() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = tor_proxy(vec![]);
+        Arc::make_mut(&mut object).status = Some(TorProxyStatus {
+            hostname: Some("example.onion".into()),
+            ..Default::default()
+        });
+
+        // Act
+        let (_, actual) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+                .await;
+            let status = api_server
+                .patch_status(TOR_PROXY_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        assert_eq!(actual["status"]["hostname"], "example.onion");
+    }
+
+    #[tokio::test]
     async fn reconciler_rejected_apply_returns_error_with_apply_rejected_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();

@@ -92,3 +92,31 @@ impl From<&Hostname> for Vec<u8> {
         value.0.clone().into_bytes()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_from_malformed_returns_what_is_wrong() {
+        // Arrange
+        let values: [Vec<u8>; 3] = [
+            b"example".to_vec(),
+            b"example.com".to_vec(),
+            b"example.onion".to_vec(),
+        ];
+
+        // Act
+        let actual = values.map(|value| Hostname::try_from(&value).err().unwrap().to_string());
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                "parse error: missing TLD",
+                "parse error: unsupported TLD: com",
+                "parse error: expected 56 byte domain, found 7 bytes",
+            ]
+        );
+    }
+}

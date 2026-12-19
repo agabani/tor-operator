@@ -640,6 +640,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_api_error_returns_status_with_the_previous_hostname() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = tor_ingress(1);
+        Arc::make_mut(&mut object).status = Some(TorIngressStatus {
+            hostname: Some("example.onion".into()),
+            ..Default::default()
+        });
+        ctx.error_backoff.next_delay(object.as_ref());
+        ctx.error_backoff.next_delay(object.as_ref());
+
+        // Act
+        let (_, actual) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .error(
+                    Method::GET,
+                    ONION_BALANCE_ONION_KEY,
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                )
+                .await;
+            let status = api_server
+                .patch_status(TOR_INGRESS_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        assert_eq!(actual["status"]["hostname"], "example.onion");
+    }
+
+    #[tokio::test]
     async fn reconciler_api_error_unreported_returns_error_without_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();

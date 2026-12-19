@@ -76,3 +76,36 @@ impl From<&HiddenServicePublicKey> for Vec<u8> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_from_malformed_returns_what_is_wrong() {
+        // Arrange
+        let values: [Vec<u8>; 3] = [
+            vec![0; 3],
+            vec![0; 64],
+            [ED25519_V1_PUBLIC_TYPE_0_KEY, &[0; 3]].concat(),
+        ];
+
+        // Act
+        let actual = values.map(|value| {
+            HiddenServicePublicKey::try_from(&value)
+                .err()
+                .unwrap()
+                .to_string()
+        });
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                "parse error: expected 32 byte version, found 3 bytes",
+                "parse error: unrecognized version",
+                "parse error: expected 32 byte public key, found 3 bytes",
+            ]
+        );
+    }
+}

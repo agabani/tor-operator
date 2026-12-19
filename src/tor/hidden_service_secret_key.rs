@@ -76,3 +76,36 @@ impl From<&HiddenServiceSecretKey> for Vec<u8> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn try_from_malformed_returns_what_is_wrong() {
+        // Arrange
+        let values: [Vec<u8>; 3] = [
+            vec![0; 3],
+            vec![0; 64],
+            [ED25519_V1_SECRET_TYPE_0_KEY, &[0; 3]].concat(),
+        ];
+
+        // Act
+        let actual = values.map(|value| {
+            HiddenServiceSecretKey::try_from(&value)
+                .err()
+                .unwrap()
+                .to_string()
+        });
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                "parse error: expected 32 byte version, found 3 bytes",
+                "parse error: unrecognized version",
+                "parse error: expected 64 byte secret key, found 3 bytes",
+            ]
+        );
+    }
+}

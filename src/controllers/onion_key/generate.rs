@@ -300,6 +300,12 @@ mod tests {
             .into_bytes()
     }
 
+    fn other_public_key() -> Vec<u8> {
+        Vec::from(&HiddenServicePublicKey::from(&PublicKey::from(
+            &ExpandedSecretKey::generate(),
+        )))
+    }
+
     fn run(
         object: &OnionKey,
         secret: Option<&Secret>,
@@ -480,6 +486,44 @@ mod tests {
     }
 
     #[test]
+    fn generate_secret_malformed_hostname_returns_hostname_malformed() {
+        // Arrange
+        let object = onion_key(false);
+        let secret = secret(&[
+            ("hostname", b"example.onion".to_vec()),
+            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Err(SecretError::HostnameMalformed(_)) = actual else {
+            panic!("expected HostnameMalformed");
+        };
+    }
+
+    #[test]
+    fn generate_secret_malformed_public_key_returns_public_key_malformed() {
+        // Arrange
+        let object = onion_key(false);
+        let secret = secret(&[
+            ("hostname", fixture("hostname")),
+            ("hs_ed25519_public_key", b"not a key".to_vec()),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Err(SecretError::PublicKeyMalformed(_)) = actual else {
+            panic!("expected PublicKeyMalformed");
+        };
+    }
+
+    #[test]
     fn generate_secret_missing_secret_key_returns_secret_key_missing() {
         // Arrange
         let object = onion_key(false);
@@ -494,6 +538,25 @@ mod tests {
         // Assert
         let Err(SecretError::SecretKeyMissing) = actual else {
             panic!("expected SecretKeyMissing");
+        };
+    }
+
+    #[test]
+    fn generate_secret_other_public_key_returns_public_key_mismatch() {
+        // Arrange
+        let object = onion_key(false);
+        let secret = secret(&[
+            ("hostname", fixture("hostname")),
+            ("hs_ed25519_public_key", other_public_key()),
+            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
+        ]);
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Err(SecretError::PublicKeyMismatch) = actual else {
+            panic!("expected PublicKeyMismatch");
         };
     }
 
