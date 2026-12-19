@@ -59,11 +59,9 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
         let annotations = Annotations::new().add(torrc);
 
         async {
-            // ConfigMap
             reconcile_config_map(&ctx.api(namespace), &object, &annotations, &labels, torrc)
                 .await?;
 
-            // Deployment
             let deployment = reconcile_deployment(
                 &ctx.api(namespace),
                 &ctx.config,
@@ -74,7 +72,6 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
             )
             .await?;
 
-            // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
                 &ctx.api(namespace),
                 &object,
@@ -83,7 +80,6 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
             )
             .await?;
 
-            // Service
             reconcile_service(
                 &ctx.api(namespace),
                 &object,
@@ -106,7 +102,6 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
             .flatten())
     };
 
-    // TorProxy
     let state = State {
         deployment,
         port,
@@ -244,7 +239,7 @@ async fn reconcile_tor_proxy(
 mod tests {
     use std::time::Duration;
 
-    use hyper::{Method, StatusCode};
+    use http::{Method, StatusCode};
     use kube::core::ObjectMeta;
     use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};

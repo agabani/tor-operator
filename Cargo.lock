@@ -3035,7 +3035,7 @@ dependencies = [
  "ed25519-dalek",
  "futures",
  "hmac",
- "hyper",
+ "http",
  "k8s-openapi",
  "kube",
  "opentelemetry",

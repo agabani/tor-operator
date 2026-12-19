@@ -23,33 +23,33 @@ impl Metrics {
     pub fn new(provider: &opentelemetry_sdk::metrics::SdkMeterProvider) -> Self {
         let meter = provider.meter("tor-operator");
 
-        let tor_operator_kubernetes_api_usage_total = meter
+        let kubernetes_api_usage_total = meter
             .u64_counter("tor_operator_kubernetes_api_usage_total")
             .with_description("The total number of Kubernetes API requests made.")
             .build();
 
-        let tor_operator_reconciliation_errors_total = meter
+        let reconciliation_errors_total = meter
             .u64_counter("tor_operator_reconciliation_errors_total")
             .with_description("The total number of reconciliation errors.")
             .build();
 
-        let tor_operator_reconciliations_total = meter
+        let reconciliations_total = meter
             .u64_counter("tor_operator_reconciliations_total")
             .with_description("The total number of reconciliations.")
             .build();
 
-        let tor_operator_reconcile_duration_seconds = meter
+        let reconcile_duration_seconds = meter
             .f64_histogram("tor_operator_reconcile_duration_seconds")
             .with_description("The reconcile duration in seconds.")
             .with_unit("s")
             .build();
 
         Self {
-            kubernetes_api_usage_total: tor_operator_kubernetes_api_usage_total,
+            kubernetes_api_usage_total,
             meter,
-            reconciliation_errors_total: tor_operator_reconciliation_errors_total,
-            reconciliations_total: tor_operator_reconciliations_total,
-            reconcile_duration_seconds: tor_operator_reconcile_duration_seconds,
+            reconciliation_errors_total,
+            reconciliations_total,
+            reconcile_duration_seconds,
         }
     }
 

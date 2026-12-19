@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use hyper::Uri;
+use http::Uri;
 use tokio::{
     io::{
         AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _,

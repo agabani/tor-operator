@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use k8s_openapi::{
     api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
 };
@@ -8,7 +6,7 @@ use kube::{Resource, runtime::controller::Action};
 use super::crd::TorProxy;
 use crate::{
     Result,
-    kubernetes::{Failure, Problem, Reason, deployment_conditions},
+    kubernetes::{Failure, Problem, REQUEUE_APPLIED, Reason, deployment_conditions},
     tor::TorrcTemplateError,
 };
 
@@ -28,7 +26,7 @@ impl State {
         reason = "same shape as the other controllers' `State::action`, which read the state"
     )]
     pub(super) fn action(&self) -> Action {
-        Action::requeue(Duration::from_hours(1))
+        Action::requeue(REQUEUE_APPLIED)
     }
 
     pub(super) fn conditions(&self, object: &TorProxy, now: Timestamp) -> Vec<Condition> {

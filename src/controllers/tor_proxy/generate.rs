@@ -129,20 +129,15 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
         let ports = container.ports.get_or_insert_with(Default::default);
 
         {
-            let port = vec_get_or_insert(ports, |f| match &f.name {
-                Some(name) => name == HTTP_TUNNEL_PORT_NAME,
-                None => false,
-            });
+            let port =
+                vec_get_or_insert(ports, |f| f.name.as_deref() == Some(HTTP_TUNNEL_PORT_NAME));
             port.name = Some(HTTP_TUNNEL_PORT_NAME.to_string());
             port.container_port = HTTP_TUNNEL_PORT;
             port.protocol = Some("TCP".to_string());
         }
 
         {
-            let port = vec_get_or_insert(ports, |f| match &f.name {
-                Some(name) => name == SOCKS_PORT_NAME,
-                None => false,
-            });
+            let port = vec_get_or_insert(ports, |f| f.name.as_deref() == Some(SOCKS_PORT_NAME));
             port.name = Some(SOCKS_PORT_NAME.to_string());
             port.container_port = SOCKS_PORT;
             port.protocol = Some("TCP".to_string());

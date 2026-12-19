@@ -46,7 +46,6 @@ pub(super) async fn reconciler(
     let selector_labels = object.try_selector_labels()?;
 
     let applied: Result<_, Failure> = async {
-        // OnionKey
         let onion_key = reconcile_onion_key(&ctx.api(namespace), &object).await?;
 
         let deployment = if let Ok(onion_key) = &onion_key
@@ -57,7 +56,6 @@ pub(super) async fn reconciler(
                 .add_opt(ob_config.as_ref())
                 .add(torrc);
 
-            // ConfigMap
             reconcile_config_map(
                 &ctx.api(namespace),
                 &object,
@@ -68,7 +66,6 @@ pub(super) async fn reconciler(
             )
             .await?;
 
-            // Deployment
             reconcile_deployment(
                 &ctx.api(namespace),
                 &ctx.config,
@@ -95,7 +92,6 @@ pub(super) async fn reconciler(
     }
     .await;
 
-    // OnionService
     let state = State {
         applied,
         torrc: torrc.map(|_| ()),
@@ -208,7 +204,7 @@ async fn reconcile_onion_service(
 mod tests {
     use std::time::Duration;
 
-    use hyper::{Method, StatusCode};
+    use http::{Method, StatusCode};
     use kube::core::ObjectMeta;
     use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};

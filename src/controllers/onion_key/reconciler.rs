@@ -43,7 +43,6 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     )
     .await;
 
-    // OnionKey
     let state = State { hostname };
 
     if state
@@ -125,7 +124,7 @@ async fn reconcile_onion_key(
 mod tests {
     use std::{collections::BTreeMap, time::Duration};
 
-    use hyper::{Method, StatusCode};
+    use http::{Method, StatusCode};
     use k8s_openapi::ByteString;
     use kube::core::ObjectMeta;
     use opentelemetry_sdk::metrics::SdkMeterProvider;

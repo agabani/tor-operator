@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use hyper::{Method, Request, Response, StatusCode};
+use http::{Method, Request, Response, StatusCode};
 use kube::{Client, client::Body};
 use serde::Serialize;
 use serde_json::{Value, json};
