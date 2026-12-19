@@ -1,8 +1,5 @@
-use k8s_openapi::{
-    apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
-    apimachinery::pkg::apis::meta::v1::Condition,
-};
-use kube::{CustomResource, CustomResourceExt};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
+use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -141,15 +138,6 @@ pub struct OnionBalanceStatus {
 
 impl OnionBalance {
     #[must_use]
-    fn default_name(&self) -> ResourceName<'_> {
-        self.metadata
-            .name
-            .as_ref()
-            .map(Into::into)
-            .expect(".metadata.name is always set on a live resource")
-    }
-
-    #[must_use]
     pub fn config_map(&self) -> &ConfigMapSettings {
         self.spec
             .config_map
@@ -240,9 +228,4 @@ impl Subset for OnionBalanceSpec {
     fn is_subset(&self, superset: &Self) -> bool {
         self == superset
     }
-}
-
-#[must_use]
-pub fn generate_custom_resource_definition() -> CustomResourceDefinition {
-    OnionBalance::crd()
 }

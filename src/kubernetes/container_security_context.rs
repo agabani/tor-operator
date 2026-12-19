@@ -4,15 +4,12 @@ use k8s_openapi::api::core::v1::{Container, SecurityContext};
 fn container_security_context(value: Option<SecurityContext>) -> SecurityContext {
     let mut value = value.unwrap_or_default();
 
-    if value.allow_privilege_escalation.is_none() {
-        value.allow_privilege_escalation = Some(false);
-    }
-
-    let capabilities = value.capabilities.get_or_insert_with(Default::default);
-
-    if capabilities.drop.is_none() {
-        capabilities.drop = Some(vec!["ALL".to_string()]);
-    }
+    value.allow_privilege_escalation.get_or_insert(false);
+    value
+        .capabilities
+        .get_or_insert_with(Default::default)
+        .drop
+        .get_or_insert_with(|| vec!["ALL".to_string()]);
 
     value
 }

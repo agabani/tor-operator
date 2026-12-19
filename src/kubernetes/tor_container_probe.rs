@@ -33,21 +33,10 @@ fn tor_check_probe(value: Option<Probe>, condition: &str, failure_threshold: i32
         ]),
     });
 
-    if value.failure_threshold.is_none() {
-        value.failure_threshold = Some(failure_threshold);
-    }
-
-    if value.period_seconds.is_none() {
-        value.period_seconds = Some(10);
-    }
-
-    if value.success_threshold.is_none() {
-        value.success_threshold = Some(1);
-    }
-
-    if value.timeout_seconds.is_none() {
-        value.timeout_seconds = Some(5);
-    }
+    value.failure_threshold.get_or_insert(failure_threshold);
+    value.period_seconds.get_or_insert(10);
+    value.success_threshold.get_or_insert(1);
+    value.timeout_seconds.get_or_insert(5);
 
     value
 }
@@ -172,6 +161,30 @@ mod tests {
                 ..Default::default()
             },
             actual
+        );
+    }
+
+    #[test]
+    fn tor_container_readiness_probe_customer_timings_returns_kept() {
+        // Arrange
+        let value = Probe {
+            failure_threshold: Some(7),
+            period_seconds: Some(30),
+            success_threshold: Some(2),
+            timeout_seconds: Some(20),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = tor_container_readiness_probe(Some(value.clone()));
+
+        // Assert
+        assert_eq!(
+            Probe {
+                exec: None,
+                ..actual
+            },
+            value
         );
     }
 

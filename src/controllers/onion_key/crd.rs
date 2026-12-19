@@ -1,10 +1,7 @@
 use std::collections::BTreeMap;
 
-use k8s_openapi::{
-    apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
-    apimachinery::pkg::apis::meta::v1::Condition,
-};
-use kube::{CustomResource, CustomResourceExt};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
+use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -196,9 +193,4 @@ impl Subset for OnionKeySpec {
     fn is_subset(&self, superset: &Self) -> bool {
         self == superset
     }
-}
-
-#[must_use]
-pub fn generate_custom_resource_definition() -> CustomResourceDefinition {
-    OnionKey::crd()
 }
