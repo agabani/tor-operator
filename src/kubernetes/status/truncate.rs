@@ -45,7 +45,7 @@ mod tests {
     }
 
     #[test]
-    fn truncate_inside_a_character_cuts_before_it() {
+    fn truncate_inside_a_character_returns_cut_before_it() {
         // Arrange
         let value = "quota: €10";
 
