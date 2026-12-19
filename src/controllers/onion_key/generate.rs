@@ -21,213 +21,113 @@ pub(super) enum SecretChange {
     Updated(Secret),
 }
 
-/// only returns a secret if a change needs to be made...
-#[expect(
-    clippy::too_many_lines,
-    reason = "checks each part of the Secret in turn; kept flat on purpose"
-)]
+/// The onion address of the `OnionKey`, and the change its Secret needs, if any.
+///
+/// The secret key decides everything: the public key and the hostname follow from it.
 pub(super) fn generate_secret(
     object: &OnionKey,
     secret: Option<&Secret>,
     annotations: &Annotations,
     labels: &Labels,
 ) -> Result<(Hostname, Option<SecretChange>), SecretError> {
-    fn generate(
-        object: &OnionKey,
-        annotations: &Annotations,
-        labels: &Labels,
-        public_key: &PublicKey,
-        secret_key: &ExpandedSecretKey,
-        hostname: &Hostname,
-    ) -> Secret {
-        Secret {
-            metadata: ObjectMeta {
-                name: Some(object.secret_name().into()),
-                annotations: Some(annotations.merged_with(object.secret_annotations())),
-                labels: Some(labels.merged_with(object.secret_labels())),
-                ..Default::default()
-            },
-            data: Some(BTreeMap::from([
-                (HOSTNAME_FILE.into(), ByteString(Vec::<u8>::from(hostname))),
-                (
-                    PUBLIC_KEY_FILE.into(),
-                    ByteString(Vec::<u8>::from(&HiddenServicePublicKey::from(public_key))),
-                ),
-                (
-                    SECRET_KEY_FILE.into(),
-                    ByteString(Vec::<u8>::from(&HiddenServiceSecretKey::from(secret_key))),
-                ),
-            ])),
-            ..Default::default()
+    let stored = secret
+        .ok_or(SecretError::NotFound)
+        .and_then(|secret| Ok((secret, stored_secret_key(secret)?)));
+
+    let (secret, secret_key) = match stored {
+        Ok(stored) => stored,
+        Err(cause) if object.auto_generate() => {
+            tracing::info!("generating a new key");
+            let (hostname, desired) =
+                desired_secret(object, annotations, labels, &ExpandedSecretKey::generate());
+            return Ok((hostname, Some(SecretChange::Generated(desired, cause))));
         }
+        Err(error) => return Err(error),
+    };
+
+    let stored_hostname = stored_hostname(secret, &secret_key);
+
+    if !object.auto_generate() {
+        return Ok((stored_hostname?, None));
     }
 
-    let auto_generate = object.auto_generate();
+    let (hostname, desired) = desired_secret(object, annotations, labels, &secret_key);
 
-    let Some(secret) = secret else {
-        if !auto_generate {
-            return Err(SecretError::NotFound);
-        }
-
-        tracing::info!("generating secret key");
-        let secret_key = ExpandedSecretKey::generate();
-
-        tracing::info!("generating public key");
-        let public_key = PublicKey::from(&secret_key);
-
-        tracing::info!("generating hostname");
-        let hostname = Hostname::from(&public_key);
-
-        let secret = generate(
-            object,
-            annotations,
-            labels,
-            &public_key,
-            &secret_key,
-            &hostname,
-        );
-        return Ok((
-            hostname,
-            Some(SecretChange::Generated(secret, SecretError::NotFound)),
-        ));
-    };
-
-    let secret_key = secret
-        .data
-        .as_ref()
-        .ok_or(SecretError::SecretKeyMissing)
-        .and_then(|f| f.get(SECRET_KEY_FILE).ok_or(SecretError::SecretKeyMissing))
-        .and_then(|f| {
-            HiddenServiceSecretKey::try_from(&f.0).map_err(SecretError::SecretKeyMalformed)
-        })
-        .and_then(|f| ExpandedSecretKey::try_from(&f).map_err(SecretError::SecretKeyMalformed));
-
-    let secret_key = match secret_key {
-        Ok(secret_key) => secret_key,
-        Err(validation) => {
-            if !auto_generate {
-                return Err(validation);
-            }
-
-            tracing::info!("generating secret key");
-            let secret_key = ExpandedSecretKey::generate();
-
-            tracing::info!("generating public key");
-            let public_key = PublicKey::from(&secret_key);
-
-            tracing::info!("generating hostname");
-            let hostname = Hostname::from(&public_key);
-
-            let secret = generate(
-                object,
-                annotations,
-                labels,
-                &public_key,
-                &secret_key,
-                &hostname,
-            );
-            return Ok((hostname, Some(SecretChange::Generated(secret, validation))));
-        }
-    };
-
-    let public_key = secret
-        .data
-        .as_ref()
-        .ok_or(SecretError::PublicKeyMissing)
-        .and_then(|f| f.get(PUBLIC_KEY_FILE).ok_or(SecretError::PublicKeyMissing))
-        .and_then(|f| {
-            HiddenServicePublicKey::try_from(&f.0).map_err(SecretError::PublicKeyMalformed)
-        })
-        .and_then(|f| PublicKey::try_from(&f).map_err(SecretError::PublicKeyMalformed))
-        .and_then(|f| {
-            if f == PublicKey::from(&secret_key) {
-                Ok(f)
-            } else {
-                Err(SecretError::PublicKeyMismatch)
-            }
-        });
-
-    let public_key = match public_key {
-        Ok(public_key) => public_key,
-        Err(validation) => {
-            if !auto_generate {
-                return Err(validation);
-            }
-
-            tracing::info!("generating public key");
-            let public_key = PublicKey::from(&secret_key);
-
-            tracing::info!("generating hostname");
-            let hostname = Hostname::from(&public_key);
-
-            let secret = generate(
-                object,
-                annotations,
-                labels,
-                &public_key,
-                &secret_key,
-                &hostname,
-            );
-            return Ok((hostname, Some(SecretChange::Updated(secret))));
-        }
-    };
-
-    let hostname = secret
-        .data
-        .as_ref()
-        .ok_or(SecretError::HostnameMissing)
-        .and_then(|f| f.get(HOSTNAME_FILE).ok_or(SecretError::HostnameMissing))
-        .and_then(|f| Hostname::try_from(&f.0).map_err(SecretError::HostnameMalformed))
-        .and_then(|f| {
-            if f == Hostname::from(&public_key) {
-                Ok(f)
-            } else {
-                Err(SecretError::HostnameMismatch)
-            }
-        });
-
-    let hostname = match hostname {
-        Ok(hostname) => hostname,
-        Err(validation) => {
-            if !auto_generate {
-                return Err(validation);
-            }
-
-            tracing::info!("generating hostname");
-            let hostname = Hostname::from(&public_key);
-
-            let secret = generate(
-                object,
-                annotations,
-                labels,
-                &public_key,
-                &secret_key,
-                &hostname,
-            );
-            return Ok((hostname, Some(SecretChange::Updated(secret))));
-        }
-    };
-
-    if !auto_generate {
-        return Ok((hostname, None));
-    }
-
-    let desired = generate(
-        object,
-        annotations,
-        labels,
-        &public_key,
-        &secret_key,
-        &hostname,
-    );
-
-    if desired.annotations().is_subset(secret.annotations())
+    if stored_hostname.is_ok()
+        && desired.annotations().is_subset(secret.annotations())
         && desired.labels().is_subset(secret.labels())
     {
         return Ok((hostname, None));
     }
 
     Ok((hostname, Some(SecretChange::Updated(desired))))
+}
+
+/// The Secret for a secret key, and the onion address it holds.
+fn desired_secret(
+    object: &OnionKey,
+    annotations: &Annotations,
+    labels: &Labels,
+    secret_key: &ExpandedSecretKey,
+) -> (Hostname, Secret) {
+    let public_key = PublicKey::from(secret_key);
+    let hostname = Hostname::from(&public_key);
+
+    let secret = Secret {
+        metadata: ObjectMeta {
+            name: Some(object.secret_name().into()),
+            annotations: Some(annotations.merged_with(object.secret_annotations())),
+            labels: Some(labels.merged_with(object.secret_labels())),
+            ..Default::default()
+        },
+        data: Some(BTreeMap::from([
+            (HOSTNAME_FILE.into(), ByteString(Vec::from(&hostname))),
+            (
+                PUBLIC_KEY_FILE.into(),
+                ByteString(Vec::from(&HiddenServicePublicKey::from(&public_key))),
+            ),
+            (
+                SECRET_KEY_FILE.into(),
+                ByteString(Vec::from(&HiddenServiceSecretKey::from(secret_key))),
+            ),
+        ])),
+        ..Default::default()
+    };
+
+    (hostname, secret)
+}
+
+fn stored_file<'a>(secret: &'a Secret, name: &str) -> Option<&'a Vec<u8>> {
+    secret.data.as_ref()?.get(name).map(|file| &file.0)
+}
+
+/// The hostname in the Secret, if it and the public key both belong to the secret key.
+fn stored_hostname(
+    secret: &Secret,
+    secret_key: &ExpandedSecretKey,
+) -> Result<Hostname, SecretError> {
+    let public_key = stored_file(secret, PUBLIC_KEY_FILE).ok_or(SecretError::PublicKeyMissing)?;
+    let public_key =
+        HiddenServicePublicKey::try_from(public_key).map_err(SecretError::PublicKeyMalformed)?;
+    let public_key = PublicKey::try_from(&public_key).map_err(SecretError::PublicKeyMalformed)?;
+    if public_key != PublicKey::from(secret_key) {
+        return Err(SecretError::PublicKeyMismatch);
+    }
+
+    let hostname = stored_file(secret, HOSTNAME_FILE).ok_or(SecretError::HostnameMissing)?;
+    let hostname = Hostname::try_from(hostname).map_err(SecretError::HostnameMalformed)?;
+    if hostname != Hostname::from(&public_key) {
+        return Err(SecretError::HostnameMismatch);
+    }
+
+    Ok(hostname)
+}
+
+fn stored_secret_key(secret: &Secret) -> Result<ExpandedSecretKey, SecretError> {
+    let secret_key = stored_file(secret, SECRET_KEY_FILE).ok_or(SecretError::SecretKeyMissing)?;
+    let secret_key =
+        HiddenServiceSecretKey::try_from(secret_key).map_err(SecretError::SecretKeyMalformed)?;
+    ExpandedSecretKey::try_from(&secret_key).map_err(SecretError::SecretKeyMalformed)
 }
 
 /// The Secret the operator generates for `object`, for checking what other kinds mount from it.
@@ -339,6 +239,23 @@ mod tests {
     }
 
     #[test]
+    fn generate_secret_auto_generate_changed_secret_annotations_returns_them_rewritten() {
+        // Arrange
+        let mut object = onion_key(true);
+        let secret = written_secret(&object);
+        object.spec.secret.annotations = Some(BTreeMap::from([("team".into(), "shop".into())]));
+
+        // Act
+        let actual = run(&object, Some(&secret));
+
+        // Assert
+        let Ok((_, Some(SecretChange::Updated(secret)))) = actual else {
+            panic!("expected the Secret rewritten");
+        };
+        assert_eq!(secret.annotations()["team"], "shop");
+    }
+
+    #[test]
     fn generate_secret_auto_generate_changed_secret_labels_returns_the_same_key_rewritten() {
         // Arrange
         let mut object = onion_key(true);
@@ -392,10 +309,12 @@ mod tests {
     fn generate_secret_auto_generate_missing_public_key_returns_the_same_key_rewritten() {
         // Arrange
         let object = onion_key(true);
-        let secret = secret(&[
-            ("hostname", fixture("hostname")),
-            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
-        ]);
+        let mut secret = written_secret(&object);
+        secret
+            .data
+            .as_mut()
+            .unwrap()
+            .remove("hs_ed25519_public_key");
 
         // Act
         let actual = run(&object, Some(&secret));
@@ -450,11 +369,13 @@ mod tests {
     fn generate_secret_auto_generate_wrong_hostname_returns_the_same_key_rewritten() {
         // Arrange
         let object = onion_key(true);
-        let secret = secret(&[
-            ("hostname", other_hostname()),
-            ("hs_ed25519_public_key", fixture("hs_ed25519_public_key")),
-            ("hs_ed25519_secret_key", fixture("hs_ed25519_secret_key")),
-        ]);
+        let mut secret = written_secret(&object);
+        let hostname = ByteString(other_hostname());
+        secret
+            .data
+            .as_mut()
+            .unwrap()
+            .insert("hostname".into(), hostname);
 
         // Act
         let actual = run(&object, Some(&secret));
