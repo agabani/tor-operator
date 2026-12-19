@@ -4,6 +4,7 @@ use opentelemetry::{
     metrics::{Counter, Histogram, Meter, MeterProvider as _},
 };
 
+use super::scope;
 use crate::{
     Error,
     kubernetes::{KubernetesResource, Object},
@@ -21,7 +22,7 @@ pub struct Metrics {
 impl Metrics {
     #[must_use]
     pub fn new(provider: &opentelemetry_sdk::metrics::SdkMeterProvider) -> Self {
-        let meter = provider.meter("tor-operator");
+        let meter = provider.meter_with_scope(scope());
 
         let kubernetes_api_usage_total = meter
             .u64_counter("tor_operator_kubernetes_api_usage_total")

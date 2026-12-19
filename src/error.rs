@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::controllers::onion_balance::MAX_ONION_SERVICES;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -10,6 +12,20 @@ pub enum Error {
     NameConflict(String),
     SyncInvariantViolated(usize),
     TooManyOnionServices(&'static str),
+}
+
+impl Error {
+    /// The `error.type` of metrics and spans: the status code, when the Kubernetes API answered.
+    pub(crate) fn error_type(&self) -> Cow<'static, str> {
+        match self {
+            Self::Kube(kube::Error::Api(status)) => status.code.to_string().into(),
+            Self::Kube(_) => "kubernetes_client".into(),
+            Self::MissingObjectKey(_) => "missing_object_key".into(),
+            Self::NameConflict(_) => "name_conflict".into(),
+            Self::SyncInvariantViolated(_) => "sync_invariant_violated".into(),
+            Self::TooManyOnionServices(_) => "too_many_onion_services".into(),
+        }
+    }
 }
 
 impl std::error::Error for Error {}

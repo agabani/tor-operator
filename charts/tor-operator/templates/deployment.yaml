@@ -32,6 +32,18 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            - name: "POD_NAME"
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: "POD_NAMESPACE"
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            {{- if not (hasKey (.Values.env | default dict) "OTEL_RESOURCE_ATTRIBUTES") }}
+            - name: "OTEL_RESOURCE_ATTRIBUTES"
+              value: "k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME)"
+            {{- end }}
             {{- if not (hasKey (.Values.env | default dict) "TOR_OPERATOR_IMAGE_PULL_POLICY") }}
             - name: "TOR_OPERATOR_IMAGE_PULL_POLICY"
               value: "{{ .Values.image.pullPolicy }}"

@@ -10,7 +10,7 @@ use kube::{
 
 use super::{crd::OnionKey, reconciler::reconciler};
 use crate::{
-    kubernetes::{Context, error_policy},
+    kubernetes::{Context, error_policy, observe},
     telemetry::metrics::Metrics,
 };
 
@@ -33,7 +33,7 @@ pub(crate) async fn run_controller(client: Client, metrics: Metrics) {
         )
         .shutdown_on_signal()
         .run(
-            reconciler,
+            |object, ctx| observe(reconciler, object, ctx),
             error_policy,
             Arc::new(Context::new(client, (), metrics)),
         )
