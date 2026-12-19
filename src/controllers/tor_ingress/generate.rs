@@ -328,6 +328,23 @@ mod tests {
     }
 
     #[test]
+    fn generate_onion_balance_key_without_hostname_returns_missing_object_key() {
+        // Arrange
+        let object = tor_ingress();
+        let onion_keys = [onion_key(Some("a.onion")), onion_key(None)];
+
+        // Act
+        let actual =
+            generate_onion_balance(&object, &Annotations::new(), &labels(&object), &onion_keys);
+
+        // Assert
+        let Err(Error::MissingObjectKey(key)) = actual else {
+            panic!("expected MissingObjectKey, got {actual:?}");
+        };
+        assert_eq!(key, ".status.hostname");
+    }
+
+    #[test]
     fn generate_onion_balance_keys_returns_their_hostnames() {
         // Arrange
         let object = tor_ingress();
@@ -349,24 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_onion_balance_key_without_hostname_returns_missing_object_key() {
-        // Arrange
-        let object = tor_ingress();
-        let onion_keys = [onion_key(Some("a.onion")), onion_key(None)];
-
-        // Act
-        let actual =
-            generate_onion_balance(&object, &Annotations::new(), &labels(&object), &onion_keys);
-
-        // Assert
-        let Err(Error::MissingObjectKey(key)) = actual else {
-            panic!("expected MissingObjectKey, got {actual:?}");
-        };
-        assert_eq!(key, ".status.hostname");
-    }
-
-    #[test]
-    fn generate_onion_service_instance_returns_its_names_and_onion_balance_hostname() {
+    fn generate_onion_service_instance_returns_numbered_names() {
         // Arrange
         let object = tor_ingress();
 
@@ -381,26 +381,36 @@ mod tests {
         .unwrap();
 
         // Assert
-        assert_eq!(actual.metadata.name.as_deref(), Some("shop-1"));
-        assert_eq!(actual.spec.onion_key.name, "shop-1");
         assert_eq!(
-            actual.spec.config_map.unwrap().name.as_deref(),
-            Some("shop-1")
+            (
+                actual.metadata.name.as_deref(),
+                actual.spec.config_map.unwrap().name.as_deref(),
+                actual.spec.deployment.unwrap().name.as_deref(),
+                actual.spec.onion_key.name.as_str(),
+            ),
+            (Some("shop-1"), Some("shop-1"), Some("shop-1"), "shop-1")
         );
-        assert_eq!(
-            actual.spec.deployment.unwrap().name.as_deref(),
-            Some("shop-1")
-        );
+    }
+
+    #[test]
+    fn generate_onion_service_onion_balance_key_returns_its_hostname() {
+        // Arrange
+        let object = tor_ingress();
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &Annotations::new(),
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            1,
+        )
+        .unwrap();
+
+        // Assert
         assert_eq!(
             actual.spec.onion_balance.unwrap().onion_key.hostname,
             Hostname::new("balance.onion".into())
-        );
-        assert_eq!(
-            actual.spec.ports,
-            [OnionServiceSpecHiddenServicePort {
-                target: "web:8080".into(),
-                virtport: 80,
-            }]
         );
     }
 
@@ -423,31 +433,6 @@ mod tests {
             panic!("expected MissingObjectKey, got {actual:?}");
         };
         assert_eq!(key, ".status.hostname");
-    }
-
-    #[test]
-    fn generate_onion_service_user_labels_returns_them_under_operator_labels() {
-        // Arrange
-        let mut object = tor_ingress();
-        object.spec.onion_service.labels = Some(BTreeMap::from([
-            ("app.kubernetes.io/managed-by".into(), "someone-else".into()),
-            ("team".into(), "shop".into()),
-        ]));
-
-        // Act
-        let actual = generate_onion_service(
-            &object,
-            &Annotations::new(),
-            &labels(&object),
-            &onion_key(Some("balance.onion")),
-            0,
-        )
-        .unwrap();
-
-        // Assert
-        let actual = actual.metadata.labels.unwrap();
-        assert_eq!(actual["app.kubernetes.io/managed-by"], "tor-operator");
-        assert_eq!(actual["team"], "shop");
     }
 
     #[test]
@@ -485,5 +470,55 @@ mod tests {
         // Assert
         assert_eq!(actual.metadata.name.as_deref(), Some("key-2"));
         assert_eq!(actual.spec.secret.name, "secret-2");
+    }
+
+    #[test]
+    fn generate_onion_service_ports_returns_them() {
+        // Arrange
+        let object = tor_ingress();
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &Annotations::new(),
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            1,
+        )
+        .unwrap();
+
+        // Assert
+        assert_eq!(
+            actual.spec.ports,
+            [OnionServiceSpecHiddenServicePort {
+                target: "web:8080".into(),
+                virtport: 80,
+            }]
+        );
+    }
+
+    #[test]
+    fn generate_onion_service_user_labels_returns_them_under_operator_labels() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_service.labels = Some(BTreeMap::from([
+            ("app.kubernetes.io/managed-by".into(), "someone-else".into()),
+            ("team".into(), "shop".into()),
+        ]));
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &Annotations::new(),
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            0,
+        )
+        .unwrap();
+
+        // Assert
+        let actual = actual.metadata.labels.unwrap();
+        assert_eq!(actual["app.kubernetes.io/managed-by"], "tor-operator");
+        assert_eq!(actual["team"], "shop");
     }
 }

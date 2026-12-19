@@ -366,6 +366,129 @@ mod tests {
     }
 
     #[test]
+    fn deployment_outcome_all_replicas_available_returns_the_ready_message() {
+        // Arrange
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                available_replicas: Some(1),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
+                updated_replicas: Some(1),
+                ..Default::default()
+            },
+        );
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Ok("Deployment \"web\" has 1/1 available replicas.".into())
+        );
+    }
+
+    #[test]
+    fn deployment_outcome_cannot_roll_out_returns_replica_failure() {
+        // Arrange
+        let deployment = Deployment {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "False",
+                    "ReplicaSetCreateError",
+                    "Failed to create new replica set \"web-5d8f7c\": replicasets.apps \"web-5d8f7c\" is forbidden: exceeded quota: no-replicasets",
+                )]),
+                ..Default::default()
+            }),
+        };
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem {
+                message: "Deployment \"web\" cannot roll out: Failed to create new replica set \"web-5d8f7c\": replicasets.apps \"web-5d8f7c\" is forbidden: exceeded quota: no-replicasets.".into(),
+                reason: Reason::ReplicaFailure,
+            })
+        );
+    }
+
+    #[test]
+    fn deployment_outcome_cannot_roll_out_without_message_returns_replica_failure() {
+        // Arrange
+        let deployment = Deployment {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                conditions: Some(vec![DeploymentCondition {
+                    reason: Some("ReplicaSetCreateError".into()),
+                    status: "False".into(),
+                    type_: "Progressing".into(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+        };
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem {
+                message: "Deployment \"web\" cannot roll out.".into(),
+                reason: Reason::ReplicaFailure,
+            })
+        );
+    }
+
+    #[test]
+    fn deployment_outcome_complete_without_progressing_condition_returns_the_ready_message() {
+        // Arrange
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                available_replicas: Some(1),
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            },
+        );
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Ok("Deployment \"web\" has 1/1 available replicas.".into())
+        );
+    }
+
+    #[test]
     fn deployment_outcome_missing_returns_rollout_in_progress() {
         // Arrange
         let deployment = None;
@@ -384,58 +507,21 @@ mod tests {
     }
 
     #[test]
-    fn deployment_outcome_without_status_returns_rollout_in_progress() {
+    fn deployment_outcome_no_replicas_available_returns_unavailable() {
         // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: None,
-        };
-
-        // Act
-        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem {
-                message: "Deployment \"web\" has not observed the latest change yet.".into(),
-                reason: Reason::RolloutInProgress,
-            })
-        );
-    }
-
-    #[test]
-    fn deployment_outcome_unobserved_generation_with_progress_deadline_exceeded_returns_rollout_in_progress()
-     {
-        // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(2),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 conditions: Some(vec![deployment_condition(
                     "Progressing",
-                    "False",
-                    "ProgressDeadlineExceeded",
-                    "ReplicaSet \"web-5d8f7c\" has timed out progressing.",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
                 )]),
-                observed_generation: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
-            }),
-        };
+            },
+        );
 
         // Act
         let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
@@ -444,8 +530,8 @@ mod tests {
         assert_eq!(
             actual,
             Err(Problem {
-                message: "Deployment \"web\" has not observed the latest change yet.".into(),
-                reason: Reason::RolloutInProgress,
+                message: "Deployment \"web\" has 0/1 available replicas.".into(),
+                reason: Reason::Unavailable,
             })
         );
     }
@@ -637,156 +723,6 @@ mod tests {
     }
 
     #[test]
-    fn deployment_outcome_without_progressing_condition_returns_rollout_in_progress() {
-        // Arrange
-        let deployment = deployment(
-            1,
-            DeploymentStatus {
-                replicas: Some(1),
-                updated_replicas: Some(1),
-                ..Default::default()
-            },
-        );
-
-        // Act
-        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem {
-                message: "Deployment \"web\": 1/1 replicas updated, 0 available.".into(),
-                reason: Reason::RolloutInProgress,
-            })
-        );
-    }
-
-    #[test]
-    fn deployment_outcome_complete_without_progressing_condition_returns_the_ready_message() {
-        // Arrange
-        let deployment = deployment(
-            1,
-            DeploymentStatus {
-                available_replicas: Some(1),
-                replicas: Some(1),
-                updated_replicas: Some(1),
-                ..Default::default()
-            },
-        );
-
-        // Act
-        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Ok("Deployment \"web\" has 1/1 available replicas.".into())
-        );
-    }
-
-    #[test]
-    fn deployment_outcome_cannot_roll_out_returns_replica_failure() {
-        // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                conditions: Some(vec![deployment_condition(
-                    "Progressing",
-                    "False",
-                    "ReplicaSetCreateError",
-                    "Failed to create new replica set \"web-5d8f7c\": replicasets.apps \"web-5d8f7c\" is forbidden: exceeded quota: no-replicasets",
-                )]),
-                ..Default::default()
-            }),
-        };
-
-        // Act
-        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem {
-                message: "Deployment \"web\" cannot roll out: Failed to create new replica set \"web-5d8f7c\": replicasets.apps \"web-5d8f7c\" is forbidden: exceeded quota: no-replicasets.".into(),
-                reason: Reason::ReplicaFailure,
-            })
-        );
-    }
-
-    #[test]
-    fn deployment_outcome_cannot_roll_out_without_message_returns_replica_failure() {
-        // Arrange
-        let deployment = Deployment {
-            metadata: ObjectMeta {
-                generation: Some(1),
-                ..Default::default()
-            },
-            spec: Some(DeploymentSpec {
-                replicas: Some(1),
-                ..Default::default()
-            }),
-            status: Some(DeploymentStatus {
-                conditions: Some(vec![DeploymentCondition {
-                    reason: Some("ReplicaSetCreateError".into()),
-                    status: "False".into(),
-                    type_: "Progressing".into(),
-                    ..Default::default()
-                }]),
-                ..Default::default()
-            }),
-        };
-
-        // Act
-        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem {
-                message: "Deployment \"web\" cannot roll out.".into(),
-                reason: Reason::ReplicaFailure,
-            })
-        );
-    }
-
-    #[test]
-    fn deployment_outcome_no_replicas_available_returns_unavailable() {
-        // Arrange
-        let deployment = deployment(
-            1,
-            DeploymentStatus {
-                conditions: Some(vec![deployment_condition(
-                    "Progressing",
-                    "True",
-                    "NewReplicaSetAvailable",
-                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
-                )]),
-                updated_replicas: Some(1),
-                ..Default::default()
-            },
-        );
-
-        // Act
-        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Err(Problem {
-                message: "Deployment \"web\" has 0/1 available replicas.".into(),
-                reason: Reason::Unavailable,
-            })
-        );
-    }
-
-    #[test]
     fn deployment_outcome_some_replicas_available_returns_waiting_for_replicas() {
         // Arrange
         let deployment = deployment(
@@ -818,18 +754,51 @@ mod tests {
     }
 
     #[test]
-    fn deployment_outcome_all_replicas_available_returns_the_ready_message() {
+    fn deployment_outcome_unobserved_generation_with_progress_deadline_exceeded_returns_rollout_in_progress()
+     {
+        // Arrange
+        let deployment = Deployment {
+            metadata: ObjectMeta {
+                generation: Some(2),
+                ..Default::default()
+            },
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: Some(DeploymentStatus {
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "False",
+                    "ProgressDeadlineExceeded",
+                    "ReplicaSet \"web-5d8f7c\" has timed out progressing.",
+                )]),
+                observed_generation: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            }),
+        };
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem {
+                message: "Deployment \"web\" has not observed the latest change yet.".into(),
+                reason: Reason::RolloutInProgress,
+            })
+        );
+    }
+
+    #[test]
+    fn deployment_outcome_without_progressing_condition_returns_rollout_in_progress() {
         // Arrange
         let deployment = deployment(
             1,
             DeploymentStatus {
-                available_replicas: Some(1),
-                conditions: Some(vec![deployment_condition(
-                    "Progressing",
-                    "True",
-                    "NewReplicaSetAvailable",
-                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
-                )]),
+                replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
             },
@@ -841,7 +810,10 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("Deployment \"web\" has 1/1 available replicas.".into())
+            Err(Problem {
+                message: "Deployment \"web\": 1/1 replicas updated, 0 available.".into(),
+                reason: Reason::RolloutInProgress,
+            })
         );
     }
 
@@ -875,6 +847,34 @@ mod tests {
         assert_eq!(
             actual,
             Ok("Deployment \"web\" has 1/1 available replicas.".into())
+        );
+    }
+
+    #[test]
+    fn deployment_outcome_without_status_returns_rollout_in_progress() {
+        // Arrange
+        let deployment = Deployment {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                ..Default::default()
+            },
+            spec: Some(DeploymentSpec {
+                replicas: Some(1),
+                ..Default::default()
+            }),
+            status: None,
+        };
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem {
+                message: "Deployment \"web\" has not observed the latest change yet.".into(),
+                reason: Reason::RolloutInProgress,
+            })
         );
     }
 

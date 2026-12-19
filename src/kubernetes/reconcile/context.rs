@@ -159,19 +159,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn should_report_rejection_returns_true() {
-        // Arrange
-        let ctx = context();
-        let object = onion_key();
-
-        // Act
-        let actual = ctx.should_report(&object, &failure(422));
-
-        // Assert
-        assert!(actual);
-    }
-
-    #[tokio::test]
     async fn should_report_rejection_already_in_status_returns_false() {
         // Arrange
         let ctx = context();
@@ -191,6 +178,19 @@ mod tests {
 
         // Assert
         assert!(!actual);
+    }
+
+    #[tokio::test]
+    async fn should_report_rejection_returns_true() {
+        // Arrange
+        let ctx = context();
+        let object = onion_key();
+
+        // Act
+        let actual = ctx.should_report(&object, &failure(422));
+
+        // Assert
+        assert!(actual);
     }
 
     #[tokio::test]

@@ -70,31 +70,6 @@ mod tests {
     use crate::kubernetes::condition;
 
     #[test]
-    fn between_first_ready_true_returns_normal_ready() {
-        // Arrange
-        let previous = [];
-        let current = [condition(
-            "Ready",
-            "True",
-            "Ready",
-            "Secret \"web-key\" holds a valid key for example.onion.",
-        )];
-
-        // Act
-        let actual = ReadyEvent::between(&previous, &current);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Some(ReadyEvent {
-                type_: EventType::Normal,
-                reason: "Ready".into(),
-                message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-            })
-        );
-    }
-
-    #[test]
     fn between_false_to_true_returns_normal_ready() {
         // Arrange
         let previous = [condition(
@@ -125,19 +100,14 @@ mod tests {
     }
 
     #[test]
-    fn between_true_to_false_returns_warning_with_the_reason() {
+    fn between_first_ready_true_returns_normal_ready() {
         // Arrange
-        let previous = [condition(
+        let previous = [];
+        let current = [condition(
             "Ready",
             "True",
             "Ready",
             "Secret \"web-key\" holds a valid key for example.onion.",
-        )];
-        let current = [condition(
-            "Ready",
-            "False",
-            "SecretNotFound",
-            "Secret \"web-key\" was not found.",
         )];
 
         // Act
@@ -147,9 +117,9 @@ mod tests {
         assert_eq!(
             actual,
             Some(ReadyEvent {
-                type_: EventType::Warning,
-                reason: "SecretNotFound".into(),
-                message: "Secret \"web-key\" was not found.".into(),
+                type_: EventType::Normal,
+                reason: "Ready".into(),
+                message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
             })
         );
     }
@@ -205,6 +175,36 @@ mod tests {
 
         // Assert
         assert_eq!(actual, None);
+    }
+
+    #[test]
+    fn between_true_to_false_returns_warning_with_the_reason() {
+        // Arrange
+        let previous = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )];
+        let current = [condition(
+            "Ready",
+            "False",
+            "SecretNotFound",
+            "Secret \"web-key\" was not found.",
+        )];
+
+        // Act
+        let actual = ReadyEvent::between(&previous, &current);
+
+        // Assert
+        assert_eq!(
+            actual,
+            Some(ReadyEvent {
+                type_: EventType::Warning,
+                reason: "SecretNotFound".into(),
+                message: "Secret \"web-key\" was not found.".into(),
+            })
+        );
     }
 
     #[test]

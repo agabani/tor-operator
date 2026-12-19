@@ -99,6 +99,18 @@ mod tests {
         kubernetes::pod::layout::TOR_OPERATOR_BINARY,
     };
 
+    /// The arguments of a tor without a hidden service, whose `torrc` is in `dir`.
+    fn args(dir: &TempDir, torrc: &str) -> TorRunArgs {
+        fs::write(dir.0.join("torrc"), torrc).unwrap();
+        TorRunArgs {
+            control_dir: dir.0.join("run/control"),
+            hidden_service: None,
+            ob_config: None,
+            tor_tmp_dir: dir.0.join("tmp"),
+            torrc: dir.0.join("torrc"),
+        }
+    }
+
     fn parse(args: Vec<String>) -> TorRunArgs {
         let command_line = std::iter::once(TOR_OPERATOR_BINARY.to_string())
             .chain(args)
@@ -149,86 +161,69 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prepare_hidden_service_returns_files_in_place() {
+    async fn prepare_default_returns_directories_created() {
+        // Arrange
+        let dir = TempDir::new("tor-run-prepare-default");
+
+        // Act
+        prepare(&args(&dir, "SocksPort 0"), |_| None).await.unwrap();
+
+        // Assert
+        let actual =
+            ["run/control", "tmp/home/.tor", "tmp/var"].map(|path| dir.0.join(path).is_dir());
+        assert_eq!(actual, [true, true, false]);
+    }
+
+    #[tokio::test]
+    async fn prepare_hidden_service_returns_its_files_in_place() {
         // Arrange
         let dir = TempDir::new("tor-run-prepare-hidden-service");
         fs::create_dir_all(dir.0.join("secrets")).unwrap();
         fs::write(dir.0.join("secrets/hostname"), "a.onion").unwrap();
         fs::write(dir.0.join("ob_config"), "MasterOnionAddress m.onion").unwrap();
-        fs::write(
-            dir.0.join("torrc"),
-            "DataDirectory ${TOR_TMP_DIR}/home/.tor",
-        )
-        .unwrap();
-        let tmp_dir = dir.0.join("tmp");
         let args = TorRunArgs {
-            control_dir: dir.0.join("run/control"),
             hidden_service: Some(dir.0.join("secrets")),
             ob_config: Some(dir.0.join("ob_config")),
-            tor_tmp_dir: tmp_dir.clone(),
-            torrc: dir.0.join("torrc"),
-        };
-        let lookup = |name: &str| (name == "TOR_TMP_DIR").then(|| "/tmp/tor".to_string());
-
-        // Act
-        let actual = prepare(&args, lookup).await.unwrap();
-
-        // Assert
-        assert_eq!(actual, tmp_dir.join("usr/local/etc/tor/torrc"));
-        assert_eq!(
-            fs::read_to_string(&actual).unwrap(),
-            "DataDirectory /tmp/tor/home/.tor"
-        );
-        let hidden_service = tmp_dir.join("var/lib/tor/hidden_service");
-        assert_eq!(
-            fs::read_to_string(hidden_service.join("hostname")).unwrap(),
-            "a.onion"
-        );
-        assert_eq!(
-            fs::read_to_string(hidden_service.join("ob_config")).unwrap(),
-            "MasterOnionAddress m.onion"
-        );
-        assert!(tmp_dir.join("home/.tor").is_dir());
-        assert!(dir.0.join("run/control").is_dir());
-    }
-
-    #[tokio::test]
-    async fn prepare_no_hidden_service_returns_no_hidden_service_dir() {
-        // Arrange
-        let dir = TempDir::new("tor-run-prepare-no-hidden-service");
-        fs::write(dir.0.join("torrc"), "SocksPort 0").unwrap();
-        let tmp_dir = dir.0.join("tmp");
-        let args = TorRunArgs {
-            control_dir: dir.0.join("run/control"),
-            hidden_service: None,
-            ob_config: None,
-            tor_tmp_dir: tmp_dir.clone(),
-            torrc: dir.0.join("torrc"),
+            ..args(&dir, "SocksPort 0")
         };
 
         // Act
         prepare(&args, |_| None).await.unwrap();
 
         // Assert
-        let actual = tmp_dir.join("var").exists();
-        assert!(!actual);
+        let actual = ["hostname", "ob_config"].map(|file| {
+            fs::read_to_string(dir.0.join("tmp/var/lib/tor/hidden_service").join(file)).unwrap()
+        });
+        assert_eq!(actual, ["a.onion", "MasterOnionAddress m.onion"]);
+    }
+
+    #[tokio::test]
+    async fn prepare_torrc_returns_path_of_the_substituted_torrc() {
+        // Arrange
+        let dir = TempDir::new("tor-run-prepare-torrc");
+        let args = args(&dir, "DataDirectory ${TOR_TMP_DIR}/home/.tor");
+        let lookup = |name: &str| (name == "TOR_TMP_DIR").then(|| "/tmp/tor".to_string());
+
+        // Act
+        let actual = prepare(&args, lookup).await.unwrap();
+
+        // Assert
+        assert_eq!(
+            (actual.clone(), fs::read_to_string(actual).unwrap()),
+            (
+                dir.0.join("tmp/usr/local/etc/tor/torrc"),
+                "DataDirectory /tmp/tor/home/.tor".to_string()
+            )
+        );
     }
 
     #[tokio::test]
     async fn run_torrc_returns_tor_command() {
         // Arrange
         let dir = TempDir::new("tor-run-run");
-        fs::write(dir.0.join("torrc"), "SocksPort 0").unwrap();
-        let args = TorRunArgs {
-            control_dir: dir.0.join("run/control"),
-            hidden_service: None,
-            ob_config: None,
-            tor_tmp_dir: dir.0.join("tmp"),
-            torrc: dir.0.join("torrc"),
-        };
 
         // Act
-        let actual = run(&args).await.unwrap();
+        let actual = run(&args(&dir, "SocksPort 0")).await.unwrap();
 
         // Assert
         assert_eq!(actual.get_program(), "tor");

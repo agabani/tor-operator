@@ -87,6 +87,25 @@ mod tests {
     }
 
     #[test]
+    fn tor_container_args_returns_tor_operator() {
+        // Arrange
+        let mut containers = vec![];
+
+        // Act
+        let container = tor_container(&mut containers, &image(), vec!["a".to_string()]);
+        let actual = (container.command.clone(), container.args.clone());
+
+        // Assert
+        assert_eq!(
+            actual,
+            (
+                Some(vec!["/opt/tor-operator/tor-operator".to_string()]),
+                Some(vec!["a".to_string()])
+            )
+        );
+    }
+
+    #[test]
     fn tor_container_customer_readiness_probe_returns_kept() {
         // Arrange
         let probe = Probe {
@@ -147,25 +166,6 @@ mod tests {
                 .map(|f| f.name.as_str())
                 .collect::<Vec<_>>(),
             vec!["tor", "sidecar"]
-        );
-    }
-
-    #[test]
-    fn tor_container_args_returns_tor_operator() {
-        // Arrange
-        let mut containers = vec![];
-
-        // Act
-        let container = tor_container(&mut containers, &image(), vec!["a".to_string()]);
-        let actual = (container.command.clone(), container.args.clone());
-
-        // Assert
-        assert_eq!(
-            actual,
-            (
-                Some(vec!["/opt/tor-operator/tor-operator".to_string()]),
-                Some(vec!["a".to_string()])
-            )
         );
     }
 

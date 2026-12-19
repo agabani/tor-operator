@@ -139,19 +139,6 @@ mod tests {
     }
 
     #[test]
-    fn should_report_unknown_object_returns_false() {
-        // Arrange
-        let backoff = ErrorBackoff::default();
-        let resource = test_resource("uid-1".to_string());
-
-        // Act
-        let actual = backoff.should_report(&resource);
-
-        // Assert
-        assert!(!actual);
-    }
-
-    #[test]
     fn should_report_after_one_failure_returns_false() {
         // Arrange
         let backoff = ErrorBackoff::default();
@@ -178,5 +165,18 @@ mod tests {
 
         // Assert
         assert!(actual);
+    }
+
+    #[test]
+    fn should_report_unknown_object_returns_false() {
+        // Arrange
+        let backoff = ErrorBackoff::default();
+        let resource = test_resource("uid-1".to_string());
+
+        // Act
+        let actual = backoff.should_report(&resource);
+
+        // Assert
+        assert!(!actual);
     }
 }

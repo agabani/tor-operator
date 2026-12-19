@@ -94,6 +94,22 @@ mod tests {
         fs::remove_dir_all(&directory).unwrap();
     }
 
+    #[tokio::test]
+    async fn copy_file_source_missing_returns_not_found() {
+        // Arrange
+        let directory = directory("source-missing");
+        let source = directory.join("source");
+        let destination = directory.join("destination");
+
+        // Act
+        let actual = copy_file(&source, &destination).await.unwrap_err().kind();
+
+        // Assert
+        assert_eq!(actual, io::ErrorKind::NotFound);
+        assert!(!destination.exists());
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn copy_file_source_not_executable_returns_executable() {
@@ -112,22 +128,6 @@ mod tests {
         // Assert
         let actual = fs::metadata(&destination).unwrap().permissions().mode() & 0o777;
         assert_eq!(actual, 0o755);
-        fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[tokio::test]
-    async fn copy_file_source_missing_returns_not_found() {
-        // Arrange
-        let directory = directory("source-missing");
-        let source = directory.join("source");
-        let destination = directory.join("destination");
-
-        // Act
-        let actual = copy_file(&source, &destination).await.unwrap_err().kind();
-
-        // Assert
-        assert_eq!(actual, io::ErrorKind::NotFound);
-        assert!(!destination.exists());
         fs::remove_dir_all(&directory).unwrap();
     }
 
