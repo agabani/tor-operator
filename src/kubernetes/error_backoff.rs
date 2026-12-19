@@ -57,7 +57,7 @@ impl ErrorBackoff {
             self.state
                 .lock()
                 .expect("error backoff mutex poisoned")
-                .remove(&*uid);
+                .remove(uid.as_str());
         }
     }
 
@@ -72,7 +72,7 @@ impl ErrorBackoff {
         self.state
             .lock()
             .expect("error backoff mutex poisoned")
-            .get(&*uid)
+            .get(uid.as_str())
             .filter(|entry| entry.1.elapsed() < STALE_THRESHOLD)
             .is_some_and(|entry| entry.0 >= REPORT_AFTER_FAILURES)
     }
