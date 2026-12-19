@@ -9,7 +9,7 @@ const TIMED_OUT_REASON: &str = "ProgressDeadlineExceeded";
 /// Returns the `Ready` message, or the problem, for a workload's Deployment.
 ///
 /// The rules are evaluated in order and the first match wins.
-pub fn deployment_outcome(
+pub(crate) fn deployment_outcome(
     name: ResourceName<'_>,
     deployment: Option<&Deployment>,
 ) -> Result<String, Problem> {
@@ -715,9 +715,7 @@ mod tests {
                 generation: Some(1),
                 ..Default::default()
             },
-            spec: Some(DeploymentSpec {
-                ..Default::default()
-            }),
+            spec: Some(DeploymentSpec::default()),
             status: Some(DeploymentStatus {
                 available_replicas: Some(1),
                 conditions: Some(vec![DeploymentCondition {

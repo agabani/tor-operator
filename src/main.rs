@@ -1,5 +1,3 @@
-#![warn(clippy::pedantic)]
-
 use std::process::ExitCode;
 
 use tor_operator::{

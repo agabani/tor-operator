@@ -24,7 +24,6 @@ use crate::kubernetes::{
 /// The user must provide the `OnionKey` for the `OnionBalance`.
 ///
 /// The Tor Operator will auto generate random `OnionKeys` for the `OnionServices`.
-#[allow(clippy::module_name_repetitions)]
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
@@ -55,7 +54,6 @@ pub struct TorIngressSpec {
     pub onion_service: TorIngressSpecOnionService,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressHorizontalPodAutoscaler {
@@ -83,7 +81,6 @@ pub struct TorIngressHorizontalPodAutoscaler {
     pub min_replicas: Option<i32>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalance {
@@ -111,8 +108,7 @@ pub struct TorIngressSpecOnionBalance {
     pub torrc: Option<KubernetesTorrc>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceConfigMap {
     /// Name of the Config Map.
@@ -124,7 +120,6 @@ pub struct TorIngressSpecOnionBalanceConfigMap {
     pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeployment {
@@ -137,7 +132,6 @@ pub struct TorIngressSpecOnionBalanceDeployment {
     pub settings: DeploymentSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeploymentContainers {
@@ -148,7 +142,6 @@ pub struct TorIngressSpecOnionBalanceDeploymentContainers {
     pub tor: Option<TorIngressSpecOnionBalanceDeploymentContainersTor>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeploymentContainersOnionBalance {
@@ -156,7 +149,6 @@ pub struct TorIngressSpecOnionBalanceDeploymentContainersOnionBalance {
     pub resources: Option<ResourceRequirements>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeploymentContainersTor {
@@ -164,8 +156,7 @@ pub struct TorIngressSpecOnionBalanceDeploymentContainersTor {
     pub resources: Option<ResourceRequirements>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceOnionKey {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -178,7 +169,6 @@ pub struct TorIngressSpecOnionBalanceOnionKey {
     pub name: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionService {
@@ -217,8 +207,7 @@ fn default_onion_service_replicas() -> i32 {
     3
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceConfigMap {
     /// Name prefix of the Config Map.
@@ -230,7 +219,6 @@ pub struct TorIngressSpecOnionServiceConfigMap {
     pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceDeployment {
@@ -243,7 +231,6 @@ pub struct TorIngressSpecOnionServiceDeployment {
     pub settings: DeploymentSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceDeploymentContainers {
@@ -251,7 +238,6 @@ pub struct TorIngressSpecOnionServiceDeploymentContainers {
     pub tor: Option<TorIngressSpecOnionServiceDeploymentContainersTor>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceDeploymentContainersTor {
@@ -259,8 +245,7 @@ pub struct TorIngressSpecOnionServiceDeploymentContainersTor {
     pub resources: Option<ResourceRequirements>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceOnionKey {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -278,8 +263,7 @@ pub struct TorIngressSpecOnionServiceOnionKey {
     pub secret: Option<TorIngressSpecOnionServiceOnionKeySecret>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceOnionKeySecret {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -294,8 +278,7 @@ pub struct TorIngressSpecOnionServiceOnionKeySecret {
     pub name_prefix: Option<String>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServicePort {
     /// The target any incoming traffic will be redirect to.
@@ -305,7 +288,6 @@ pub struct TorIngressSpecOnionServicePort {
     pub virtport: i32,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressStatus {

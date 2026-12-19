@@ -6,7 +6,7 @@ use tokio::{net::TcpListener, signal};
 /// # Errors
 ///
 /// Returns an error if the TCP listener fails to bind or the server encounters an I/O error.
-pub async fn run(addr: SocketAddr) -> std::io::Result<()> {
+pub(super) async fn run(addr: SocketAddr) -> std::io::Result<()> {
     let app = Router::new()
         .route("/livez", get(handler))
         .route("/readyz", get(handler));
@@ -24,7 +24,6 @@ pub async fn run(addr: SocketAddr) -> std::io::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::unused_async)]
 async fn handler() {}
 
 async fn shutdown_signal() {

@@ -6,7 +6,6 @@ pub struct ConfigYaml {
     pub services: Vec<ConfigYamlService>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigYamlService {
@@ -15,7 +14,6 @@ pub struct ConfigYamlService {
     pub key: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigYamlServiceInstance {

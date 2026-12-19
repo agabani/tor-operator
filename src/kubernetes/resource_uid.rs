@@ -34,13 +34,13 @@ impl Display for ResourceUid {
 
 impl From<&String> for ResourceUid {
     fn from(value: &String) -> Self {
-        ResourceUid(value.clone())
+        Self(value.clone())
     }
 }
 
 impl From<String> for ResourceUid {
     fn from(value: String) -> Self {
-        ResourceUid(value)
+        Self(value)
     }
 }
 

@@ -76,7 +76,6 @@ pub(super) fn generate_config_map(
     })
 }
 
-#[allow(clippy::too_many_lines)]
 pub(super) fn generate_deployment(
     object: &TorProxy,
     config: &Config,
@@ -441,9 +440,7 @@ mod tests {
     fn config_default() {
         let object = &TorProxy {
             spec: TorProxySpec {
-                service: TorProxySpecService {
-                    ..Default::default()
-                },
+                service: TorProxySpecService::default(),
                 ..Default::default()
             },
             ..Default::default()

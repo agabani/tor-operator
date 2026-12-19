@@ -103,7 +103,6 @@ fn tor_container_drain() -> LifecycleHandler {
     }
 }
 
-#[allow(clippy::too_many_lines)]
 pub(super) fn generate_deployment(
     object: &OnionService,
     config: &Config,

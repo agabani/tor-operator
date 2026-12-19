@@ -10,6 +10,6 @@ impl ResourceNamespace {
 
 impl From<String> for ResourceNamespace {
     fn from(value: String) -> Self {
-        ResourceNamespace(value)
+        Self(value)
     }
 }

@@ -17,7 +17,6 @@ use crate::kubernetes::{
 /// # `TorProxy`
 ///
 /// A `TorProxy` is collection of `Tor` clients load balanced by a `Service`.
-#[allow(clippy::module_name_repetitions)]
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
@@ -54,8 +53,7 @@ pub struct TorProxySpec {
     pub torrc: Option<KubernetesTorrc>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxySpecConfigMap {
     /// Name of the Config Map.
@@ -67,7 +65,6 @@ pub struct TorProxySpecConfigMap {
     pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxySpecDeployment {
@@ -88,7 +85,6 @@ fn default_deployment_replicas() -> i32 {
     3
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxyHorizontalPodAutoscaler {
@@ -116,8 +112,7 @@ pub struct TorProxyHorizontalPodAutoscaler {
     pub min_replicas: Option<i32>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxySpecService {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -135,8 +130,7 @@ pub struct TorProxySpecService {
     pub ports: Vec<TorProxySpecServicePort>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxySpecServicePort {
     /// The name of this port within the service. This must be a `DNS_LABEL`. All ports within a `ServiceSpec` must have unique names. When considering the endpoints for a Service, this must match the 'name' field in the `EndpointPort`.
@@ -149,7 +143,6 @@ pub struct TorProxySpecServicePort {
     pub protocol: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorProxyStatus {

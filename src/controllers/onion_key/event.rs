@@ -48,7 +48,7 @@ impl KeyEvent {
 
 impl From<KeyEvent> for Event {
     fn from(event: KeyEvent) -> Self {
-        Event {
+        Self {
             type_: event.type_,
             reason: event.reason.into(),
             note: Some(event.message),

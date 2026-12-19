@@ -15,7 +15,7 @@ static DEPLOYMENT_SETTINGS: LazyLock<DeploymentSettings> =
     LazyLock::new(DeploymentSettings::default);
 
 /// Config Map settings shared by every resource that owns a Config Map.
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigMapSettings {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>

@@ -4,7 +4,7 @@ use crate::Error;
 
 use super::{Problem, READY, Reason, ResourceName, error_message::error_message};
 
-pub struct Failure {
+pub(crate) struct Failure {
     pub error: Error,
     pub problem: Problem,
 }
@@ -12,7 +12,7 @@ pub struct Failure {
 impl Failure {
     /// A failure applying a group of objects, where the error, not the
     /// operator, knows which one failed.
-    pub fn for_all(kinds: &str, error: Error) -> Self {
+    pub(crate) fn for_all(kinds: &str, error: Error) -> Self {
         let reason = if is_rejection(&error) {
             Reason::ApplyRejected
         } else {
@@ -31,7 +31,7 @@ impl Failure {
         }
     }
 
-    pub fn new(kind: &str, name: ResourceName<'_>, error: Error) -> Self {
+    pub(crate) fn new(kind: &str, name: ResourceName<'_>, error: Error) -> Self {
         let reason = if is_rejection(&error) {
             Reason::ApplyRejected
         } else {
@@ -52,7 +52,7 @@ impl Failure {
 
     /// Every status write triggers another reconcile, so rewriting status on
     /// each failed attempt would retry without backoff.
-    pub fn is_reported(&self, conditions: &[Condition], generation: Option<i64>) -> bool {
+    pub(crate) fn is_reported(&self, conditions: &[Condition], generation: Option<i64>) -> bool {
         conditions.iter().any(|condition| {
             condition.type_ == READY
                 && condition.reason == self.problem.reason.as_str()
@@ -60,7 +60,7 @@ impl Failure {
         })
     }
 
-    pub fn is_transient(&self) -> bool {
+    pub(crate) fn is_transient(&self) -> bool {
         self.problem.reason == Reason::ReconcileError
     }
 }

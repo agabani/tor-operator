@@ -247,7 +247,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, SECRET, &secret).await;
                 let status = api_server
                     .patch_status(ONION_KEY_STATUS, object.as_ref())
@@ -274,7 +274,7 @@ mod tests {
 
         // Act
         let (actual, (secret, key_event, status, ready_event)) =
-            tokio::join!(reconciler(onion_key(true), ctx.clone()), async {
+            tokio::join!(reconciler(onion_key(true), Arc::clone(&ctx)), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
@@ -313,7 +313,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
@@ -346,7 +346,7 @@ mod tests {
         let object = onion_key(true);
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
                 .await;
@@ -367,7 +367,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, SECRET, &secret).await;
                 let status = api_server
                     .patch_status(ONION_KEY_STATUS, object.as_ref())
@@ -394,7 +394,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;

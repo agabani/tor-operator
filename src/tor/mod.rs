@@ -28,8 +28,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::ParseError(e) => write!(f, "parse error: {e}"),
-            Error::SignatureError(e) => write!(f, "signature error: {e}"),
+            Self::ParseError(e) => write!(f, "parse error: {e}"),
+            Self::SignatureError(e) => write!(f, "signature error: {e}"),
         }
     }
 }

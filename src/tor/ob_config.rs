@@ -27,7 +27,6 @@ impl std::fmt::Display for OBConfig {
     }
 }
 
-#[allow(clippy::module_name_repetitions)]
 pub struct OBConfigBuilder(Vec<String>);
 
 impl OBConfigBuilder {

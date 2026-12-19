@@ -1,7 +1,7 @@
 use k8s_openapi::api::core::v1::SecurityContext;
 
 #[must_use]
-pub fn container_security_context(value: Option<SecurityContext>) -> SecurityContext {
+pub(crate) fn container_security_context(value: Option<SecurityContext>) -> SecurityContext {
     let mut value = value.unwrap_or_default();
 
     if value.allow_privilege_escalation.is_none() {

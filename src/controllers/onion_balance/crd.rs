@@ -19,7 +19,6 @@ use crate::kubernetes::{
 /// load of introduction and rendezvous requests gets distributed across
 /// multiple hosts while also increasing resiliency by eliminating single
 /// points of failure.
-#[allow(clippy::module_name_repetitions)]
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
@@ -54,8 +53,7 @@ pub struct OnionBalanceSpec {
     pub torrc: Option<KubernetesTorrc>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecConfigMap {
     /// Name of the Config Map.
@@ -67,7 +65,6 @@ pub struct OnionBalanceSpecConfigMap {
     pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecDeployment {
@@ -80,24 +77,21 @@ pub struct OnionBalanceSpecDeployment {
     pub settings: DeploymentSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecOnionKey {
     /// Name of the `OnionKey`.
     pub name: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecOnionService {
     /// `OnionKey` reference of the `OnionService`.
     pub onion_key: OnionBalanceSpecOnionServiceOnionKey,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceSpecOnionServiceOnionKey {
     /// Hostname value of the `OnionKey`.
@@ -106,7 +100,6 @@ pub struct OnionBalanceSpecOnionServiceOnionKey {
     pub hostname: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionBalanceStatus {

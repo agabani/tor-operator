@@ -46,6 +46,33 @@ tower-test = "0.4.0"
 [target.'cfg(target_env = "musl")'.dependencies]
 tikv-jemallocator = "0.8.0"
 
+[lints.clippy]
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+clone_on_ref_ptr = "warn"
+dbg_macro = "warn"
+derive_partial_eq_without_eq = "warn"
+if_then_some_else_none = "warn"
+iter_on_single_items = "warn"
+or_fun_call = "warn"
+pedantic = { level = "warn", priority = -1 }
+redundant_clone = "warn"
+redundant_type_annotations = "warn"
+renamed_function_params = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+same_name_method = "warn"
+significant_drop_tightening = "warn"
+tests_outside_test_module = "warn"
+todo = "warn"
+unimplemented = "warn"
+unnecessary_struct_initialization = "warn"
+use_self = "warn"
+
+[lints.rust]
+unreachable_pub = "warn"
+unsafe_code = "forbid"
+unused_qualifications = "warn"
+
 [profile.release]
 codegen-units = 1
 lto = "fat"

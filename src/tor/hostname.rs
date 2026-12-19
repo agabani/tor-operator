@@ -6,7 +6,7 @@ use crate::kubernetes::Annotation;
 
 use super::{Error, PublicKey, constants::ONION_DOMAIN_LENGTH};
 
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct Hostname(String);
 

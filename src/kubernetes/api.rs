@@ -6,13 +6,13 @@ use crate::{Error, Result, telemetry::metrics::Metrics};
 
 use super::{Object, Resource, ResourceName, ResourceNameBuf, subset::Subset};
 
-pub struct Api<K> {
+pub(crate) struct Api<K> {
     api: kube::Api<K>,
     metrics: Metrics,
 }
 
 impl<R> Api<R> {
-    pub fn new(api: kube::Api<R>, metrics: Metrics) -> Self {
+    pub(crate) fn new(api: kube::Api<R>, metrics: Metrics) -> Self {
         Self { api, metrics }
     }
 }
@@ -22,7 +22,7 @@ where
     R: Resource + Clone + std::fmt::Debug + serde::de::DeserializeOwned + serde::Serialize,
 {
     #[tracing::instrument(skip_all)]
-    pub async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
+    pub(crate) async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
     where
         O: Object,
     {
@@ -36,7 +36,7 @@ where
     }
 
     #[tracing::instrument(skip_all)]
-    pub async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
+    pub(crate) async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
         O: Object + Resource,
     {
@@ -73,7 +73,7 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), name)
         )
     )]
-    pub async fn get_opt(&self, name: ResourceName<'_>) -> Result<Option<R>> {
+    pub(crate) async fn get_opt(&self, name: ResourceName<'_>) -> Result<Option<R>> {
         self.metrics.kubernetes_api_usage_count::<R>("get");
         Ok(self.api.get_opt(name.as_str()).await?)
     }
@@ -84,7 +84,7 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), object.name_any())
         )
     )]
-    pub async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
+    pub(crate) async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
     where
         O: Object + Resource,
     {
@@ -141,7 +141,11 @@ where
     R::Spec: Subset,
 {
     #[tracing::instrument(skip_all)]
-    pub async fn sync<O, I>(&self, object: &O, resources: HashMap<I, R>) -> Result<HashMap<I, R>>
+    pub(crate) async fn sync<O, I>(
+        &self,
+        object: &O,
+        resources: HashMap<I, R>,
+    ) -> Result<HashMap<I, R>>
     where
         I: PartialEq + Eq + std::hash::Hash,
         O: Object + Resource,
@@ -152,7 +156,7 @@ where
     }
 
     #[tracing::instrument(skip_all)]
-    pub async fn update<O, I>(
+    pub(crate) async fn update<O, I>(
         &self,
         object: &O,
         resources: HashMap<I, R>,

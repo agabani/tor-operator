@@ -28,7 +28,6 @@ impl std::fmt::Display for Torrc {
     }
 }
 
-#[allow(clippy::module_name_repetitions)]
 pub struct TorrcBuilder(Vec<TorrcLine>);
 
 impl TorrcBuilder {
@@ -178,7 +177,6 @@ impl TorrcBuilder {
     }
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TorrcTemplateError {
     TemplateNotFound(TorrcTemplateEngine),
@@ -218,7 +216,7 @@ struct TorrcLine {
 
 impl From<String> for TorrcLine {
     fn from(text: String) -> Self {
-        TorrcLine {
+        Self {
             text,
             unless_template_sets: None,
         }

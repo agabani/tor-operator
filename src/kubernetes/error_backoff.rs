@@ -10,7 +10,7 @@ const STALE_THRESHOLD: Duration = Duration::from_mins(10);
 
 const REPORT_AFTER_FAILURES: u32 = 2;
 
-pub struct ErrorBackoff {
+pub(crate) struct ErrorBackoff {
     state: Mutex<HashMap<String, (u32, Instant)>>,
 }
 
@@ -23,31 +23,33 @@ impl Default for ErrorBackoff {
 }
 
 impl ErrorBackoff {
-    pub fn next_delay<R>(&self, resource: &R) -> Duration
+    pub(crate) fn next_delay<R>(&self, resource: &R) -> Duration
     where
         R: super::Resource,
     {
-        if let Ok(uid) = resource.try_uid() {
-            let mut state = self.state.lock().expect("error backoff mutex poisoned");
+        let Ok(uid) = resource.try_uid() else {
+            return BASE_DELAY;
+        };
 
-            let now = Instant::now();
+        let mut state = self.state.lock().expect("error backoff mutex poisoned");
 
-            state.retain(|_, entry| now.duration_since(entry.1) < STALE_THRESHOLD);
+        let now = Instant::now();
 
-            let entry = state.entry(uid.into()).or_insert((0, now));
+        state.retain(|_, entry| now.duration_since(entry.1) < STALE_THRESHOLD);
 
-            entry.0 = entry.0.saturating_add(1);
-            entry.1 = now;
+        let entry = state.entry(uid.into()).or_insert((0, now));
 
-            BASE_DELAY
-                .saturating_mul(1u32 << entry.0.saturating_sub(1).min(6))
-                .min(MAX_DELAY)
-        } else {
-            BASE_DELAY
-        }
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = now;
+        let attempts = entry.0;
+        drop(state);
+
+        BASE_DELAY
+            .saturating_mul(1u32 << attempts.saturating_sub(1).min(6))
+            .min(MAX_DELAY)
     }
 
-    pub fn reset<R>(&self, resource: &R)
+    pub(crate) fn reset<R>(&self, resource: &R)
     where
         R: super::Resource,
     {
@@ -59,7 +61,7 @@ impl ErrorBackoff {
         }
     }
 
-    pub fn should_report<R>(&self, resource: &R) -> bool
+    pub(crate) fn should_report<R>(&self, resource: &R) -> bool
     where
         R: super::Resource,
     {

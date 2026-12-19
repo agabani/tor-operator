@@ -3,8 +3,8 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 use super::{READY, STALLED, sanitize::sanitize};
 
 /// How ready one of our own objects is, read from its conditions the way kstatus does.
-#[derive(Debug, PartialEq)]
-pub enum Readiness {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Readiness {
     /// It has no status, has not caught up with its generation, or has no `Ready` condition.
     NotObserved,
 
@@ -24,7 +24,7 @@ pub enum Readiness {
 /// Returns how ready an object is.
 ///
 /// The rules are evaluated in order and the first match wins.
-pub fn readiness(
+pub(crate) fn readiness(
     generation: Option<i64>,
     observed_generation: Option<i64>,
     conditions: &[Condition],

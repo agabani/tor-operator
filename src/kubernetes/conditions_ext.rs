@@ -1,6 +1,6 @@
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 
-pub trait ConditionsExt {
+pub(crate) trait ConditionsExt {
     fn merge_from(&self, other: &[Condition]) -> Vec<Condition>;
 }
 

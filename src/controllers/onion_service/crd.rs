@@ -22,7 +22,6 @@ use crate::{
 /// A Tor Onion Service is a service that can only be accessed over Tor.
 /// Running a Tor Onion Service gives your users all the security of HTTPS with
 /// the added privacy benefits of Tor.
-#[allow(clippy::module_name_repetitions)]
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
@@ -62,8 +61,7 @@ pub struct OnionServiceSpec {
     pub torrc: Option<KubernetesTorrc>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceSpecConfigMap {
     /// Name of the Config Map.
@@ -75,7 +73,6 @@ pub struct OnionServiceSpecConfigMap {
     pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceSpecDeployment {
@@ -88,16 +85,14 @@ pub struct OnionServiceSpecDeployment {
     pub settings: DeploymentSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceSpecOnionBalance {
     /// `OnionKey` reference of the `OnionBalance`.
     pub onion_key: OnionServiceSpecOnionBalanceOnionKey,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceSpecOnionBalanceOnionKey {
     /// Hostname value of the `OnionKey`.
@@ -106,16 +101,14 @@ pub struct OnionServiceSpecOnionBalanceOnionKey {
     pub hostname: Hostname,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceSpecOnionKey {
     /// Name of the `OnionKey`.
     pub name: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceSpecHiddenServicePort {
     /// The target any incoming traffic will be redirect to.
@@ -129,7 +122,6 @@ pub struct OnionServiceSpecHiddenServicePort {
     pub virtport: i32,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionServiceStatus {

@@ -429,7 +429,7 @@ mod tests {
         object: &Arc<TorIngress>,
     ) -> (Children, TorIngressStatus) {
         let (created, (children, status)) =
-            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+            tokio::join!(reconciler(Arc::clone(object), Arc::clone(ctx)), async {
                 let children =
                     create_children(api_server, object.spec.onion_service.replicas).await;
                 let status = api_server
@@ -603,7 +603,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(
                         Method::GET,
@@ -640,7 +640,7 @@ mod tests {
         let object = tor_ingress(1);
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(
                     Method::GET,
@@ -664,7 +664,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) = tokio::join!(
-            reconciler(object.clone(), ctx),
+            reconciler(Arc::clone(&object), ctx),
             async {
                 api_server
                     .ok(
@@ -756,7 +756,7 @@ mod tests {
 
         // Act
         let (actual, (children, status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server, 2).await;
                 let status = api_server
                     .patch_status(TOR_INGRESS_STATUS, object.as_ref())
@@ -850,7 +850,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .ok(
                         Method::GET,
@@ -910,7 +910,7 @@ mod tests {
 
         // Act
         let (actual, (onion_balance, status)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .ok(
                         Method::GET,
@@ -1012,7 +1012,7 @@ mod tests {
         pending_onion_key["metadata"]["generation"] = json!(2);
 
         // Act
-        let (actual, status) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .ok(
                     Method::GET,
@@ -1134,7 +1134,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, ONION_BALANCE_ONION_KEY, StatusCode::NOT_FOUND)
                     .await;

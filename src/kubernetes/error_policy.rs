@@ -6,8 +6,11 @@ use crate::Error;
 
 use super::{Context, Object, Resource};
 
-#[allow(clippy::needless_pass_by_value)]
-pub fn error_policy<O, C>(object: Arc<O>, error: &Error, ctx: Arc<C>) -> Action
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "kube's `Controller::run` calls it with owned `Arc`s"
+)]
+pub(crate) fn error_policy<O, C>(object: Arc<O>, error: &Error, ctx: Arc<C>) -> Action
 where
     O: Object + Resource,
     C: Context,
@@ -80,8 +83,8 @@ mod tests {
 
         // Act
         let actual = [
-            error_policy(first.clone(), &error, ctx.clone()),
-            error_policy(first, &error, ctx.clone()),
+            error_policy(Arc::clone(&first), &error, Arc::clone(&ctx)),
+            error_policy(first, &error, Arc::clone(&ctx)),
             error_policy(second, &error, ctx),
         ];
 

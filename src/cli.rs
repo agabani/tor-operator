@@ -11,7 +11,10 @@ use crate::commands::{
     onion_key_generate::OnionKeyGenerateArgs,
 };
 
-#[allow(clippy::module_name_repetitions)]
+#[expect(
+    clippy::module_name_repetitions,
+    reason = "`Args` alone would read like clap's own trait"
+)]
 #[derive(Parser, Debug)]
 #[command(about, version)]
 pub struct CliArgs {
@@ -130,8 +133,8 @@ pub enum CliArgsOtelExporterOtlpCompression {
 impl From<CliArgsOtelExporterOtlpCompression> for opentelemetry_otlp::Compression {
     fn from(value: CliArgsOtelExporterOtlpCompression) -> Self {
         match value {
-            CliArgsOtelExporterOtlpCompression::Gzip => opentelemetry_otlp::Compression::Gzip,
-            CliArgsOtelExporterOtlpCompression::Zstd => opentelemetry_otlp::Compression::Zstd,
+            CliArgsOtelExporterOtlpCompression::Gzip => Self::Gzip,
+            CliArgsOtelExporterOtlpCompression::Zstd => Self::Zstd,
         }
     }
 }
@@ -149,11 +152,9 @@ pub enum CliArgsOtelExporterOtlpProtocol {
 impl From<CliArgsOtelExporterOtlpProtocol> for opentelemetry_otlp::Protocol {
     fn from(value: CliArgsOtelExporterOtlpProtocol) -> Self {
         match value {
-            CliArgsOtelExporterOtlpProtocol::Grpc => opentelemetry_otlp::Protocol::Grpc,
-            CliArgsOtelExporterOtlpProtocol::HttpJson => opentelemetry_otlp::Protocol::HttpJson,
-            CliArgsOtelExporterOtlpProtocol::HttpProtobuf => {
-                opentelemetry_otlp::Protocol::HttpBinary
-            }
+            CliArgsOtelExporterOtlpProtocol::Grpc => Self::Grpc,
+            CliArgsOtelExporterOtlpProtocol::HttpJson => Self::HttpJson,
+            CliArgsOtelExporterOtlpProtocol::HttpProtobuf => Self::HttpBinary,
         }
     }
 }
@@ -171,7 +172,11 @@ pub fn parse() -> CliArgs {
     CliArgs::parse()
 }
 
-#[allow(clippy::large_enum_variant, clippy::module_name_repetitions)]
+#[expect(
+    clippy::large_enum_variant,
+    clippy::module_name_repetitions,
+    reason = "parsed once at startup, and named to pair with `CliArgs`"
+)]
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {
     /// Controller
@@ -242,7 +247,6 @@ pub struct InternalArgs {
     pub command: InternalCommands,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(Subcommand, Debug)]
 pub enum InternalCommands {
     /// Binary

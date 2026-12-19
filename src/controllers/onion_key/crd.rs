@@ -34,8 +34,9 @@ use crate::{
 ///
 /// A user can have the Tor Operator create a new random Tor Onion Key by using the
 /// auto generate feature controlled by `.autoGenerate`.
-#[allow(clippy::module_name_repetitions)]
-#[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(
+    CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq,
+)]
 #[kube(
     derive = "Default",
     derive = "PartialEq",
@@ -84,8 +85,7 @@ pub struct OnionKeySpec {
     pub secret: OnionKeySpecSecret,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionKeySpecSecret {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -101,7 +101,6 @@ pub struct OnionKeySpecSecret {
     pub name: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionKeyStatus {

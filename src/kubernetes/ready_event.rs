@@ -50,7 +50,7 @@ impl ReadyEvent {
 
 impl From<ReadyEvent> for Event {
     fn from(event: ReadyEvent) -> Self {
-        Event {
+        Self {
             type_: event.type_,
             reason: event.reason,
             note: Some(truncate(&event.message, MAX_NOTE_BYTES)),

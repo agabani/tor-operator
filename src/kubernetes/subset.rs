@@ -1,6 +1,6 @@
 use k8s_openapi::ByteString;
 
-pub trait Subset {
+pub(crate) trait Subset {
     fn is_subset(&self, superset: &Self) -> bool;
 }
 

@@ -44,7 +44,7 @@ pub async fn run(
     let namespace = args
         .namespace
         .as_deref()
-        .unwrap_or(client.default_namespace());
+        .unwrap_or_else(|| client.default_namespace());
     let mut reason = None;
 
     let result = wait(
@@ -96,7 +96,7 @@ pub enum Error {
 
     /// No check passed before the timeout.
     TimedOut {
-        last: Option<Box<Error>>,
+        last: Option<Box<Self>>,
         timeout: Duration,
     },
 }
@@ -324,9 +324,9 @@ mod tests {
         })
     }
 
-    fn object(generation: i64, status: serde_json::Value) -> DynamicObject {
+    fn object(generation: i64, status: Value) -> DynamicObject {
         DynamicObject {
-            data: serde_json::Value::Object([("status".to_string(), status)].into_iter().collect()),
+            data: Value::Object(std::iter::once(("status".to_string(), status)).collect()),
             metadata: ObjectMeta {
                 generation: Some(generation),
                 ..Default::default()

@@ -1,7 +1,7 @@
 /// Shortens `value` to at most `max_bytes` bytes, ending it with `…` when cut.
 ///
 /// Cuts on a character boundary, so the result is always valid UTF-8.
-pub fn truncate(value: &str, max_bytes: usize) -> String {
+pub(super) fn truncate(value: &str, max_bytes: usize) -> String {
     const ELLIPSIS: &str = "…";
 
     if value.len() <= max_bytes {

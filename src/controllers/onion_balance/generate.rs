@@ -338,7 +338,10 @@ fn generate_deployment_init_containers(object: &OnionBalance, config: &Config) -
 }
 
 #[must_use]
-pub fn generate_deployment_volumes(object: &OnionBalance, onion_key: &OnionKey) -> Vec<Volume> {
+pub(super) fn generate_deployment_volumes(
+    object: &OnionBalance,
+    onion_key: &OnionKey,
+) -> Vec<Volume> {
     let mut volumes = object.deployment().volumes.clone().unwrap_or_default();
 
     {

@@ -430,7 +430,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
@@ -463,7 +463,7 @@ mod tests {
         let object = tor_proxy(socks());
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
                 .await;
@@ -483,7 +483,7 @@ mod tests {
 
         // Act
         let (actual, (config_map, status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(TOR_PROXY_STATUS, object.as_ref())
@@ -522,7 +522,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                     .await;
@@ -597,7 +597,7 @@ mod tests {
         let ctx = context(client);
         let object = tor_proxy(socks());
         let (created, (children, status)) =
-            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+            tokio::join!(reconciler(Arc::clone(&object), Arc::clone(&ctx)), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(TOR_PROXY_STATUS, object.as_ref())
@@ -644,7 +644,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
                     .await;

@@ -387,7 +387,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, ONION_KEY, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
@@ -420,7 +420,7 @@ mod tests {
         let object = onion_balance();
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(Method::GET, ONION_KEY, StatusCode::INTERNAL_SERVER_ERROR)
                 .await;
@@ -440,7 +440,7 @@ mod tests {
 
         // Act
         let (actual, (config_map, deployment, status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(ONION_BALANCE_STATUS, object.as_ref())
@@ -525,7 +525,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
@@ -564,7 +564,7 @@ mod tests {
         let ctx = context(client);
         let object = onion_balance();
         let (created, (children, status)) =
-            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+            tokio::join!(reconciler(Arc::clone(&object), Arc::clone(&ctx)), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(ONION_BALANCE_STATUS, object.as_ref())
@@ -609,7 +609,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, ONION_KEY, StatusCode::NOT_FOUND)
                     .await;

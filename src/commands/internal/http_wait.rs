@@ -79,7 +79,7 @@ pub enum Error {
 
     /// No attempt succeeded in time.
     TimedOut {
-        last: Option<Box<Error>>,
+        last: Option<Box<Self>>,
         timeout: Duration,
     },
 

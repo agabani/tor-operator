@@ -11,13 +11,13 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A Kubernetes API server for tests that answers each request in the order
 /// the test expects, failing the test on any other request.
-pub struct ApiServer {
+pub(crate) struct ApiServer {
     handle: Handle<Request<Body>, Response<Body>>,
 }
 
 impl ApiServer {
     /// Returns a client whose requests go to the new server.
-    pub fn new() -> (Client, Self) {
+    pub(crate) fn new() -> (Client, Self) {
         let (service, handle) = tower_test::mock::pair();
         (Client::new(service, "default"), Self { handle })
     }
@@ -25,7 +25,7 @@ impl ApiServer {
     /// Receives the next `count` requests, which the client sends at the
     /// same time in no fixed order, for `answer` to answer in any order, and
     /// fails the test if it leaves one unanswered.
-    pub async fn concurrent<T>(
+    pub(crate) async fn concurrent<T>(
         &mut self,
         count: usize,
         answer: impl FnOnce(&mut Concurrent) -> T,
@@ -52,14 +52,14 @@ impl ApiServer {
 
     /// Answers the next request with its own body, as the API server does
     /// for a create or a patch, and returns that body.
-    pub async fn echo(&mut self, method: Method, uri: &str) -> Value {
+    pub(crate) async fn echo(&mut self, method: Method, uri: &str) -> Value {
         let (body, send) = self.next(method, uri).await;
         respond(send, StatusCode::OK, &body);
         body
     }
 
     /// Answers the next request with an API error, and returns its body.
-    pub async fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
+    pub(crate) async fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
         let (body, send) = self.next(method, uri).await;
         respond(send, status, &failure(status));
         body
@@ -67,14 +67,14 @@ impl ApiServer {
 
     /// Answers the next request, a list, with `items`, and returns the
     /// request's body.
-    pub async fn list(&mut self, uri: &str, items: &[&Value]) -> Value {
+    pub(crate) async fn list(&mut self, uri: &str, items: &[&Value]) -> Value {
         self.ok(Method::GET, uri, &json!({ "items": items, "metadata": {} }))
             .await
     }
 
     /// Fails the test if another request arrives, so an unexpected request
     /// fails it instead of waiting for an answer.
-    pub async fn no_more_requests(&mut self) {
+    pub(crate) async fn no_more_requests(&mut self) {
         if let Ok(Some((request, _))) =
             tokio::time::timeout(Duration::from_millis(100), self.handle.next_request()).await
         {
@@ -83,7 +83,7 @@ impl ApiServer {
     }
 
     /// Answers the next request with `body`, and returns the request's body.
-    pub async fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
+    pub(crate) async fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
         let (request, send) = self.next(method, uri).await;
         respond(send, StatusCode::OK, body);
         request
@@ -91,7 +91,7 @@ impl ApiServer {
 
     /// Answers the next request, a status patch, with `object`, as the API
     /// server answers with the whole resource, and returns the patch.
-    pub async fn patch_status(&mut self, uri: &str, object: &impl Serialize) -> Value {
+    pub(crate) async fn patch_status(&mut self, uri: &str, object: &impl Serialize) -> Value {
         self.ok(Method::PATCH, uri, &json!(object)).await
     }
 
@@ -138,27 +138,27 @@ impl ApiServer {
 }
 
 /// Requests the client sent at the same time, answered in any order.
-pub struct Concurrent {
+pub(crate) struct Concurrent {
     requests: Vec<Received>,
 }
 
 impl Concurrent {
     /// Answers the request with its own body, and returns that body.
-    pub fn echo(&mut self, method: Method, uri: &str) -> Value {
+    pub(crate) fn echo(&mut self, method: Method, uri: &str) -> Value {
         let received = self.take(method, uri);
         respond(received.send, StatusCode::OK, &received.body);
         received.body
     }
 
     /// Answers the request with an API error, and returns its body.
-    pub fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
+    pub(crate) fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
         let received = self.take(method, uri);
         respond(received.send, status, &failure(status));
         received.body
     }
 
     /// Answers the request with `body`, and returns the request's body.
-    pub fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
+    pub(crate) fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
         let received = self.take(method, uri);
         respond(received.send, StatusCode::OK, body);
         received.body
@@ -199,7 +199,7 @@ struct Received {
 
 /// Returns the status and reason of the first condition in a status patch,
 /// which is the Ready condition.
-pub fn ready_condition(status_patch: &Value) -> (&Value, &Value) {
+pub(crate) fn ready_condition(status_patch: &Value) -> (&Value, &Value) {
     let ready = &status_patch["status"]["conditions"][0];
     (&ready["status"], &ready["reason"])
 }
