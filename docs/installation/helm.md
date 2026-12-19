@@ -28,17 +28,15 @@ Check that the operator publishes a service and proxies traffic, end to end over
 helm test tor-operator --namespace tor-operator
 ```
 
-The test publishes the operator's HTTP port at a new onion address with a TorIngress, then requests `/readyz` through the HTTP tunnel and SOCKS ports of a TorProxy. Its pods run the operator's image and need no extra permissions, but the cluster needs to reach the Tor network. Helm deletes the test's resources when it passes.
+The cluster needs to reach the Tor network, and the test takes a few minutes. It publishes the operator's HTTP port at a new onion address with a TorIngress, and requests it through a TorProxy. Helm deletes the test's resources when it passes.
 
-A new address usually answers within 2 minutes. Each request keeps trying for `tests.timeoutSeconds`, 270 by default; to give it longer, raise that value and pass a longer `--timeout` to `helm test`. When a request fails, its pod's log says which step failed:
+When it fails, the pod's log says which step failed:
 
 ```shell
 kubectl logs --namespace tor-operator tor-operator-test-tor-connection-socks
 ```
 
-Set `tests.extended: true` to also wait, before the requests, for the test's OnionKey, TorIngress and TorProxy to report Ready. A failure then names the resource and its `Ready` message, in the log of `tor-operator-test-ready`. It adds a ServiceAccount, and a Role that can only `get` those three resources by name, which Helm deletes with the rest of the test.
-
-Where pods need placing or sizing, set `tests.nodeSelector`, `tests.tolerations`, `tests.affinity` and `tests.resources`. They apply to the test's pods and to the pods its TorIngress and TorProxy create. `tests.resources` requests 100m of CPU by default, which the test's autoscalers measure against.
+If a new address needs longer to become reachable on your cluster, raise `tests.timeoutSeconds` and `helm test --timeout` together. Set `tests.extended: true` to also check that the resources report Ready. The other `tests.*` [values](#values) place and size the test's pods.
 
 ## Uninstall
 

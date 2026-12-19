@@ -29,9 +29,7 @@ A resource is in one of four outcomes, and each reason belongs to exactly one of
 
 ## More than one problem
 
-The conditions report the most severe problem: Stalled, then Blocked, then Progressing. Between problems of the same severity, problems with the resource's inputs, its spec and the resources it references, come first. The message starts with that problem and lists the others after `Also:`.
-
-For example, an OnionService whose OnionKey was deleted, and whose torrc template was then made invalid:
+The conditions report the most severe problem: Stalled, then Blocked, then Progressing. Between problems of the same severity, one in the spec or in a resource it references comes first. The message lists the others after `Also:`.
 
 ```yaml
 status:
@@ -46,12 +44,7 @@ status:
       observedGeneration: 2
     - type: Stalled
       status: "True"
-      reason: TorrcTemplateInvalid
-      message: >-
-        The torrc template is invalid: template has no line consisting only of
-        %{generated}. Also: OnionKey "web-key" was not found. Deployment "web" is
-        still serving the previous configuration.
-      observedGeneration: 2
+      # reason, message and observedGeneration as in Ready
   hostname: example.onion
   observedGeneration: 2
 ```

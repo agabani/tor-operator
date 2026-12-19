@@ -28,18 +28,13 @@ Every `OTEL_*` option, such as per-signal endpoints, headers and compression, is
 | `tor_operator_reconciliations_total`       | counter   | `controller`                                  | The total number of reconciliations.               |
 | `tor_operator_resource_condition`          | gauge     | `kind`, `name`, `namespace`, `status`, `type` | The conditions currently present on each resource. |
 
-`controller` is one of `onion-balance`, `onion-key`, `onion-service`, `tor-ingress` or `tor-proxy`.
+`controller` is one of `onion-balance`, `onion-key`, `onion-service`, `tor-ingress` or `tor-proxy`. Your metrics backend may add a suffix, such as `_total`, to these names.
 
 ### Resource conditions
 
-`tor_operator_resource_condition` has the value `1` for each condition currently present on each `OnionBalance`, `OnionKey`, `OnionService`, `TorIngress` and `TorProxy`:
+`tor_operator_resource_condition` has the value `1` for each [condition](status_conditions.md) a resource has: `Ready`, and `Reconciling` or `Stalled` when present. The reason is not an attribute; it is in the resource's status and events.
 
-- `type` is `Ready`, `Reconciling` or `Stalled`, and `status` is `True`, `False` or `Unknown`.
-- Each resource has at most two series: `Ready`, plus `Reconciling` or `Stalled` when present.
-- It is read from the operator's cache, so it makes no extra Kubernetes API requests, and the series of a deleted resource stop.
-- The condition's reason is not an attribute. It is in the resource's status and in its events.
-
-Example alerts, in PromQL for an OTLP to Prometheus-compatible backend:
+Example alerts, for Prometheus:
 
 ```yaml
 - alert: TorResourceStalled
@@ -49,17 +44,3 @@ Example alerts, in PromQL for an OTLP to Prometheus-compatible backend:
   expr: tor_operator_resource_condition{type="Ready", status="False"} == 1
   for: 10m
 ```
-
-## Screenshots
-
-### Logs
-
-![logs](opentelemetry_logs.png)
-
-### Metrics
-
-![metrics](opentelemetry_metrics.png)
-
-### Tracing
-
-![tracing](opentelemetry_tracing.png)

@@ -14,24 +14,6 @@ env:
     value: info
 ```
 
-It takes a level, or a level per module, in [this syntax](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#example-syntax).
+It takes a level, such as `debug`, or a level per module, such as `trace,hyper=debug`, in [this syntax](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#example-syntax).
 
 Tor's own logs are in each resource's pods: `kubectl logs deployment/<name> -c tor`.
-
-## Examples
-
-### Default
-
-```text
-RUST_LOG=info
-```
-
-![logs](./logs.svg)
-
-### Per Module
-
-```text
-RUST_LOG=trace,hyper=debug
-```
-
-![logs per module](./logs_per_module.svg)

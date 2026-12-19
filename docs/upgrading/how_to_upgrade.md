@@ -17,7 +17,7 @@ Pass the same values, with `-f` or `--set`, as when you installed it. `helm list
 
 ## Custom resource definitions you manage yourself
 
-If you install the chart with `customResourceDefinition.create: false`, or install the operator without the chart, apply the new version's custom resource definitions before you upgrade the operator:
+This is only for installs with `customResourceDefinition.create: false`, or without the chart. Apply the new version's custom resource definitions before you upgrade the operator:
 
 ```shell
 docker run --rm ghcr.io/agabani/tor-operator:<version> crd generate \
@@ -26,7 +26,7 @@ docker run --rm ghcr.io/agabani/tor-operator:<version> crd generate \
 
 `--server-side` is needed because the definitions are too large for the annotation that a client-side `kubectl apply` keeps. If you created them with `kubectl create` or another tool, kubectl reports a conflict with that tool the first time: add `--force-conflicts` once.
 
-The old operator keeps working with the new definitions while you upgrade it. The other way round does not: Kubernetes drops fields that the old definitions don't have, with only a warning in the operator's log. The new operator's status then misses fields such as `status.observedGeneration`, the new printer columns don't show, and `kubectl apply` rejects a resource that sets a new field with `unknown field`.
+The order matters: the old operator works with the new definitions, but the new operator does not work properly with the old ones, because Kubernetes drops the fields they don't have.
 
 ## Restarts
 
