@@ -47,6 +47,44 @@ pub(crate) fn assert_pod_consistent(
     }
 }
 
+/// Panics, naming the setting, unless the pod meets the `restricted` Pod Security Standard, and
+/// every container has a read-only root.
+pub(crate) fn assert_pod_hardened(pod: &PodSpec) {
+    let context = pod.security_context.clone().unwrap_or_default();
+    assert_eq!(context.run_as_non_root, Some(true), "runAsNonRoot");
+    assert_eq!(
+        context.seccomp_profile.map(|profile| profile.type_),
+        Some("RuntimeDefault".to_string()),
+        "seccompProfile"
+    );
+
+    let containers = pod
+        .containers
+        .iter()
+        .chain(pod.init_containers.iter().flatten());
+    for container in containers {
+        let name = &container.name;
+        let context = container.security_context.clone().unwrap_or_default();
+        assert_eq!(
+            context.allow_privilege_escalation,
+            Some(false),
+            "{name}: allowPrivilegeEscalation"
+        );
+        assert_eq!(
+            context
+                .capabilities
+                .and_then(|capabilities| capabilities.drop),
+            Some(vec!["ALL".to_string()]),
+            "{name}: capabilities"
+        );
+        assert_eq!(
+            context.read_only_root_filesystem,
+            Some(true),
+            "{name}: readOnlyRootFilesystem"
+        );
+    }
+}
+
 fn assert_path_writable(container: &Container, path: &str) {
     let mount = container
         .volume_mounts

@@ -347,7 +347,8 @@ mod tests {
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            assert_pod_consistent, tor_container_liveness_probe, tor_container_readiness_probe,
+            assert_pod_consistent, assert_pod_hardened, tor_container_liveness_probe,
+            tor_container_readiness_probe,
         },
     };
 
@@ -650,6 +651,33 @@ SocksPolicy accept *
                 Some(tor_container_readiness_probe(None))
             )
         );
+    }
+
+    #[test]
+    fn generate_deployment_default_returns_hardened_pod() {
+        // Arrange
+        let object = &TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                namespace: Some("n".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        )
+        .unwrap();
+
+        // Assert
+        assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
     }
 
     #[test]

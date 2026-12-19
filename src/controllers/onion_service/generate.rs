@@ -260,7 +260,8 @@ mod tests {
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            assert_pod_consistent, tor_container_liveness_probe, tor_container_readiness_probe,
+            assert_pod_consistent, assert_pod_hardened, tor_container_liveness_probe,
+            tor_container_readiness_probe,
         },
         tor::Hostname,
     };
@@ -790,6 +791,39 @@ HiddenServiceMaxStreams 32",
             &[&config_map],
             &[&secret],
         );
+    }
+
+    #[test]
+    fn generate_deployment_default_returns_hardened_pod() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &OnionService {
+            metadata: metadata.clone(),
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        )
+        .unwrap();
+
+        // Assert
+        assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
     }
 
     #[test]
