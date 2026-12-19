@@ -103,7 +103,7 @@ Adds your own containers to each pod: here a container that can control tor over
 
 ### Deployment
 
-Sets the pods' `securityContext` in the Deployments that the operator creates, for the OnionBalance and the OnionServices. Each `deployment` also takes `affinity`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+Sets the pods' `securityContext` in the Deployments that the operator creates, for the OnionBalance and the OnionServices. Each `deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
 
 ```yaml
 # onionkey.yaml

@@ -57,7 +57,7 @@ pub(crate) use labels::Labels;
 pub(crate) use object::Object;
 pub(crate) use owned_watcher_config::owned_watcher_config;
 #[cfg(test)]
-pub(crate) use pod_check::assert_pod_consistent;
+pub(crate) use pod_check::{assert_pod_consistent, assert_pod_hardened};
 pub(crate) use pod_security_context::pod_security_context;
 pub(crate) use publish_event::publish_event;
 pub(crate) use readiness::{Readiness, readiness};
