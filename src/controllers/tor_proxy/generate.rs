@@ -254,104 +254,6 @@ mod tests {
         },
     };
 
-    #[test]
-    fn config_http_tunnel() {
-        let object = &TorProxy {
-            spec: TorProxySpec {
-                service: TorProxySpecService {
-                    ports: vec![TorProxySpecServicePort {
-                        name: "http-tunnel".to_string(),
-                        port: 1080,
-                        protocol: TorProxySpecServicePortProtocol::HttpTunnel,
-                    }],
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-HTTPTunnelPort 0.0.0.0:1080
-SocksPort 0",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_socks() {
-        let object = &TorProxy {
-            spec: TorProxySpec {
-                service: TorProxySpecService {
-                    ports: vec![TorProxySpecServicePort {
-                        name: "socks".to_string(),
-                        port: 9050,
-                        protocol: TorProxySpecServicePortProtocol::Socks,
-                    }],
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0.0.0.0:9050",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_template_placeholder() {
-        let object = &TorProxy {
-            spec: TorProxySpec {
-                service: TorProxySpecService {
-                    ports: vec![TorProxySpecServicePort {
-                        name: "socks".to_string(),
-                        port: 9050,
-                        protocol: TorProxySpecServicePortProtocol::Socks,
-                    }],
-                    ..Default::default()
-                },
-                torrc: Some(TorrcSettings {
-                    template: Some(
-                        "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSocksPolicy accept *\n"
-                            .into(),
-                    ),
-                    template_engine: TorrcTemplateEngine::Placeholder,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0.0.0.0:9050
-SocksPolicy accept *
-",
-            torrc.to_string()
-        );
-    }
-
     fn config() -> Config {
         Config {
             tor_image: ImageConfig {
@@ -655,6 +557,113 @@ SocksPolicy accept *
         assert_eq!(
             actual,
             vec!["HTTPTunnelPort 0.0.0.0:1080", "SocksPort 0.0.0.0:9050"]
+        );
+    }
+
+    #[test]
+    fn generate_torrc_http_tunnel_port_returns_http_tunnel_only() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![TorProxySpecServicePort {
+                        name: "http-tunnel".to_string(),
+                        port: 1080,
+                        protocol: TorProxySpecServicePortProtocol::HttpTunnel,
+                    }],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+HTTPTunnelPort 0.0.0.0:1080
+SocksPort 0"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_placeholder_template_returns_rendered() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![TorProxySpecServicePort {
+                        name: "socks".to_string(),
+                        port: 9050,
+                        protocol: TorProxySpecServicePortProtocol::Socks,
+                    }],
+                    ..Default::default()
+                },
+                torrc: Some(TorrcSettings {
+                    template: Some(
+                        "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSocksPolicy accept *\n"
+                            .into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0.0.0.0:9050
+SocksPolicy accept *
+"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_socks_port_returns_socks_only() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![TorProxySpecServicePort {
+                        name: "socks".to_string(),
+                        port: 9050,
+                        protocol: TorProxySpecServicePortProtocol::Socks,
+                    }],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0.0.0.0:9050"
         );
     }
 }

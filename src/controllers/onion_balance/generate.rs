@@ -206,8 +206,26 @@ mod tests {
         },
     };
 
+    fn config() -> Config {
+        Config {
+            onion_balance_image: ImageConfig {
+                pull_policy: "onion-balance-pull-policy".into(),
+                uri: "onion-balance:tag".into(),
+            },
+            tor_image: ImageConfig {
+                pull_policy: "tor-pull-policy".into(),
+                uri: "tor:tag".into(),
+            },
+            tor_operator_image: ImageConfig {
+                pull_policy: "tor-operator-pull-policy".into(),
+                uri: "tor-operator:tag".into(),
+            },
+        }
+    }
+
     #[test]
-    fn config_default() {
+    fn generate_config_yaml_onion_services_returns_an_instance_each() {
+        // Arrange
         let object = OnionBalance {
             spec: OnionBalanceSpec {
                 onion_services: vec![
@@ -232,9 +250,12 @@ mod tests {
             ..Default::default()
         };
 
-        let config_yaml = generate_config_yaml(&object);
+        // Act
+        let actual = generate_config_yaml(&object).to_string();
 
+        // Assert
         assert_eq!(
+            actual,
             r"services:
 - instances:
   - address: hostname1.onion
@@ -244,67 +265,8 @@ mod tests {
   - address: hostname3.onion
     name: hostname3.onion
   key: ${TOR_TMP_DIR}/var/lib/tor/hidden_service/hs_ed25519_secret_key
-",
-            config_yaml.to_string()
+"
         );
-
-        let torrc = generate_torrc(&object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_template_placeholder() {
-        let object = OnionBalance {
-            spec: OnionBalanceSpec {
-                torrc: Some(TorrcSettings {
-                    template: Some(
-                        "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSafeLogging 1\n".into(),
-                    ),
-                    template_engine: TorrcTemplateEngine::Placeholder,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(&object).unwrap();
-
-        assert_eq!(
-            r"MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-SafeLogging 1
-",
-            torrc.to_string()
-        );
-    }
-
-    fn config() -> Config {
-        Config {
-            onion_balance_image: ImageConfig {
-                pull_policy: "onion-balance-pull-policy".into(),
-                uri: "onion-balance:tag".into(),
-            },
-            tor_image: ImageConfig {
-                pull_policy: "tor-pull-policy".into(),
-                uri: "tor:tag".into(),
-            },
-            tor_operator_image: ImageConfig {
-                pull_policy: "tor-operator-pull-policy".into(),
-                uri: "tor-operator:tag".into(),
-            },
-        }
     }
 
     #[test]
@@ -449,5 +411,57 @@ SafeLogging 1
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
+    }
+
+    #[test]
+    fn generate_torrc_default_returns_no_socks_port() {
+        // Arrange
+        let object = OnionBalance::default();
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_placeholder_template_returns_rendered() {
+        // Arrange
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                torrc: Some(TorrcSettings {
+                    template: Some(
+                        "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSafeLogging 1\n".into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"MetricsPort ${TOR_METRIC_PORT}
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+SafeLogging 1
+"
+        );
     }
 }

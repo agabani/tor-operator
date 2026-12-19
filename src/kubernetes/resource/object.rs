@@ -168,43 +168,47 @@ fn nullify_removed(mut patch: serde_json::Value, stored: &serde_json::Value) -> 
 mod tests {
     use serde_json::json;
 
+    use super::*;
+
     #[test]
-    fn nullify_removed() {
+    fn nullify_removed_missing_fields_returns_null_for_them() {
+        // Arrange
         let stored = json!({
             "conditions": [{ "type": "Service" }, { "type": "Initialized" }],
             "hostname": "hostname",
             "replicas": 3,
             "summary": { "Initialized": "Initialized", "Service": "Ready" },
         });
-
         let patch = json!({
             "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
             "replicas": 3,
             "summary": { "Initialized": "PortNotFound", "Port": "NotFound" },
         });
 
+        // Act
+        let actual = nullify_removed(patch, &stored);
+
+        // Assert
         assert_eq!(
+            actual,
             json!({
                 "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
                 "hostname": null,
                 "replicas": 3,
                 "summary": { "Initialized": "PortNotFound", "Port": "NotFound", "Service": null },
-            }),
-            super::nullify_removed(patch, &stored)
+            })
         );
     }
 
     #[test]
-    fn nullify_removed_stored_null() {
-        let patch = json!({
-            "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
-            "replicas": 3,
-            "summary": { "Initialized": "PortNotFound", "Port": "NotFound" },
-        });
+    fn nullify_removed_nothing_stored_returns_the_patch() {
+        // Arrange
+        let patch = json!({ "replicas": 3, "summary": { "Port": "NotFound" } });
 
-        assert_eq!(
-            patch.clone(),
-            super::nullify_removed(patch, &json!(None::<()>))
-        );
+        // Act
+        let actual = nullify_removed(patch.clone(), &json!(null));
+
+        // Assert
+        assert_eq!(actual, patch);
     }
 }

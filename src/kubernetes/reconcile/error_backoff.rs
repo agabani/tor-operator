@@ -97,33 +97,45 @@ mod tests {
     }
 
     #[test]
-    fn delay_doubles_per_failure_then_caps_at_max() {
+    fn next_delay_after_reset_returns_base() {
+        // Arrange
         let backoff = ErrorBackoff::default();
-        let r = test_resource("uid-1".to_string());
-        for expected in [5, 10, 20, 40, 80, 160] {
-            assert_eq!(backoff.next_delay(&r), Duration::from_secs(expected));
-        }
-        for _ in 0..10 {
-            assert_eq!(backoff.next_delay(&r), MAX_DELAY);
-        }
+        let resource = test_resource("uid-1".to_string());
+        backoff.next_delay(&resource);
+        backoff.reset(&resource);
+
+        // Act
+        let actual = backoff.next_delay(&resource);
+
+        // Assert
+        assert_eq!(actual, Duration::from_secs(5));
     }
 
     #[test]
-    fn recovery_resets_delay_to_base() {
+    fn next_delay_missing_uid_returns_base() {
+        // Arrange
         let backoff = ErrorBackoff::default();
-        let r = test_resource("uid-1".to_string());
-        for _ in 0..8 {
-            backoff.next_delay(&r);
-        }
-        backoff.reset(&r);
-        assert_eq!(backoff.next_delay(&r), Duration::from_secs(5));
+        let resource = ConfigMap::default();
+        backoff.next_delay(&resource);
+
+        // Act
+        let actual = backoff.next_delay(&resource);
+
+        // Assert
+        assert_eq!(actual, Duration::from_secs(5));
     }
 
     #[test]
-    fn missing_uid_returns_base_delay() {
+    fn next_delay_repeated_failures_returns_doubled_up_to_max() {
+        // Arrange
         let backoff = ErrorBackoff::default();
-        let r = ConfigMap::default();
-        assert_eq!(backoff.next_delay(&r), BASE_DELAY);
+        let resource = test_resource("uid-1".to_string());
+
+        // Act
+        let actual = [(); 8].map(|()| backoff.next_delay(&resource).as_secs());
+
+        // Assert
+        assert_eq!(actual, [5, 10, 20, 40, 80, 160, 300, 300]);
     }
 
     #[test]

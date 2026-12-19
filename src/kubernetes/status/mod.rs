@@ -320,7 +320,7 @@ fn message(problems: &[Problem], winner: usize, current: &str) -> String {
 mod tests {
     use super::*;
 
-    /// Every reason, in declaration order, so that `reasons_follow_declaration_order` catches one
+    /// Every reason, in declaration order, so that `reason_declaration_order_returns_every_reason` catches one
     /// that is missing, unless it is the last.
     const REASONS: &[Reason] = &[
         Reason::OnionBalancePending,
@@ -435,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn conditions_most_severe_problem_wins_and_others_are_listed() {
+    fn conditions_several_problems_returns_the_most_severe_with_the_others_listed() {
         // Arrange
         let problems = [
             Problem::new(Reason::OnionKeyNotFound, "Key missing."),
@@ -503,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn conditions_tie_goes_to_the_first_problem() {
+    fn conditions_equally_severe_problems_returns_the_first() {
         // Arrange
         let problems = [
             Problem::new(Reason::OnionKeyNotFound, "First."),
@@ -529,7 +529,7 @@ mod tests {
     }
 
     #[test]
-    fn reasons_follow_declaration_order() {
+    fn reason_declaration_order_returns_every_reason() {
         // Arrange
         let reasons = REASONS;
 
@@ -544,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn reason_as_str_is_the_variant_name() {
+    fn reason_as_str_returns_the_variant_name() {
         // Arrange
         let reasons = REASONS;
 

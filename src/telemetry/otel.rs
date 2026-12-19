@@ -246,7 +246,7 @@ impl<'a> OtlpOptions<'a> {
 
 /// One signal's OTLP exporter settings: each is the signal's own option when
 /// set, otherwise the shared one.
-#[derive(Debug)]
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct OtlpSettings<'a> {
     compression: Option<OtlpCompression>,
     endpoint: String,
@@ -489,57 +489,44 @@ mod tests {
     }
 
     #[test]
-    fn grpc_tls_config_http() {
+    fn grpc_tls_config_http_returns_none() {
+        // Act
         let actual = grpc_tls_config("http://localhost:4317");
 
+        // Assert
         assert!(actual.is_none());
     }
 
     #[test]
-    fn grpc_tls_config_https() {
-        let actual = grpc_tls_config("https://localhost:4317");
+    fn grpc_tls_config_https_in_any_case_returns_config() {
+        // Arrange
+        let endpoints = ["https://localhost:4317", "HTTPS://localhost:4317"];
 
-        assert!(actual.is_some());
+        // Act
+        let actual = endpoints.map(|endpoint| grpc_tls_config(endpoint).is_some());
 
-        let actual = grpc_tls_config("HTTPS://localhost:4317");
-
-        assert!(actual.is_some());
+        // Assert
+        assert_eq!(actual, [true, true]);
     }
 
     #[test]
-    fn otlp_settings_from_args_logs_returns_the_logs_options() {
+    fn otlp_settings_from_args_each_signal_returns_its_own_options() {
         // Arrange
         let args = otlp_args("grpc", "http://collector:4317");
 
         // Act
-        let actual = OtlpSettings::from_args(&args, Signal::Logs).unwrap();
+        let actual = [Signal::Logs, Signal::Metrics, Signal::Traces]
+            .map(|signal| OtlpSettings::from_args(&args, signal).unwrap().endpoint);
 
         // Assert
-        assert_eq!(actual.endpoint, "http://collector:4317/logs");
-    }
-
-    #[test]
-    fn otlp_settings_from_args_metrics_returns_the_metrics_options() {
-        // Arrange
-        let args = otlp_args("grpc", "http://collector:4317");
-
-        // Act
-        let actual = OtlpSettings::from_args(&args, Signal::Metrics).unwrap();
-
-        // Assert
-        assert_eq!(actual.endpoint, "http://collector:4317/metrics");
-    }
-
-    #[test]
-    fn otlp_settings_from_args_traces_returns_the_traces_options() {
-        // Arrange
-        let args = otlp_args("grpc", "http://collector:4317");
-
-        // Act
-        let actual = OtlpSettings::from_args(&args, Signal::Traces).unwrap();
-
-        // Assert
-        assert_eq!(actual.endpoint, "http://collector:4317/traces");
+        assert_eq!(
+            actual,
+            [
+                "http://collector:4317/logs",
+                "http://collector:4317/metrics",
+                "http://collector:4317/traces",
+            ]
+        );
     }
 
     #[test]
@@ -620,11 +607,16 @@ mod tests {
         let actual = OtlpSettings::new(Signal::Metrics, own, shared).unwrap();
 
         // Assert
-        assert_eq!(actual.compression, Some(OtlpCompression::Zstd));
-        assert_eq!(actual.endpoint, "http://own:4317");
-        assert_eq!(actual.headers, Some("own=1"));
-        assert_eq!(actual.protocol, OtlpProtocol::Grpc);
-        assert_eq!(actual.timeout, Duration::from_millis(1));
+        assert_eq!(
+            actual,
+            OtlpSettings {
+                compression: Some(OtlpCompression::Zstd),
+                endpoint: "http://own:4317".into(),
+                headers: Some("own=1"),
+                protocol: OtlpProtocol::Grpc,
+                timeout: Duration::from_millis(1),
+            }
+        );
     }
 
     #[test]
@@ -685,35 +677,44 @@ mod tests {
         let actual = OtlpSettings::new(Signal::Traces, OtlpOptions::default(), shared).unwrap();
 
         // Assert
-        assert_eq!(actual.compression, Some(OtlpCompression::Gzip));
-        assert_eq!(actual.endpoint, "http://shared:4318/v1/traces");
-        assert_eq!(actual.headers, Some("shared=1"));
-        assert_eq!(actual.protocol, OtlpProtocol::HttpJson);
-        assert_eq!(actual.timeout, Duration::from_millis(2));
+        assert_eq!(
+            actual,
+            OtlpSettings {
+                compression: Some(OtlpCompression::Gzip),
+                endpoint: "http://shared:4318/v1/traces".into(),
+                headers: Some("shared=1"),
+                protocol: OtlpProtocol::HttpJson,
+                timeout: Duration::from_millis(2),
+            }
+        );
     }
 
     #[test]
-    fn parse_headers_hashmap_some() {
-        let headers = Some("key1=value1,key2=value2,key3=");
+    fn parse_headers_hashmap_pairs_returns_each_header() {
+        // Act
+        let actual = parse_headers_hashmap(Some("key1=value1,key2=value2,key3="));
 
-        let actual = parse_headers_hashmap(headers);
-
-        assert_eq!(actual.len(), 3);
-        assert_eq!(actual.get("key1").unwrap(), "value1");
-        assert_eq!(actual.get("key2").unwrap(), "value2");
-        assert_eq!(actual.get("key3").unwrap(), "");
+        // Assert
+        assert_eq!(
+            actual,
+            HashMap::from([
+                ("key1".into(), "value1".into()),
+                ("key2".into(), "value2".into()),
+                ("key3".into(), String::new()),
+            ])
+        );
     }
 
     #[test]
-    fn parse_headers_metadata_map_some() {
-        let headers = Some("key1=value1,key2=value2,key3=");
+    fn parse_headers_metadata_map_pairs_returns_each_header() {
+        // Act
+        let actual = parse_headers_metadata_map(Some("key1=value1,key2=value2,key3="));
 
-        let actual = parse_headers_metadata_map(headers);
-
-        assert_eq!(actual.len(), 3);
-        assert_eq!(actual.get("key1").unwrap(), "value1");
-        assert_eq!(actual.get("key2").unwrap(), "value2");
-        assert_eq!(actual.get("key3").unwrap(), "");
+        // Assert
+        assert_eq!(
+            ["key1", "key2", "key3"].map(|key| actual.get(key).unwrap()),
+            ["value1", "value2", ""]
+        );
     }
 
     #[test]

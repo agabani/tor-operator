@@ -210,156 +210,6 @@ mod tests {
         tor::Hostname,
     };
 
-    #[test]
-    fn config_default() {
-        let object = &OnionService {
-            spec: OnionServiceSpec {
-                ports: vec![
-                    OnionServiceSpecHiddenServicePort {
-                        target: "example:80".into(),
-                        virtport: 80,
-                    },
-                    OnionServiceSpecHiddenServicePort {
-                        target: "example:443".into(),
-                        virtport: 443,
-                    },
-                ],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let ob_config = generate_ob_config(object);
-
-        assert!(ob_config.is_none());
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServicePort 80 example:80
-HiddenServicePort 443 example:443",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_template_socks_port() {
-        let object = OnionService {
-            spec: OnionServiceSpec {
-                ports: vec![OnionServiceSpecHiddenServicePort {
-                    target: "example:80".into(),
-                    virtport: 80,
-                }],
-                torrc: Some(TorrcSettings {
-                    template: Some("SocksPort 127.0.0.1:1".into()),
-                    template_engine: TorrcTemplateEngine::Prepend,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(&object).unwrap();
-
-        assert_eq!(
-            r"SocksPort 127.0.0.1:1
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServicePort 80 example:80",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_template_placeholder() {
-        let object = &OnionService {
-            spec: OnionServiceSpec {
-                ports: vec![OnionServiceSpecHiddenServicePort {
-                    target: "example:80".into(),
-                    virtport: 80,
-                }],
-                torrc: Some(TorrcSettings {
-                    template: Some(
-                        "SafeLogging 1\n%{generated}\nHiddenServiceExportCircuitID haproxy\n"
-                            .into(),
-                    ),
-                    template_engine: TorrcTemplateEngine::Placeholder,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"SafeLogging 1
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServicePort 80 example:80
-HiddenServiceExportCircuitID haproxy
-",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_onion_balance() {
-        let object = &OnionService {
-            spec: OnionServiceSpec {
-                onion_balance: Some(OnionServiceSpecOnionBalance {
-                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: Hostname::new("hostname.onion".into()),
-                    },
-                }),
-                ports: vec![
-                    OnionServiceSpecHiddenServicePort {
-                        target: "example:80".into(),
-                        virtport: 80,
-                    },
-                    OnionServiceSpecHiddenServicePort {
-                        target: "example:443".into(),
-                        virtport: 443,
-                    },
-                ],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let ob_config = generate_ob_config(object).unwrap();
-
-        assert_eq!("MasterOnionAddress hostname.onion", ob_config.to_string());
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServiceOnionbalanceInstance 1
-HiddenServicePort 80 example:80
-HiddenServicePort 443 example:443",
-            torrc.to_string()
-        );
-    }
-
     fn config() -> Config {
         Config {
             tor_image: ImageConfig {
@@ -683,5 +533,193 @@ HiddenServicePort 443 example:443",
         // Assert
         let pod = actual.spec.unwrap().template.spec.unwrap();
         assert_eq!(pod.termination_grace_period_seconds, Some(150));
+    }
+
+    #[test]
+    fn generate_ob_config_default_returns_none() {
+        // Arrange
+        let object = OnionService::default();
+
+        // Act
+        let actual = generate_ob_config(&object);
+
+        // Assert
+        assert!(actual.is_none());
+    }
+
+    #[test]
+    fn generate_ob_config_onion_balanced_returns_master_onion_address() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: Hostname::new("hostname.onion".into()),
+                    },
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_ob_config(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(actual, "MasterOnionAddress hostname.onion");
+    }
+
+    #[test]
+    fn generate_torrc_onion_balanced_returns_instance_option() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: Hostname::new("hostname.onion".into()),
+                    },
+                }),
+                ports: vec![
+                    OnionServiceSpecHiddenServicePort {
+                        target: "example:80".into(),
+                        virtport: 80,
+                    },
+                    OnionServiceSpecHiddenServicePort {
+                        target: "example:443".into(),
+                        virtport: 443,
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServiceOnionbalanceInstance 1
+HiddenServicePort 80 example:80
+HiddenServicePort 443 example:443"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_placeholder_template_returns_rendered() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(TorrcSettings {
+                    template: Some(
+                        "SafeLogging 1\n%{generated}\nHiddenServiceExportCircuitID haproxy\n"
+                            .into(),
+                    ),
+                    template_engine: TorrcTemplateEngine::Placeholder,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"SafeLogging 1
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80
+HiddenServiceExportCircuitID haproxy
+"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_ports_returns_hidden_service_ports() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![
+                    OnionServiceSpecHiddenServicePort {
+                        target: "example:80".into(),
+                        virtport: 80,
+                    },
+                    OnionServiceSpecHiddenServicePort {
+                        target: "example:443".into(),
+                        virtport: 443,
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80
+HiddenServicePort 443 example:443"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_template_socks_port_returns_default_omitted() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                ports: vec![OnionServiceSpecHiddenServicePort {
+                    target: "example:80".into(),
+                    virtport: 80,
+                }],
+                torrc: Some(TorrcSettings {
+                    template: Some("SocksPort 127.0.0.1:1".into()),
+                    template_engine: TorrcTemplateEngine::Prepend,
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"SocksPort 127.0.0.1:1
+DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
+HiddenServicePort 80 example:80"
+        );
     }
 }
