@@ -256,10 +256,10 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::onion_service::{
-            controller::ImageConfig,
-            crd::{OnionServiceSpec, OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionKey},
+        controllers::onion_service::crd::{
+            OnionServiceSpec, OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionKey,
         },
+        kubernetes::ImageConfig,
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };

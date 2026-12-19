@@ -12,6 +12,7 @@ mod error_backoff;
 mod error_message;
 mod error_policy;
 mod failure;
+mod image_config;
 mod labels;
 mod object;
 mod owned_watcher_config;
@@ -28,10 +29,12 @@ mod selector_labels;
 mod status;
 mod subset;
 mod tor;
+mod tor_container;
 mod tor_container_probe;
 mod tor_env;
 mod truncate;
 mod vec_get_or_insert;
+mod volumes;
 mod workload_settings;
 
 pub(crate) use annotation::Annotation;
@@ -40,12 +43,13 @@ pub(crate) use api::Api;
 #[cfg(test)]
 pub(crate) use api_server::{ApiServer, ready_condition};
 pub(crate) use conditions_ext::ConditionsExt;
-pub(crate) use container_security_context::container_security_context;
+pub(crate) use container_security_context::secure_containers;
 pub(crate) use context::Context;
 pub(crate) use deployment_outcome::deployment_outcome;
 pub(crate) use error_backoff::ErrorBackoff;
 pub(crate) use error_policy::error_policy;
 pub(crate) use failure::Failure;
+pub(crate) use image_config::ImageConfig;
 pub(crate) use labels::Labels;
 pub(crate) use object::Object;
 pub(crate) use owned_watcher_config::owned_watcher_config;
@@ -61,7 +65,11 @@ pub(crate) use selector_labels::SelectorLabels;
 pub(crate) use status::{Problem, READY, Reason, STALLED, conditions};
 pub(crate) use subset::Subset;
 pub(crate) use tor::{Torrc, TorrcTemplateEngine};
+pub(crate) use tor_container::{
+    HIDDEN_SERVICE_FILES, HIDDEN_SERVICE_SETUP, tor_container, tor_operator_init_containers,
+};
 pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub(crate) use tor_env::tor_env;
 pub(crate) use vec_get_or_insert::vec_get_or_insert;
+pub(crate) use volumes::{config_map_volume, empty_dir_volume, secret_volume, volume_mount};
 pub(crate) use workload_settings::{ConfigMapSettings, DeploymentSettings};

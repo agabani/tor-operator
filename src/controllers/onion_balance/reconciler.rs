@@ -258,13 +258,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::onion_balance::{
-            controller::ImageConfig,
-            crd::{
-                OnionBalanceSpec, OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
-                OnionBalanceSpecOnionServiceOnionKey,
-            },
+        controllers::onion_balance::crd::{
+            OnionBalanceSpec, OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
+            OnionBalanceSpecOnionServiceOnionKey,
         },
+        kubernetes::ImageConfig,
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };

@@ -13,18 +13,13 @@ use kube::{
 use super::{crd::OnionService, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
-    kubernetes::{self, ErrorBackoff, error_policy, owned_watcher_config},
+    kubernetes::{self, ErrorBackoff, ImageConfig, error_policy, owned_watcher_config},
     telemetry::metrics::Metrics,
 };
 
 pub struct Config {
     pub tor_image: ImageConfig,
     pub tor_operator_image: ImageConfig,
-}
-
-pub struct ImageConfig {
-    pub pull_policy: String,
-    pub uri: String,
 }
 
 pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {

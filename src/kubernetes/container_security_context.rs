@@ -1,7 +1,7 @@
-use k8s_openapi::api::core::v1::SecurityContext;
+use k8s_openapi::api::core::v1::{Container, SecurityContext};
 
 #[must_use]
-pub(crate) fn container_security_context(value: Option<SecurityContext>) -> SecurityContext {
+fn container_security_context(value: Option<SecurityContext>) -> SecurityContext {
     let mut value = value.unwrap_or_default();
 
     if value.allow_privilege_escalation.is_none() {
@@ -15,6 +15,15 @@ pub(crate) fn container_security_context(value: Option<SecurityContext>) -> Secu
     }
 
     value
+}
+
+/// Fills in the unset security settings of each container.
+pub(crate) fn secure_containers(containers: &mut [Container]) {
+    for container in containers {
+        container.security_context = Some(container_security_context(
+            container.security_context.take(),
+        ));
+    }
 }
 
 #[cfg(test)]

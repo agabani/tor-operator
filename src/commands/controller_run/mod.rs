@@ -5,6 +5,7 @@ use opentelemetry_sdk::metrics::SdkMeterProvider;
 
 use crate::{
     controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy},
+    kubernetes::ImageConfig,
     telemetry::metrics::Metrics,
 };
 
@@ -123,15 +124,15 @@ pub async fn run(
     let client = kube::Client::try_default().await?;
 
     let onion_balance_config = onion_balance::Config {
-        onion_balance_image: onion_balance::ImageConfig {
+        onion_balance_image: ImageConfig {
             pull_policy: args.onion_balance_image_pull_policy.clone(),
             uri: args.onion_balance_image_uri(),
         },
-        tor_image: onion_balance::ImageConfig {
+        tor_image: ImageConfig {
             pull_policy: args.tor_image_pull_policy.clone(),
             uri: args.tor_image_uri(),
         },
-        tor_operator_image: onion_balance::ImageConfig {
+        tor_operator_image: ImageConfig {
             pull_policy: args.tor_operator_image_pull_policy.clone(),
             uri: args.tor_operator_image_uri(),
         },
@@ -140,11 +141,11 @@ pub async fn run(
     let onion_key_config = onion_key::Config {};
 
     let onion_service_config = onion_service::Config {
-        tor_image: onion_service::ImageConfig {
+        tor_image: ImageConfig {
             pull_policy: args.tor_image_pull_policy.clone(),
             uri: args.tor_image_uri(),
         },
-        tor_operator_image: onion_service::ImageConfig {
+        tor_operator_image: ImageConfig {
             pull_policy: args.tor_operator_image_pull_policy.clone(),
             uri: args.tor_operator_image_uri(),
         },
@@ -153,11 +154,11 @@ pub async fn run(
     let tor_ingress_config = tor_ingress::Config {};
 
     let tor_proxy_config = tor_proxy::Config {
-        tor_image: tor_proxy::ImageConfig {
+        tor_image: ImageConfig {
             pull_policy: args.tor_image_pull_policy.clone(),
             uri: args.tor_image_uri(),
         },
-        tor_operator_image: tor_proxy::ImageConfig {
+        tor_operator_image: ImageConfig {
             pull_policy: args.tor_operator_image_pull_policy.clone(),
             uri: args.tor_operator_image_uri(),
         },
