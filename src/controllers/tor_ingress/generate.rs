@@ -213,7 +213,7 @@ mod tests {
         controllers::{
             onion_key::OnionKeyStatus,
             tor_ingress::crd::{
-                TorIngressHorizontalPodAutoscaler, TorIngressSpec, TorIngressSpecOnionService,
+                TorIngressSpec, TorIngressSpecHorizontalPodAutoscaler, TorIngressSpecOnionService,
                 TorIngressSpecOnionServiceOnionKey, TorIngressSpecOnionServiceOnionKeySecret,
                 TorIngressSpecOnionServicePort,
             },
@@ -264,7 +264,7 @@ mod tests {
     fn generate_horizontal_pod_autoscaler_spec_returns_it_scaling_the_tor_ingress() {
         // Arrange
         let mut object = tor_ingress();
-        object.spec.horizontal_pod_autoscaler = Some(TorIngressHorizontalPodAutoscaler {
+        object.spec.horizontal_pod_autoscaler = Some(TorIngressSpecHorizontalPodAutoscaler {
             max_replicas: 5,
             ..Default::default()
         });
@@ -292,7 +292,7 @@ mod tests {
     fn generate_horizontal_pod_autoscaler_user_metadata_returns_it() {
         // Arrange
         let user = BTreeMap::from([("team".to_string(), "shop".to_string())]);
-        let autoscaler = TorIngressHorizontalPodAutoscaler {
+        let autoscaler = TorIngressSpecHorizontalPodAutoscaler {
             settings: HorizontalPodAutoscalerSettings {
                 annotations: Some(user.clone()),
                 labels: Some(user.clone()),

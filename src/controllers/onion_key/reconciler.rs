@@ -16,8 +16,8 @@ use super::{
 use crate::{
     Result,
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, ReadyEvent,
-        Resource as KubernetesResource, publish_event,
+        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
+        ReadyEvent, publish_event,
     },
     tor::Hostname,
 };

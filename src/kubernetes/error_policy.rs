@@ -4,7 +4,7 @@ use kube::runtime::controller::Action;
 
 use crate::Error;
 
-use super::{Context, Object, Resource};
+use super::{Context, KubernetesResource, Object};
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -12,7 +12,7 @@ use super::{Context, Object, Resource};
 )]
 pub(crate) fn error_policy<O, C>(object: Arc<O>, error: &Error, ctx: Arc<Context<C>>) -> Action
 where
-    O: Object + Resource,
+    O: Object + KubernetesResource,
 {
     tracing::warn!(error =% error, "failed to reconcile");
     ctx.metrics

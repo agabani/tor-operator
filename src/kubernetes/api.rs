@@ -4,7 +4,7 @@ use kube::core::ObjectList;
 
 use crate::{Error, Result, telemetry::metrics::Metrics};
 
-use super::{Object, Resource, ResourceName, ResourceNameBuf, subset::Subset};
+use super::{KubernetesResource, Object, ResourceName, ResourceNameBuf, subset::Subset};
 
 pub(crate) struct Api<K> {
     api: kube::Api<K>,
@@ -19,7 +19,11 @@ impl<R> Api<R> {
 
 impl<R> Api<R>
 where
-    R: Resource + Clone + std::fmt::Debug + serde::de::DeserializeOwned + serde::Serialize,
+    R: KubernetesResource
+        + Clone
+        + std::fmt::Debug
+        + serde::de::DeserializeOwned
+        + serde::Serialize,
 {
     #[tracing::instrument(skip_all)]
     pub(crate) async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
@@ -38,7 +42,7 @@ where
     #[tracing::instrument(skip_all)]
     pub(crate) async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
-        O: Object + Resource,
+        O: Object + KubernetesResource,
     {
         match object.status() {
             Some(api_status) if status == api_status => {}
@@ -86,7 +90,7 @@ where
     )]
     pub(crate) async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
     where
-        O: Object + Resource,
+        O: Object + KubernetesResource,
     {
         self.metrics.kubernetes_api_usage_count::<R>("list");
         Ok(self.api.list(&object.try_owned_list_params()?).await?)
@@ -100,7 +104,7 @@ where
     )]
     async fn patch<O>(&self, object: &O, resource: &R) -> Result<()>
     where
-        O: Object + Resource,
+        O: Object + KubernetesResource,
     {
         self.metrics.kubernetes_api_usage_count::<R>("patch");
         self.api
@@ -121,7 +125,7 @@ where
     )]
     async fn patch_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
-        O: Object + Resource,
+        O: Object + KubernetesResource,
     {
         self.metrics.kubernetes_api_usage_count::<R>("patch");
         self.api
@@ -137,7 +141,11 @@ where
 
 impl<R> Api<R>
 where
-    R: Resource + Clone + std::fmt::Debug + serde::de::DeserializeOwned + serde::Serialize,
+    R: KubernetesResource
+        + Clone
+        + std::fmt::Debug
+        + serde::de::DeserializeOwned
+        + serde::Serialize,
     R::Spec: Subset,
 {
     /// Applies `resources`, makes `object` their owner, and deletes the others it owns.
@@ -146,7 +154,7 @@ where
     #[tracing::instrument(skip_all)]
     pub(crate) async fn sync<O>(&self, object: &O, resources: Vec<R>) -> Result<Vec<R>>
     where
-        O: Object + Resource,
+        O: Object + KubernetesResource,
     {
         let (applied, others) = self.update(object, resources).await?;
         self.delete_many(object, others).await?;
@@ -157,7 +165,7 @@ where
     #[tracing::instrument(skip_all)]
     pub(crate) async fn update<O>(&self, object: &O, resources: Vec<R>) -> Result<(Vec<R>, Vec<R>)>
     where
-        O: Object + Resource,
+        O: Object + KubernetesResource,
     {
         let resources = resources
             .into_iter()

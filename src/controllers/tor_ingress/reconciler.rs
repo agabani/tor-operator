@@ -23,8 +23,8 @@ use crate::{
         onion_service::OnionService,
     },
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, Problem, ReadyEvent,
-        Resource as KubernetesResource, publish_event,
+        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
+        Problem, ReadyEvent, publish_event,
     },
 };
 

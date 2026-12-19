@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    kubernetes::{Object, Resource as KubernetesResource, ResourceName, Subset},
+    kubernetes::{KubernetesResource, Object, ResourceName, Subset},
     tor::Hostname,
 };
 

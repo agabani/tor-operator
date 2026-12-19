@@ -7,12 +7,13 @@ use super::{
     constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE},
 };
 
-pub trait Resource: kube::ResourceExt<DynamicType = ()> {
+/// Anything the operator reads or applies: its own kinds, and Kubernetes' such as a Deployment.
+pub trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
     type Spec: PartialEq + Debug;
 
     /// Whether the operator may change this for `object`, which either owns it or adopts it: the
     /// operator made it, but nothing controls it any more, as after restoring a backup.
-    fn belongs_to(&self, object: &impl Resource) -> Result<bool> {
+    fn belongs_to(&self, object: &impl KubernetesResource) -> Result<bool> {
         let uid = object.try_uid()?;
         let owners = self.owner_references();
 
@@ -61,7 +62,7 @@ pub trait Resource: kube::ResourceExt<DynamicType = ()> {
             .map(Into::into)
     }
 
-    fn try_with_owner(mut self, object: &(impl Object + Resource)) -> Result<Self>
+    fn try_with_owner(mut self, object: &(impl Object + KubernetesResource)) -> Result<Self>
     where
         Self: Sized,
     {
@@ -72,7 +73,7 @@ pub trait Resource: kube::ResourceExt<DynamicType = ()> {
     }
 }
 
-impl Resource for k8s_openapi::api::core::v1::ConfigMap {
+impl KubernetesResource for k8s_openapi::api::core::v1::ConfigMap {
     type Spec = Option<std::collections::BTreeMap<String, String>>;
 
     fn spec(&self) -> &Self::Spec {
@@ -80,7 +81,7 @@ impl Resource for k8s_openapi::api::core::v1::ConfigMap {
     }
 }
 
-impl Resource for k8s_openapi::api::apps::v1::Deployment {
+impl KubernetesResource for k8s_openapi::api::apps::v1::Deployment {
     type Spec = Option<k8s_openapi::api::apps::v1::DeploymentSpec>;
 
     fn spec(&self) -> &Self::Spec {
@@ -88,7 +89,7 @@ impl Resource for k8s_openapi::api::apps::v1::Deployment {
     }
 }
 
-impl Resource for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
+impl KubernetesResource for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
     type Spec = Option<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscalerSpec>;
 
     fn spec(&self) -> &Self::Spec {
@@ -96,7 +97,7 @@ impl Resource for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
     }
 }
 
-impl Resource for k8s_openapi::api::core::v1::Secret {
+impl KubernetesResource for k8s_openapi::api::core::v1::Secret {
     type Spec = Option<std::collections::BTreeMap<String, k8s_openapi::ByteString>>;
 
     fn spec(&self) -> &Self::Spec {
@@ -104,7 +105,7 @@ impl Resource for k8s_openapi::api::core::v1::Secret {
     }
 }
 
-impl Resource for k8s_openapi::api::core::v1::Service {
+impl KubernetesResource for k8s_openapi::api::core::v1::Service {
     type Spec = Option<k8s_openapi::api::core::v1::ServiceSpec>;
 
     fn spec(&self) -> &Self::Spec {

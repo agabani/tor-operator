@@ -28,16 +28,15 @@ mod resource_namespace;
 mod resource_uid;
 mod sanitize;
 mod selector_labels;
+mod settings;
 mod status;
 mod subset;
-mod tor;
 mod tor_container;
 mod tor_container_probe;
 mod tor_env;
 mod truncate;
 mod vec_get_or_insert;
 mod volumes;
-mod workload_settings;
 
 pub(crate) use annotations::{Annotation, Annotations};
 pub(crate) use api::Api;
@@ -60,20 +59,20 @@ pub(crate) use pod_security_context::pod_security_context;
 pub(crate) use publish_event::publish_event;
 pub(crate) use readiness::{Readiness, readiness};
 pub(crate) use ready_event::ReadyEvent;
-pub(crate) use resource::Resource;
+pub(crate) use resource::KubernetesResource;
 pub(crate) use resource_name::{ResourceName, ResourceNameBuf};
 pub(crate) use resource_namespace::ResourceNamespace;
 pub(crate) use resource_uid::ResourceUid;
 pub(crate) use selector_labels::SelectorLabels;
+pub(crate) use settings::{
+    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, TorrcSettings,
+    TorrcTemplateEngine,
+};
 pub(crate) use status::{Problem, READY, Reason, STALLED, conditions};
 pub(crate) use subset::Subset;
-pub(crate) use tor::{Torrc, TorrcTemplateEngine};
 pub(crate) use tor_container::tor_container;
 use tor_container::tor_operator_init_containers;
 pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub(crate) use tor_env::{tor_env, tor_tmp_dir_mount};
 pub(crate) use vec_get_or_insert::vec_get_or_insert;
 pub(crate) use volumes::{config_map_volume, empty_dir_volume, secret_volume, volume_mount};
-pub(crate) use workload_settings::{
-    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings,
-};

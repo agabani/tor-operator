@@ -24,7 +24,7 @@ struct Failures {
 impl ErrorBackoff {
     pub(crate) fn next_delay<R>(&self, resource: &R) -> Duration
     where
-        R: super::Resource,
+        R: super::KubernetesResource,
     {
         let Ok(uid) = resource.try_uid() else {
             return BASE_DELAY;
@@ -51,7 +51,7 @@ impl ErrorBackoff {
 
     pub(crate) fn reset<R>(&self, resource: &R)
     where
-        R: super::Resource,
+        R: super::KubernetesResource,
     {
         if let Ok(uid) = resource.try_uid() {
             self.failures
@@ -63,7 +63,7 @@ impl ErrorBackoff {
 
     pub(crate) fn should_report<R>(&self, resource: &R) -> bool
     where
-        R: super::Resource,
+        R: super::KubernetesResource,
     {
         let Ok(uid) = resource.try_uid() else {
             return false;

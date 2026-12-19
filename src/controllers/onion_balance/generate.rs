@@ -202,7 +202,7 @@ mod tests {
             onion_key::generated_secret,
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
+            DeploymentSettings, ImageConfig, TorrcSettings, TorrcTemplateEngine,
             assert_pod_consistent, assert_pod_hardened,
         },
     };
@@ -265,7 +265,7 @@ SocksPort 0",
     fn config_template_placeholder() {
         let object = OnionBalance {
             spec: OnionBalanceSpec {
-                torrc: Some(KubernetesTorrc {
+                torrc: Some(TorrcSettings {
                     template: Some(
                         "MetricsPort ${TOR_METRIC_PORT}\n%{generated}\nSafeLogging 1\n".into(),
                     ),

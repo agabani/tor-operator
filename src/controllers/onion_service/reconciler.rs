@@ -19,8 +19,8 @@ use crate::{
     Result,
     controllers::onion_key::{OnionKey, onion_key_outcome},
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, Problem, ReadyEvent,
-        Resource as KubernetesResource, SelectorLabels, publish_event,
+        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
+        Problem, ReadyEvent, SelectorLabels, publish_event,
     },
     tor::{OBConfig, Torrc},
 };

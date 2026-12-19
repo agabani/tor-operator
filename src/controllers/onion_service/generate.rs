@@ -204,7 +204,7 @@ mod tests {
             },
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
+            DeploymentSettings, ImageConfig, TorrcSettings, TorrcTemplateEngine,
             assert_pod_consistent, assert_pod_hardened,
         },
         tor::Hostname,
@@ -256,7 +256,7 @@ HiddenServicePort 443 example:443",
                     target: "example:80".into(),
                     virtport: 80,
                 }],
-                torrc: Some(KubernetesTorrc {
+                torrc: Some(TorrcSettings {
                     template: Some("SocksPort 127.0.0.1:1".into()),
                     template_engine: TorrcTemplateEngine::Prepend,
                 }),
@@ -287,7 +287,7 @@ HiddenServicePort 80 example:80",
                     target: "example:80".into(),
                     virtport: 80,
                 }],
-                torrc: Some(KubernetesTorrc {
+                torrc: Some(TorrcSettings {
                     template: Some(
                         "SafeLogging 1\n%{generated}\nHiddenServiceExportCircuitID haproxy\n"
                             .into(),
