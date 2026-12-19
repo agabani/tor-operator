@@ -11,7 +11,7 @@ use kube::{
 use super::{crd::OnionBalance, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
-    kubernetes::{Context, ImageConfig, error_policy, owned_watcher_config},
+    kubernetes::{Context, ImageConfig, error_policy, observe, owned_watcher_config},
     telemetry::metrics::Metrics,
 };
 
@@ -54,7 +54,7 @@ pub(crate) async fn run_controller(client: Client, config: Config, metrics: Metr
         )
         .shutdown_on_signal()
         .run(
-            reconciler,
+            |object, ctx| observe(reconciler, object, ctx),
             error_policy,
             Arc::new(Context::new(client, config, metrics)),
         )

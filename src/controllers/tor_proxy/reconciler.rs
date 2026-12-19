@@ -31,13 +31,7 @@ use crate::{
     tor::Torrc,
 };
 
-#[tracing::instrument(skip_all)]
 pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>) -> Result<Action> {
-    let _timer = ctx
-        .metrics
-        .count_and_measure(TorProxy::APP_KUBERNETES_IO_COMPONENT_VALUE);
-    tracing::info!("reconciling");
-
     let namespace = object.try_namespace()?;
 
     let torrc = generate_torrc(&object);
@@ -119,8 +113,6 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
 
     let action = state.action();
     ctx.finish(object.as_ref(), state.deployment)?;
-
-    tracing::info!("reconciled");
 
     Ok(action)
 }

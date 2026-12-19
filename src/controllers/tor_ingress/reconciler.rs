@@ -28,13 +28,7 @@ use crate::{
     },
 };
 
-#[tracing::instrument(skip_all)]
 pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Result<Action> {
-    let _timer = ctx
-        .metrics
-        .count_and_measure(TorIngress::APP_KUBERNETES_IO_COMPONENT_VALUE);
-    tracing::info!("reconciling");
-
     let namespace = object.try_namespace()?;
 
     let annotations = Annotations::new();
@@ -126,8 +120,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
 
     let action = state.action();
     ctx.finish(object.as_ref(), state.applied)?;
-
-    tracing::info!("reconciled");
 
     Ok(action)
 }

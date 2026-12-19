@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
+use futures::TryFutureExt as _;
 use kube::core::ObjectList;
+use tracing::field;
 
 use super::Subset;
 use crate::{
     Error, Result,
     kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf},
-    telemetry::metrics::Metrics,
+    telemetry::{in_span, metrics::Metrics},
 };
 
 pub(crate) struct Api<K> {
@@ -28,7 +30,6 @@ where
         + serde::de::DeserializeOwned
         + serde::Serialize,
 {
-    #[tracing::instrument(skip_all)]
     pub(crate) async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
     where
         O: Object,
@@ -42,7 +43,6 @@ where
         .map(|_| ())
     }
 
-    #[tracing::instrument(skip_all)]
     pub(crate) async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
         O: Object + KubernetesResource,
@@ -57,88 +57,87 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(
-        skip_all,
-        fields(
-            resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), resource.name_any())
-        )
-    )]
     async fn delete<O>(&self, object: &O, resource: R) -> Result<()>
     where
         O: Object,
     {
-        self.metrics.kubernetes_api_usage_count::<R>("delete");
-        self.api
-            .delete(resource.try_name()?.as_str(), &object.delete_params())
-            .await?;
+        let name = resource.try_name()?;
+        self.request(
+            "delete",
+            Some(name),
+            self.api.delete(name.as_str(), &object.delete_params()),
+        )
+        .await?;
         Ok(())
     }
 
-    #[tracing::instrument(
-        skip_all,
-        fields(
-            resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), name)
-        )
-    )]
     pub(crate) async fn get_opt(&self, name: ResourceName<'_>) -> Result<Option<R>> {
-        self.metrics.kubernetes_api_usage_count::<R>("get");
-        Ok(self.api.get_opt(name.as_str()).await?)
+        self.request("get", Some(name), self.api.get_opt(name.as_str()))
+            .await
     }
 
-    #[tracing::instrument(
-        skip_all,
-        fields(
-            resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), object.name_any())
-        )
-    )]
     pub(crate) async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
     where
         O: Object + KubernetesResource,
     {
-        self.metrics.kubernetes_api_usage_count::<R>("list");
-        Ok(self.api.list(&object.try_owned_list_params()?).await?)
+        let params = object.try_owned_list_params()?;
+        self.request("list", None, self.api.list(&params)).await
     }
 
-    #[tracing::instrument(
-        skip_all,
-        fields(
-            resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), resource.name_any())
-        )
-    )]
     async fn patch<O>(&self, object: &O, resource: &R) -> Result<()>
     where
         O: Object + KubernetesResource,
     {
-        self.metrics.kubernetes_api_usage_count::<R>("patch");
-        self.api
-            .patch(
-                resource.try_name()?.as_str(),
+        let name = resource.try_name()?;
+        self.request(
+            "patch",
+            Some(name),
+            self.api.patch(
+                name.as_str(),
                 &object.patch_params(),
                 &kube::api::Patch::Apply(&resource),
-            )
-            .await?;
+            ),
+        )
+        .await?;
         Ok(())
     }
 
-    #[tracing::instrument(
-        skip_all,
-        fields(
-            resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), object.name_any())
-        )
-    )]
     async fn patch_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
         O: Object + KubernetesResource,
     {
-        self.metrics.kubernetes_api_usage_count::<R>("patch");
-        self.api
-            .patch_status(
-                object.try_name()?.as_str(),
+        let name = object.try_name()?;
+        self.request(
+            "patch",
+            Some(name),
+            self.api.patch_status(
+                name.as_str(),
                 &object.patch_status_params(),
                 &object.patch_status(status),
-            )
-            .await?;
+            ),
+        )
+        .await?;
         Ok(())
+    }
+
+    /// Sends `request`, counted and in a span of its own.
+    async fn request<T>(
+        &self,
+        verb: &'static str,
+        name: Option<ResourceName<'_>>,
+        request: impl Future<Output = kube::Result<T>>,
+    ) -> Result<T> {
+        self.metrics.kubernetes_api_usage_count::<R>(verb);
+
+        let span = tracing::info_span!(
+            "request",
+            otel.kind = "client",
+            otel.name = format!("{verb} {}", R::kind(&())),
+            tor_operator.object.kind = %R::kind(&()),
+            tor_operator.object.name = name.map(field::display),
+        );
+
+        in_span(span, request.err_into()).await
     }
 }
 
@@ -154,7 +153,6 @@ where
     /// Applies `resources`, makes `object` their owner, and deletes the others it owns.
     ///
     /// Returns what is live now, in the order of `resources`.
-    #[tracing::instrument(skip_all)]
     pub(crate) async fn sync<O>(&self, object: &O, resources: Vec<R>) -> Result<Vec<R>>
     where
         O: Object + KubernetesResource,
@@ -165,50 +163,58 @@ where
     }
 
     /// Like [`Self::sync`], but also returns the others instead of deleting them.
-    #[tracing::instrument(skip_all)]
     pub(crate) async fn update<O>(&self, object: &O, resources: Vec<R>) -> Result<(Vec<R>, Vec<R>)>
     where
         O: Object + KubernetesResource,
     {
-        let resources = resources
-            .into_iter()
-            .map(|resource| resource.try_with_owner(object))
-            .collect::<Result<Vec<_>>>()?;
+        let span = tracing::info_span!(
+            "apply",
+            otel.name = format!("apply {}", R::kind(&())),
+            tor_operator.object.kind = %R::kind(&()),
+        );
 
-        futures::future::try_join_all(resources.iter().map(async |resource| {
-            match self.get_opt(resource.try_name()?).await? {
-                Some(live) if !live.belongs_to(object)? => {
-                    Err(Error::NameConflict(live.name_any()))
+        in_span(span, async {
+            let resources = resources
+                .into_iter()
+                .map(|resource| resource.try_with_owner(object))
+                .collect::<Result<Vec<_>>>()?;
+
+            futures::future::try_join_all(resources.iter().map(async |resource| {
+                match self.get_opt(resource.try_name()?).await? {
+                    Some(live) if !live.belongs_to(object)? => {
+                        Err(Error::NameConflict(live.name_any()))
+                    }
+                    Some(live)
+                        if resource.spec().is_subset(live.spec())
+                            && resource.meta().is_subset(live.meta()) =>
+                    {
+                        Ok(())
+                    }
+                    _ => self.patch(object, resource).await,
                 }
-                Some(live)
-                    if resource.spec().is_subset(live.spec())
-                        && resource.meta().is_subset(live.meta()) =>
-                {
-                    Ok(())
-                }
-                _ => self.patch(object, resource).await,
+            }))
+            .await?;
+
+            let mut owned = self
+                .list(object)
+                .await?
+                .into_iter()
+                .map(|live| Ok((live.try_name()?.into(), live)))
+                .collect::<Result<BTreeMap<ResourceNameBuf, _>>>()?;
+
+            let mut applied = Vec::with_capacity(resources.len());
+            for resource in &resources {
+                applied.extend(owned.remove(resource.try_name()?.as_str()));
             }
-        }))
-        .await?;
 
-        let mut owned = self
-            .list(object)
-            .await?
-            .into_iter()
-            .map(|live| Ok((live.try_name()?.into(), live)))
-            .collect::<Result<BTreeMap<ResourceNameBuf, _>>>()?;
+            let missing = resources.len() - applied.len();
+            if missing > 0 {
+                return Err(Error::SyncInvariantViolated(missing));
+            }
 
-        let mut applied = Vec::with_capacity(resources.len());
-        for resource in &resources {
-            applied.extend(owned.remove(resource.try_name()?.as_str()));
-        }
-
-        let missing = resources.len() - applied.len();
-        if missing > 0 {
-            return Err(Error::SyncInvariantViolated(missing));
-        }
-
-        Ok((applied, owned.into_values().collect()))
+            Ok((applied, owned.into_values().collect()))
+        })
+        .await
     }
 }
 
@@ -224,6 +230,7 @@ mod tests {
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::ApiServer,
+        telemetry::{exported_spans, span_attribute},
         tor::Hostname,
     };
 
@@ -461,6 +468,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn update_rejected_patch_returns_request_span_with_error_type() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let update = api.update(&owner, vec![config_map("web", "SocksPort 0")]);
+
+        // Act
+        let ((_, spans), ()) = tokio::join!(exported_spans(update), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                .await;
+            api_server
+                .error(Method::PATCH, CONFIG_MAP_APPLY, StatusCode::FORBIDDEN)
+                .await;
+        });
+
+        // Assert
+        let patch = spans.iter().find(|span| span.name == "patch ConfigMap");
+        assert_eq!(
+            span_attribute(patch.unwrap(), "error.type"),
+            Some("403".into())
+        );
+    }
+
+    #[tokio::test]
     async fn update_resource_missing_from_list_returns_sync_invariant_violated() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -508,6 +541,39 @@ mod tests {
             panic!("expected NameConflict, got {actual:?}");
         };
         assert_eq!(actual, "web");
+    }
+
+    #[tokio::test]
+    async fn update_returns_request_spans_in_the_span_of_their_kind() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let update = api.update(&owner, vec![config_map("web", "SocksPort 0")]);
+
+        // Act
+        let ((_, spans), ()) = tokio::join!(exported_spans(update), async {
+            api_server
+                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                .await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+        });
+
+        // Assert
+        let apply = spans.last().unwrap();
+        let actual = spans
+            .iter()
+            .filter(|span| span.parent_span_id == apply.span_context.span_id())
+            .map(|span| span.name.as_ref())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            (apply.name.as_ref(), actual),
+            (
+                "apply ConfigMap",
+                vec!["get ConfigMap", "patch ConfigMap", "list ConfigMap"]
+            )
+        );
     }
 
     #[tokio::test]

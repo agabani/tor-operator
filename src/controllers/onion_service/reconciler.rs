@@ -27,16 +27,10 @@ use crate::{
     tor::{OBConfig, Torrc},
 };
 
-#[tracing::instrument(skip_all)]
 pub(super) async fn reconciler(
     object: Arc<OnionService>,
     ctx: Arc<Context<Config>>,
 ) -> Result<Action> {
-    let _timer = ctx
-        .metrics
-        .count_and_measure(OnionService::APP_KUBERNETES_IO_COMPONENT_VALUE);
-    tracing::info!("reconciling");
-
     let namespace = object.try_namespace()?;
 
     let ob_config = generate_ob_config(&object);
@@ -108,8 +102,6 @@ pub(super) async fn reconciler(
 
     let action = state.action();
     ctx.finish(object.as_ref(), state.applied)?;
-
-    tracing::info!("reconciled");
 
     Ok(action)
 }

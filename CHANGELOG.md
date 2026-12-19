@@ -29,6 +29,7 @@
 - Control socket, for your own containers to control tor.
 - Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.
 - `tor_operator_resource_condition` metric, to alert on resources that are not ready.
+- `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
 - `progressDeadlineSeconds` in `spec.deployment`.
 - `tests` Helm values, to place, size and time `helm test`, which no longer pulls images from Docker Hub.
@@ -41,6 +42,8 @@
 - `status.hostname` keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)
 - `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)
 - The pods' `emptyDir` volumes have a size limit, which `spec.deployment.volumes` can change.
+- Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.
+- The start and end of every reconcile are logged at `debug`, not `info`.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
 
 ### Fixed

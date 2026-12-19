@@ -7,14 +7,14 @@ use opentelemetry_otlp::{
     tonic_types::{metadata::MetadataMap, transport::ClientTlsConfig},
 };
 use opentelemetry_sdk::{
-    logs::SdkLoggerProvider, metrics::SdkMeterProvider, trace::SdkTracerProvider,
+    Resource, logs::SdkLoggerProvider, metrics::SdkMeterProvider, trace::SdkTracerProvider,
 };
-use tracing_opentelemetry::OpenTelemetryLayer;
 use tracing_subscriber::{
     EnvFilter, Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _,
 };
+use uuid::Uuid;
 
-use super::{OtelArgs, OtelExporter, OtlpCompression, OtlpProtocol};
+use super::{OtelArgs, OtelExporter, OtlpCompression, OtlpProtocol, scope, span};
 
 type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -45,7 +45,6 @@ impl std::fmt::Display for Error {
 pub struct Provider {
     logger: SdkLoggerProvider,
     meter: SdkMeterProvider,
-    service_name: String,
     tracer: SdkTracerProvider,
 }
 
@@ -54,11 +53,12 @@ impl Provider {
     ///
     /// Will return `Err` if OTEL endpoint or protocol configuration is missing.
     pub fn new(args: &OtelArgs) -> Result<Self> {
+        let resource = resource(args);
+
         Ok(Self {
-            logger: logger_provider(args)?,
-            meter: meter_provider(args)?,
-            service_name: service_name(args),
-            tracer: tracer_provider(args)?,
+            logger: logger_provider(args, resource.clone())?,
+            meter: meter_provider(args, resource.clone())?,
+            tracer: tracer_provider(args, resource)?,
         })
     }
 
@@ -71,8 +71,10 @@ impl Provider {
         let logger_layer =
             OpenTelemetryTracingBridge::new(&self.logger).with_filter(external_component_filter());
 
-        let tracer_layer = OpenTelemetryLayer::new(self.tracer.tracer(self.service_name.clone()))
-            .with_filter(external_component_filter());
+        let tracer_layer = span::layer(
+            self.tracer.tracer_with_scope(scope()),
+            external_component_filter(),
+        );
 
         let fmt_layer = tracing_subscriber::fmt::layer()
             .with_thread_names(true)
@@ -132,10 +134,14 @@ fn external_component_filter() -> EnvFilter {
         .add_directive("reqwest=off".parse().unwrap())
 }
 
-fn resource(args: &OtelArgs) -> opentelemetry_sdk::Resource {
-    opentelemetry_sdk::Resource::builder()
+fn resource(args: &OtelArgs) -> Resource {
+    Resource::builder()
+        .with_attributes([
+            KeyValue::new("service.instance.id", Uuid::new_v4().to_string()),
+            KeyValue::new("service.version", env!("CARGO_PKG_VERSION")),
+        ])
         .with_attributes(resource_attributes(args))
-        .with_service_name(service_name(args))
+        .with_service_name(args.otel_service_name.clone())
         .build()
 }
 
@@ -145,10 +151,6 @@ fn resource_attributes(args: &OtelArgs) -> impl Iterator<Item = KeyValue> {
         .flat_map(|attributes| attributes.split(','))
         .filter_map(|attribute| attribute.split_once('='))
         .map(|(key, value)| KeyValue::new(key.trim().to_owned(), value.trim().to_owned()))
-}
-
-fn service_name(args: &OtelArgs) -> String {
-    args.otel_service_name.clone()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -286,8 +288,8 @@ impl<'a> OtlpSettings<'a> {
     }
 }
 
-fn logger_provider(args: &OtelArgs) -> Result<SdkLoggerProvider> {
-    let mut provider_builder = SdkLoggerProvider::builder().with_resource(resource(args));
+fn logger_provider(args: &OtelArgs, resource: Resource) -> Result<SdkLoggerProvider> {
+    let mut provider_builder = SdkLoggerProvider::builder().with_resource(resource);
 
     let Some(exporter) = &args.otel_logs_exporter else {
         return Ok(provider_builder.build());
@@ -315,8 +317,8 @@ fn logger_provider(args: &OtelArgs) -> Result<SdkLoggerProvider> {
     Ok(provider_builder.build())
 }
 
-fn meter_provider(args: &OtelArgs) -> Result<SdkMeterProvider> {
-    let mut provider_builder = SdkMeterProvider::builder().with_resource(resource(args));
+fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<SdkMeterProvider> {
+    let mut provider_builder = SdkMeterProvider::builder().with_resource(resource);
 
     let Some(exporter) = &args.otel_metrics_exporter else {
         return Ok(provider_builder.build());
@@ -344,8 +346,8 @@ fn meter_provider(args: &OtelArgs) -> Result<SdkMeterProvider> {
     Ok(provider_builder.build())
 }
 
-fn tracer_provider(args: &OtelArgs) -> Result<SdkTracerProvider> {
-    let mut provider_builder = SdkTracerProvider::builder().with_resource(resource(args));
+fn tracer_provider(args: &OtelArgs, resource: Resource) -> Result<SdkTracerProvider> {
+    let mut provider_builder = SdkTracerProvider::builder().with_resource(resource);
 
     let Some(exporter) = &args.otel_traces_exporter else {
         return Ok(provider_builder.build());
@@ -785,6 +787,43 @@ mod tests {
         assert_eq!(
             [actual.get(&"team".into()), actual.get(&"env".into())],
             [Some("shop".into()), Some("prod".into())]
+        );
+    }
+
+    #[test]
+    fn resource_instance_id_in_attributes_returns_it() {
+        // Arrange
+        let args = args(&["--otel-resource-attributes", "service.instance.id=web"]);
+
+        // Act
+        let actual = resource(&args);
+
+        // Assert
+        assert_eq!(
+            actual.get(&"service.instance.id".into()),
+            Some("web".into())
+        );
+    }
+
+    #[test]
+    fn resource_returns_an_instance_id_of_its_own() {
+        // Act
+        let actual = [(); 2].map(|()| resource(&args(&[])).get(&"service.instance.id".into()));
+
+        // Assert
+        assert!(actual[0].is_some());
+        assert_ne!(actual[0], actual[1]);
+    }
+
+    #[test]
+    fn resource_returns_the_operator_version() {
+        // Act
+        let actual = resource(&args(&[]));
+
+        // Assert
+        assert_eq!(
+            actual.get(&"service.version".into()),
+            Some(env!("CARGO_PKG_VERSION").into())
         );
     }
 

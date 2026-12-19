@@ -22,13 +22,7 @@ use crate::{
     tor::Hostname,
 };
 
-#[tracing::instrument(skip_all)]
 pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Result<Action> {
-    let _timer = ctx
-        .metrics
-        .count_and_measure(OnionKey::APP_KUBERNETES_IO_COMPONENT_VALUE);
-    tracing::info!("reconciling");
-
     let namespace = object.try_namespace()?;
 
     let annotations = Annotations::new();
@@ -56,8 +50,6 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
 
     let action = state.action();
     ctx.finish(object.as_ref(), state.hostname)?;
-
-    tracing::info!("reconciled");
 
     Ok(action)
 }
