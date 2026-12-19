@@ -21,8 +21,8 @@ use crate::{
         pod_layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, OB_CONFIG_KEY,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
-            TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME,
-            TORRC_KEY, tmp_path,
+            TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT,
+            TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
         secret_volume, secure_containers, tor_container, tor_operator_init_containers,
         volume_mount,
@@ -236,16 +236,17 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
             &[TORRC_KEY]
         },
     );
-    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
-    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
-    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME);
+    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME, TOR_TMP_SIZE_LIMIT);
     volumes
 }
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::{
-        EmptyDirVolumeSource, ExecAction, Lifecycle, Probe, VolumeMount,
+    use k8s_openapi::{
+        api::core::v1::{EmptyDirVolumeSource, ExecAction, Lifecycle, Probe, VolumeMount},
+        apimachinery::pkg::api::resource::Quantity,
     };
 
     use super::*;
@@ -869,7 +870,10 @@ HiddenServiceMaxStreams 32",
         assert_eq!(
             actual,
             Some(&Volume {
-                empty_dir: Some(EmptyDirVolumeSource::default()),
+                empty_dir: Some(EmptyDirVolumeSource {
+                    size_limit: Some(Quantity("64Mi".to_string())),
+                    ..Default::default()
+                }),
                 name: "run-tor".into(),
                 ..Default::default()
             })

@@ -24,8 +24,8 @@ use crate::{
         empty_dir_volume,
         pod_layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, RUN_TOR_MOUNT,
-            RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME,
-            TORRC_KEY, tmp_path,
+            RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
+            TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
         secure_containers, tor_container, tor_operator_init_containers, vec_get_or_insert,
         volume_mount,
@@ -221,9 +221,9 @@ fn generate_deployment_volumes(object: &TorProxy) -> Vec<Volume> {
         object.config_map_name().into(),
         &[TORRC_KEY],
     );
-    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
-    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
-    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME);
+    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME, TOR_TMP_SIZE_LIMIT);
     volumes
 }
 
@@ -334,7 +334,10 @@ pub(super) fn generate_service(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount};
+    use k8s_openapi::{
+        api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount},
+        apimachinery::pkg::api::resource::Quantity,
+    };
 
     use super::*;
     use crate::{
@@ -725,7 +728,10 @@ SocksPolicy accept *
         assert_eq!(
             actual,
             Some(&Volume {
-                empty_dir: Some(EmptyDirVolumeSource::default()),
+                empty_dir: Some(EmptyDirVolumeSource {
+                    size_limit: Some(Quantity("64Mi".to_string())),
+                    ..Default::default()
+                }),
                 name: "run-tor".into(),
                 ..Default::default()
             })

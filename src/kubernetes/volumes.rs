@@ -1,5 +1,9 @@
-use k8s_openapi::api::core::v1::{
-    ConfigMapVolumeSource, Container, EmptyDirVolumeSource, KeyToPath, SecretVolumeSource, Volume,
+use k8s_openapi::{
+    api::core::v1::{
+        ConfigMapVolumeSource, Container, EmptyDirVolumeSource, KeyToPath, SecretVolumeSource,
+        Volume,
+    },
+    apimachinery::pkg::api::resource::Quantity,
 };
 
 use super::vec_get_or_insert;
@@ -21,11 +25,16 @@ pub(crate) fn config_map_volume(
     });
 }
 
-/// Sets the volume `name` to an empty directory.
-pub(crate) fn empty_dir_volume(volumes: &mut Vec<Volume>, name: &str) {
+/// Sets the volume `name` to an empty directory, limited to `size_limit` unless the volume sets
+/// its own limit.
+pub(crate) fn empty_dir_volume(volumes: &mut Vec<Volume>, name: &str, size_limit: &str) {
     let volume = vec_get_or_insert(volumes, |f| f.name == name);
     volume.name = name.to_string();
-    volume.empty_dir = Some(EmptyDirVolumeSource::default());
+    volume
+        .empty_dir
+        .get_or_insert_with(EmptyDirVolumeSource::default)
+        .size_limit
+        .get_or_insert_with(|| Quantity(size_limit.to_string()));
 }
 
 fn key_to_paths(keys: &[&str]) -> Vec<KeyToPath> {
@@ -117,6 +126,27 @@ mod tests {
     }
 
     #[test]
+    fn empty_dir_volume_customer_size_limit_returns_kept() {
+        // Arrange
+        let customer = Volume {
+            empty_dir: Some(EmptyDirVolumeSource {
+                medium: Some("Memory".to_string()),
+                size_limit: Some(Quantity("1Gi".to_string())),
+            }),
+            name: "run-tor".to_string(),
+            ..Default::default()
+        };
+        let mut volumes = vec![customer.clone()];
+
+        // Act
+        empty_dir_volume(&mut volumes, "run-tor", "64Mi");
+
+        // Assert
+        let actual = volumes;
+        assert_eq!(actual, vec![customer]);
+    }
+
+    #[test]
     fn empty_dir_volume_customer_volume_returns_kept_in_place() {
         // Arrange
         let mut volumes = vec![
@@ -135,7 +165,7 @@ mod tests {
         ];
 
         // Act
-        empty_dir_volume(&mut volumes, "run-tor");
+        empty_dir_volume(&mut volumes, "run-tor", "64Mi");
 
         // Assert
         let actual = volumes;
@@ -143,7 +173,10 @@ mod tests {
             actual,
             vec![
                 Volume {
-                    empty_dir: Some(EmptyDirVolumeSource::default()),
+                    empty_dir: Some(EmptyDirVolumeSource {
+                        size_limit: Some(Quantity("64Mi".to_string())),
+                        ..Default::default()
+                    }),
                     host_path: Some(HostPathVolumeSource {
                         path: "/h".to_string(),
                         type_: None,
@@ -165,14 +198,17 @@ mod tests {
         let mut volumes = vec![];
 
         // Act
-        empty_dir_volume(&mut volumes, "run-tor");
+        empty_dir_volume(&mut volumes, "run-tor", "64Mi");
 
         // Assert
         let actual = volumes;
         assert_eq!(
             actual,
             vec![Volume {
-                empty_dir: Some(EmptyDirVolumeSource::default()),
+                empty_dir: Some(EmptyDirVolumeSource {
+                    size_limit: Some(Quantity("64Mi".to_string())),
+                    ..Default::default()
+                }),
                 name: "run-tor".to_string(),
                 ..Default::default()
             }]
