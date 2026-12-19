@@ -1,6 +1,6 @@
 # CLI
 
-The operator does not need the CLI: [Helm](helm.md) installs it. Use the CLI to generate an onion key or the custom resource definitions on your own machine. Every command and option, with its environment variable and default, is in the [command-line help](cli_help.md).
+The operator does not need the CLI: [Helm](helm.md) installs it. Use the CLI to generate an onion key or the custom resource definitions on your own machine. Every command and option is in the [command-line help](cli_help.md).
 
 ## Installation
 
@@ -32,10 +32,4 @@ Run it with Docker in place of `tor-operator`:
 docker run --rm ghcr.io/agabani/tor-operator:1.1.0 --help
 ```
 
-Mount a directory for commands that write files:
-
-```shell
-mkdir onion-key
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/onion-key:/keys" \
-    ghcr.io/agabani/tor-operator:1.1.0 onion-key generate --output /keys
-```
+To generate a key with it, see [Generate a Key](../custom_resource_definitions/onionkey.md#generate-a-key).
