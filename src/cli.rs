@@ -1,14 +1,17 @@
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 
-use crate::commands::{
-    controller_run::ControllerRunArgs,
-    crd_generate::CrdGenerateArgs,
-    internal::{
-        binary_copy::BinaryCopyArgs, http_wait::HttpWaitArgs,
-        markdown_generate::MarkdownGenerateArgs, onionbalance_run::OnionbalanceRunArgs,
-        resource_wait::ResourceWaitArgs, tor_check::TorCheckArgs, tor_run::TorRunArgs,
+use crate::{
+    commands::{
+        controller_run::ControllerRunArgs,
+        crd_generate::CrdGenerateArgs,
+        internal::{
+            binary_copy::BinaryCopyArgs, http_wait::HttpWaitArgs,
+            markdown_generate::MarkdownGenerateArgs, onionbalance_run::OnionbalanceRunArgs,
+            resource_wait::ResourceWaitArgs, tor_check::TorCheckArgs, tor_run::TorRunArgs,
+        },
+        onion_key_generate::OnionKeyGenerateArgs,
     },
-    onion_key_generate::OnionKeyGenerateArgs,
+    telemetry::OtelArgs,
 };
 
 #[expect(
@@ -21,150 +24,8 @@ pub struct CliArgs {
     #[command(subcommand)]
     pub command: CliCommands,
 
-    /// Sets the value of the service.name resource attribute.
-    #[arg(long, env, default_value = "tor-operator")]
-    pub otel_service_name: String,
-
-    /// Key-value pairs to be used as resource attributes.
-    #[arg(long, env)]
-    pub otel_resource_attributes: Option<String>,
-
-    /// Specifies which exporters are used for logs.
-    #[arg(long, env, value_delimiter = ',')]
-    pub otel_logs_exporter: Option<Vec<CliArgsOtelExporter>>,
-
-    /// Specifies which exporters are used for metrics.
-    #[arg(long, env, value_delimiter = ',')]
-    pub otel_metrics_exporter: Option<Vec<CliArgsOtelExporter>>,
-
-    /// Specifies which exporters are used for traces.
-    #[arg(long, env, value_delimiter = ',')]
-    pub otel_traces_exporter: Option<Vec<CliArgsOtelExporter>>,
-
-    /// Specifies the OTLP transport compression to be used for all telemetry data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_compression: Option<CliArgsOtelExporterOtlpCompression>,
-
-    /// A base endpoint URL for any signal type, with an optionally-specified port number. Helpful for when you’re sending more than one signal to the same endpoint and want one environment variable to control the endpoint.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_endpoint: Option<String>,
-
-    /// A list of headers to apply to all outgoing data (traces, metrics, and logs).
-    #[arg(long, env, hide_env_values = true)]
-    pub otel_exporter_otlp_headers: Option<String>,
-
-    /// Specifies the OTLP transport protocol to be used for all telemetry data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_protocol: Option<CliArgsOtelExporterOtlpProtocol>,
-
-    /// The timeout value for all outgoing data (traces, metrics, and logs) in milliseconds.
-    #[arg(long, env, default_value_t = 10000)]
-    pub otel_exporter_otlp_timeout: u64,
-
-    /// Specifies the OTLP transport compression to be used for log data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_logs_compression: Option<CliArgsOtelExporterOtlpCompression>,
-
-    /// Endpoint URL for log data only, with an optionally-specified port number. Typically ends with `v1/logs` when using OTLP/HTTP.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_logs_endpoint: Option<String>,
-
-    /// A list of headers to apply to all outgoing logs.
-    #[arg(long, env, hide_env_values = true)]
-    pub otel_exporter_otlp_logs_headers: Option<String>,
-
-    /// Specifies the OTLP transport protocol to be used for log data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_logs_protocol: Option<CliArgsOtelExporterOtlpProtocol>,
-
-    /// The timeout value for all outgoing logs in milliseconds.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_logs_timeout: Option<u64>,
-
-    /// Specifies the OTLP transport compression to be used for metrics data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_metrics_compression: Option<CliArgsOtelExporterOtlpCompression>,
-
-    /// Endpoint URL for metric data only, with an optionally-specified port number. Typically ends with `v1/metrics` when using OTLP/HTTP.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_metrics_endpoint: Option<String>,
-
-    /// A list of headers to apply to all outgoing metrics.
-    #[arg(long, env, hide_env_values = true)]
-    pub otel_exporter_otlp_metrics_headers: Option<String>,
-
-    /// Specifies the OTLP transport protocol to be used for metrics data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_metrics_protocol: Option<CliArgsOtelExporterOtlpProtocol>,
-
-    /// The timeout value for all outgoing metrics in milliseconds.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_metrics_timeout: Option<u64>,
-
-    /// Specifies the OTLP transport compression to be used for trace data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_traces_compression: Option<CliArgsOtelExporterOtlpCompression>,
-
-    /// Endpoint URL for trace data only, with an optionally-specified port number. Typically ends with `v1/traces` when using OTLP/HTTP.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_traces_endpoint: Option<String>,
-
-    /// A list of headers to apply to all outgoing traces.
-    #[arg(long, env, hide_env_values = true)]
-    pub otel_exporter_otlp_traces_headers: Option<String>,
-
-    /// Specifies the OTLP transport protocol to be used for trace data.
-    #[arg(long, env, value_enum)]
-    pub otel_exporter_otlp_traces_protocol: Option<CliArgsOtelExporterOtlpProtocol>,
-
-    /// The timeout value for all outgoing traces in milliseconds.
-    #[arg(long, env)]
-    pub otel_exporter_otlp_traces_timeout: Option<u64>,
-}
-
-#[derive(ValueEnum, Debug, Clone, Copy)]
-pub enum CliArgsOtelExporterOtlpCompression {
-    #[value(name = "gzip")]
-    Gzip,
-    #[value(name = "zstd")]
-    Zstd,
-}
-
-impl From<CliArgsOtelExporterOtlpCompression> for opentelemetry_otlp::Compression {
-    fn from(value: CliArgsOtelExporterOtlpCompression) -> Self {
-        match value {
-            CliArgsOtelExporterOtlpCompression::Gzip => Self::Gzip,
-            CliArgsOtelExporterOtlpCompression::Zstd => Self::Zstd,
-        }
-    }
-}
-
-#[derive(ValueEnum, Debug, Clone, Copy)]
-pub enum CliArgsOtelExporterOtlpProtocol {
-    #[value(name = "grpc")]
-    Grpc,
-    #[value(name = "http/json")]
-    HttpJson,
-    #[value(name = "http/protobuf")]
-    HttpProtobuf,
-}
-
-impl From<CliArgsOtelExporterOtlpProtocol> for opentelemetry_otlp::Protocol {
-    fn from(value: CliArgsOtelExporterOtlpProtocol) -> Self {
-        match value {
-            CliArgsOtelExporterOtlpProtocol::Grpc => Self::Grpc,
-            CliArgsOtelExporterOtlpProtocol::HttpJson => Self::HttpJson,
-            CliArgsOtelExporterOtlpProtocol::HttpProtobuf => Self::HttpBinary,
-        }
-    }
-}
-
-#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CliArgsOtelExporter {
-    #[value(name = "console")]
-    Console,
-    #[value(name = "otlp")]
-    Otlp,
+    #[command(flatten)]
+    pub otel: OtelArgs,
 }
 
 #[must_use]
@@ -291,27 +152,4 @@ pub(crate) fn parse_internal<T: Into<std::ffi::OsString> + Clone>(
         panic!("not an internal command");
     };
     command
-}
-
-#[cfg(test)]
-mod tests {
-    use clap::CommandFactory as _;
-
-    use super::*;
-
-    #[test]
-    fn cli_args_headers_returns_values_hidden_from_help() {
-        // Arrange
-        let command = CliArgs::command();
-
-        // Act
-        let actual = command
-            .get_arguments()
-            .filter(|arg| arg.get_id().as_str().ends_with("headers"))
-            .map(clap::Arg::is_hide_env_values_set)
-            .collect::<Vec<_>>();
-
-        // Assert
-        assert_eq!(actual, [true; 4]);
-    }
 }
