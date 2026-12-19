@@ -1,6 +1,5 @@
-use std::{future::Future, process::ExitCode, str::FromStr, time::Duration};
+use std::str::FromStr;
 
-use clap::Args;
 use hyper::Uri;
 use tokio::{
     io::{
@@ -8,57 +7,10 @@ use tokio::{
         BufReader,
     },
     net::TcpStream,
-    time::Instant,
 };
 
-#[derive(Args, Debug)]
-pub struct HttpWaitArgs {
-    /// URL to request, as `http://HOST[:PORT][/PATH]`
-    pub url: Url,
-
-    /// Proxy to request it through, as `socks5h://HOST:PORT` or `http://HOST:PORT`
-    #[arg(long)]
-    pub proxy: Proxy,
-
-    /// Seconds to keep trying before exiting 1 with the last error
-    #[arg(long, default_value_t = 270)]
-    pub timeout: u64,
-}
-
-pub async fn run(args: &HttpWaitArgs) -> ExitCode {
-    let mut reason = None;
-
-    let result = wait(
-        Duration::from_secs(args.timeout),
-        Duration::from_secs(5),
-        || get(&args.proxy, &args.url),
-        |error| {
-            let error = error.to_string();
-            if reason.as_ref() != Some(&error) {
-                tracing::info!(url =% args.url, error =% error, "http wait waiting");
-                eprintln!("{error}");
-                reason = Some(error);
-            }
-        },
-    )
-    .await;
-
-    match result {
-        Ok(status_line) => {
-            tracing::info!(url =% args.url, status_line =% status_line, "http wait passed");
-            println!("{} answered {status_line}", args.url);
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            tracing::warn!(url =% args.url, error =% error, "http wait failed");
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 #[derive(Debug)]
-pub enum Error {
+pub(super) enum Error {
     /// The proxy could not be reached.
     ProxyConnect {
         proxy: String,
@@ -76,12 +28,6 @@ pub enum Error {
 
     /// The URL answered with a status other than 2xx.
     Status { url: String, status_line: String },
-
-    /// No attempt succeeded in time.
-    TimedOut {
-        last: Option<Box<Self>>,
-        timeout: Duration,
-    },
 
     /// The HTTP proxy could not open a tunnel to the host.
     Tunnel { target: String, status_line: String },
@@ -105,14 +51,6 @@ impl std::fmt::Display for Error {
                 socks_reply_meaning(*code)
             ),
             Self::Status { url, status_line } => write!(f, "{url} answered {status_line}"),
-            Self::TimedOut { last, timeout } => match last {
-                Some(last) => write!(
-                    f,
-                    "no answer within {} seconds; last error: {last}",
-                    timeout.as_secs()
-                ),
-                None => write!(f, "no answer within {} seconds", timeout.as_secs()),
-            },
             Self::Tunnel {
                 target,
                 status_line,
@@ -221,7 +159,7 @@ impl FromStr for Url {
 ///
 /// Returns an error naming the step that failed: the proxy, the tunnel or
 /// SOCKS connection, or the request.
-pub async fn get(proxy: &Proxy, url: &Url) -> Result<String, Error> {
+pub(super) async fn get(proxy: &Proxy, url: &Url) -> Result<String, Error> {
     let stream =
         TcpStream::connect(proxy.address())
             .await
@@ -365,44 +303,6 @@ async fn socks5h<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(())
 }
 
-/// Runs `attempt` every `interval` until it succeeds or `timeout` has passed,
-/// calling `on_error` with each failure.
-///
-/// # Errors
-///
-/// Returns [`Error::TimedOut`], with the last failure, when no attempt
-/// succeeded in time.
-pub async fn wait<A, F>(
-    timeout: Duration,
-    interval: Duration,
-    mut attempt: A,
-    mut on_error: impl FnMut(&Error),
-) -> Result<String, Error>
-where
-    A: FnMut() -> F,
-    F: Future<Output = Result<String, Error>>,
-{
-    let deadline = Instant::now() + timeout;
-    let mut last = None;
-
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        match tokio::time::timeout(remaining, attempt()).await {
-            Ok(Ok(status_line)) => return Ok(status_line),
-            Ok(Err(error)) => {
-                on_error(&error);
-                last = Some(Box::new(error));
-            }
-            Err(_) => return Err(Error::TimedOut { last, timeout }),
-        }
-
-        if Instant::now() + interval >= deadline {
-            return Err(Error::TimedOut { last, timeout });
-        }
-        tokio::time::sleep(interval).await;
-    }
-}
-
 fn is_success(status_line: &str) -> bool {
     status_line
         .split_whitespace()
@@ -470,14 +370,12 @@ fn socks_reply_meaning(code: u8) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::{process::ExitCode, time::Duration};
-
     use tokio::{
         io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex},
         net::TcpListener,
     };
 
-    use super::{Error, HttpWaitArgs, Proxy, Url, get, get_through, run, wait};
+    use super::{Proxy, Url, get, get_through};
 
     /// Reads exactly `expected.len()` bytes and checks them.
     async fn expect(stream: &mut DuplexStream, expected: &[u8]) {
@@ -852,59 +750,6 @@ mod tests {
         assert_eq!(actual, Ok(Proxy::Socks5h("proxy:9050".to_string())));
     }
 
-    #[tokio::test]
-    async fn run_http_tunnel_returns_success() {
-        // Arrange
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let args = HttpWaitArgs {
-            proxy: Proxy::HttpTunnel(listener.local_addr().unwrap().to_string()),
-            timeout: 60,
-            url: url(),
-        };
-        let proxy = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            expect_head(&mut stream).await;
-            stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n").await.unwrap();
-            expect_head(&mut stream).await;
-            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
-        });
-
-        // Act
-        let actual = run(&args).await;
-
-        // Assert
-        proxy.await.unwrap();
-        assert_eq!(actual, ExitCode::SUCCESS);
-    }
-
-    #[tokio::test]
-    async fn run_server_error_returns_failure() {
-        // Arrange
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let args = HttpWaitArgs {
-            proxy: Proxy::HttpTunnel(listener.local_addr().unwrap().to_string()),
-            timeout: 1,
-            url: url(),
-        };
-        let proxy = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            expect_head(&mut stream).await;
-            stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n").await.unwrap();
-            expect_head(&mut stream).await;
-            stream
-                .write_all(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
-                .await
-                .unwrap();
-        });
-
-        // Act
-        let actual = run(&args).await;
-
-        // Assert
-        proxy.await.unwrap();
-        assert_eq!(actual, ExitCode::FAILURE);
-    }
-
     #[test]
     fn url_from_str_https_returns_error() {
         // Act
@@ -940,84 +785,6 @@ mod tests {
                 "example.onion:8080".to_string(),
                 "http://example.onion:8080/readyz?full=1".to_string()
             )
-        );
-    }
-
-    #[tokio::test]
-    async fn wait_always_failing_returns_timed_out_with_last_error() {
-        // Arrange
-        let mut errors = 0;
-
-        // Act
-        let actual = wait(
-            Duration::from_millis(50),
-            Duration::from_millis(10),
-            || async {
-                Err(Error::Status {
-                    url: "http://example.onion/".to_string(),
-                    status_line: "HTTP/1.1 503 Service Unavailable".to_string(),
-                })
-            },
-            |_| errors += 1,
-        )
-        .await;
-
-        // Assert
-        assert!(errors > 1);
-        assert_eq!(
-            actual.unwrap_err().to_string(),
-            "no answer within 0 seconds; last error: http://example.onion/ answered HTTP/1.1 503 Service Unavailable"
-        );
-    }
-
-    #[tokio::test]
-    async fn wait_hanging_returns_timed_out() {
-        // Act
-        let actual = wait(
-            Duration::from_millis(50),
-            Duration::from_millis(10),
-            std::future::pending,
-            |_| {},
-        )
-        .await;
-
-        // Assert
-        assert_eq!(
-            actual.unwrap_err().to_string(),
-            "no answer within 0 seconds"
-        );
-    }
-
-    #[tokio::test]
-    async fn wait_succeeding_later_returns_status_line() {
-        // Arrange
-        let mut attempts = 0;
-
-        // Act
-        let actual = wait(
-            Duration::from_secs(5),
-            Duration::from_millis(10),
-            || {
-                attempts += 1;
-                let attempt = attempts;
-                async move {
-                    if attempt < 3 {
-                        return Err(Error::Request {
-                            url: "http://example.onion/".to_string(),
-                            detail: "connection closed before an answer".to_string(),
-                        });
-                    }
-                    Ok("HTTP/1.1 200 OK".to_string())
-                }
-            },
-            |_| {},
-        )
-        .await;
-
-        // Assert
-        assert_eq!(
-            (actual.unwrap(), attempts),
-            ("HTTP/1.1 200 OK".to_string(), 3)
         );
     }
 }
