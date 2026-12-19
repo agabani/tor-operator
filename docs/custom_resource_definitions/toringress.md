@@ -183,6 +183,6 @@ To change the 2 minutes, set your own `lifecycle.preStop` on the `tor` container
 
 [Troubleshooting](../operations/troubleshooting.md#toringress) says what to do about each reason.
 
-## Schema
+## Every Field
 
-The full schema is in [Reference](../reference/toringress.md).
+`kubectl explain toringress.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [toringress.yaml](toringress.yaml).

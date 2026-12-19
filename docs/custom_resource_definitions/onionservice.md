@@ -138,6 +138,6 @@ Places your own tor options around the generated ones. See [Torrc](../templating
 
 [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
 
-## Schema
+## Every Field
 
-The full schema is in [Reference](../reference/onionservice.md).
+`kubectl explain onionservice.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionservice.yaml](onionservice.yaml).

@@ -128,6 +128,6 @@ Places your own tor options around the generated ones. See [Torrc](../templating
 
 [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
 
-## Schema
+## Every Field
 
-The full schema is in [Reference](../reference/torproxy.md).
+`kubectl explain torproxy.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [torproxy.yaml](torproxy.yaml).

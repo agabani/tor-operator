@@ -1,4 +1,4 @@
-# Automation
+# Waiting Until Ready
 
 Scripts, pipelines and GitOps tools can wait on a resource's `Ready` condition. [Status Conditions](status_conditions.md) explains the conditions.
 
