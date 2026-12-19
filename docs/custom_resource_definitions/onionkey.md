@@ -83,6 +83,6 @@ Sets your own annotations, labels and names on the Secret that the operator gene
 
 [Troubleshooting](../operations/troubleshooting.md#onionkey) says what to do about each reason.
 
-## Schema
+## Every Field
 
-The full schema is in [Reference](../reference/onionkey.md).
+`kubectl explain onionkey.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionkey.yaml](onionkey.yaml).
