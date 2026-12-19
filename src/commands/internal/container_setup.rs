@@ -10,8 +10,15 @@ use tokio::fs;
 
 use super::envsubst::envsubst;
 
-/// Copies `from` to `to`, following a link and keeping its permissions.
+/// Copies `from` to `to`, following a link and keeping its permissions, which can make `to`
+/// read-only: a restarted container finds its earlier copy and replaces it.
 pub(crate) async fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
+    if let Err(error) = fs::remove_file(to).await
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(context(to, &error));
+    }
+
     fs::copy(from, to)
         .await
         .map(|_| ())
@@ -147,6 +154,25 @@ pub(crate) mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[tokio::test]
+    async fn copy_file_read_only_destination_returns_replaced() {
+        // Arrange
+        let dir = TempDir::new("copy-file-read-only-destination");
+        let (from, to) = (dir.0.join("from"), dir.0.join("to"));
+        fs::write(&from, "new").unwrap();
+        fs::write(&to, "old").unwrap();
+        let mut permissions = fs::metadata(&to).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&to, permissions).unwrap();
+
+        // Act
+        copy_file(&from, &to).await.unwrap();
+
+        // Assert
+        let actual = fs::read_to_string(&to).unwrap();
+        assert_eq!(actual, "new");
     }
 
     #[tokio::test]
