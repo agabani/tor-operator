@@ -34,7 +34,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     let annotations = Annotations::new();
     let labels = object.try_labels()?;
 
-    let applied = reconcile_secret(
+    let hostname = reconcile_secret(
         &ctx.api(namespace),
         &ctx.recorder,
         &object,
@@ -43,36 +43,24 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     )
     .await;
 
-    let hostname = match applied {
-        Err(failure)
-            if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) =>
-        {
-            return Err(failure.error);
-        }
-        hostname => hostname,
-    };
-
     // OnionKey
     let state = State { hostname };
 
-    let reported = state
+    if state
         .hostname
         .as_ref()
-        .is_err_and(|failure| failure.is_reported(object.conditions(), object.meta().generation));
-
-    if !reported {
+        .err()
+        .is_none_or(|failure| ctx.should_report(object.as_ref(), failure))
+    {
         reconcile_onion_key(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
-    if let Err(failure) = state.hostname {
-        return Err(failure.error);
-    }
-
-    ctx.error_backoff.reset(object.as_ref());
+    let action = state.action();
+    ctx.finish(object.as_ref(), state.hostname)?;
 
     tracing::info!("reconciled");
 
-    Ok(state.action())
+    Ok(action)
 }
 
 async fn reconcile_secret(

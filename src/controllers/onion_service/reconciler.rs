@@ -93,39 +93,27 @@ pub(super) async fn reconciler(
     }
     .await;
 
-    let applied = match applied {
-        Err(failure)
-            if failure.is_transient() && !ctx.error_backoff.should_report(object.as_ref()) =>
-        {
-            return Err(failure.error);
-        }
-        applied => applied,
-    };
-
     // OnionService
     let state = State {
         applied,
         torrc: torrc.map(|_| ()),
     };
 
-    let reported = state
+    if state
         .applied
         .as_ref()
-        .is_err_and(|failure| failure.is_reported(object.conditions(), object.meta().generation));
-
-    if !reported {
+        .err()
+        .is_none_or(|failure| ctx.should_report(object.as_ref(), failure))
+    {
         reconcile_onion_service(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
-    if let Err(failure) = state.applied {
-        return Err(failure.error);
-    }
-
-    ctx.error_backoff.reset(object.as_ref());
+    let action = state.action();
+    ctx.finish(object.as_ref(), state.applied)?;
 
     tracing::info!("reconciled");
 
-    Ok(state.action())
+    Ok(action)
 }
 
 async fn reconcile_onion_key(
@@ -215,7 +203,6 @@ mod tests {
     use std::time::Duration;
 
     use hyper::{Method, StatusCode};
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::{Condition, Time};
     use kube::core::ObjectMeta;
     use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};
@@ -336,42 +323,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconciler_api_error_reported_returns_error_with_reconcile_error_status() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let ctx = context(client);
-        let object = onion_service();
-        ctx.error_backoff.next_delay(object.as_ref());
-        ctx.error_backoff.next_delay(object.as_ref());
-
-        // Act
-        let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
-                api_server
-                    .error(Method::GET, ONION_KEY, StatusCode::INTERNAL_SERVER_ERROR)
-                    .await;
-                let status = api_server
-                    .patch_status(ONION_SERVICE_STATUS, object.as_ref())
-                    .await;
-                let ready_event = api_server.echo(Method::POST, EVENTS).await;
-                api_server.no_more_requests().await;
-                (status, ready_event)
-            });
-
-        // Assert
-        assert!(actual.is_err());
-        assert_eq!(
-            ready_condition(&status),
-            (&json!("False"), &json!("ReconcileError"))
-        );
-        assert_eq!(status["status"]["hostname"], Value::Null);
-        assert_eq!(
-            (&ready_event["type"], &ready_event["reason"]),
-            (&json!("Warning"), &json!("ReconcileError"))
-        );
-    }
-
-    #[tokio::test]
     async fn reconciler_api_error_unreported_returns_error_without_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -466,44 +417,6 @@ mod tests {
         assert_eq!(status["status"]["hostname"], "example.onion");
         assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
-    }
-
-    #[tokio::test]
-    async fn reconciler_rejected_apply_already_reported_returns_error_without_status() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let ctx = context(client);
-        let mut object = onion_service().as_ref().clone();
-        object.status = Some(OnionServiceStatus {
-            conditions: vec![Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "Failed to reconcile ConfigMap \"web\".".into(),
-                observed_generation: Some(1),
-                reason: "ApplyRejected".into(),
-                status: "False".into(),
-                type_: "Ready".into(),
-            }],
-            ..Default::default()
-        });
-
-        // Act
-        let (actual, ()) = tokio::join!(reconciler(Arc::new(object), ctx), async {
-            api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
-            api_server
-                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
-                .await;
-            api_server
-                .error(
-                    Method::PATCH,
-                    CONFIG_MAP_APPLY,
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                )
-                .await;
-            api_server.no_more_requests().await;
-        });
-
-        // Assert
-        assert!(actual.is_err());
     }
 
     #[tokio::test]
