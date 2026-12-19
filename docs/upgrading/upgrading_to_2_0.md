@@ -1,10 +1,11 @@
 # Upgrading to 2.0
 
-Every 1.x resource is still valid in 2.0. Check which changes affect you, prepare on 1.1 where you can, then [upgrade](how_to_upgrade.md). On 1.0, upgrade to 1.1 first: it has no breaking changes, and some steps below need it.
+Check which changes affect you, prepare on 1.1 where you can, then [upgrade](how_to_upgrade.md). On 1.0, upgrade to 1.1 first: it has no breaking changes, and some steps below need it.
 
 | Change                                                                      | Affects                                                                  | Prepare on 1.1           |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------ |
 | [Probes and the restart](#probes-and-the-restart)                           | Every resource: its pods restart, and become ready once tor bootstraps   | Only for your own probes |
+| [TorProxy port protocols](#torproxy-port-protocols)                         | TorProxies with a port `protocol` other than `HTTP_TUNNEL` or `SOCKS`    | Yes                      |
 | [Status readers](#status-readers)                                           | Scripts, `kubectl wait`, dashboards, alerts and Argo CD that read status | Argo CD                  |
 | [Private registry](#private-registry-for-the-operator-image)                | Clusters that pull the operator's image from a private registry          | Yes                      |
 | [Tor's default SOCKS port](#tors-default-socks-port)                        | Containers that use `127.0.0.1:9050` next to tor                         | Yes                      |
@@ -65,6 +66,21 @@ spec:
         port: 9050
         protocol: SOCKS
 ```
+
+## TorProxy port protocols
+
+**Who is affected:** TorProxies with a port whose `protocol` isn't exactly `HTTP_TUNNEL` or `SOCKS`, such as `socks`.
+
+1.1 ignored such a port. 2.0 can't read the TorProxy, and **one that you miss stops the operator from updating every TorProxy in the cluster**. Pods that already run keep running.
+
+**How to find out:** look for any other value under `PROTOCOLS`.
+
+```shell
+kubectl get torproxies -A \
+  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,PROTOCOLS:.spec.service.ports[*].protocol'
+```
+
+**What to do, on 1.1:** correct the `protocol`, which opens the port, or remove the port.
 
 ## Status readers
 
