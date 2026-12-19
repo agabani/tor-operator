@@ -14,7 +14,7 @@ Put the values you change in a file, and pass it to `helm upgrade` with `-f valu
 | ----------------------------------------------------- | ------------------------------------------------------------------------- |
 | `image`, `imagePullSecrets`, `env.*_IMAGE_REPOSITORY` | [Your own registry](container_images.md#using-your-own-registry)          |
 | `env.OTEL_*`                                          | [OpenTelemetry](../operations/opentelemetry.md)                           |
-| `env.RUST_LOG`                                        | [Logs](../operations/logs.md)                                             |
+| `env.LOG_FORMAT`, `env.RUST_LOG`                      | [Logs](../operations/logs.md)                                             |
 | `customResourceDefinition.annotations`                | [Keeping your resources on uninstall](#uninstall)                         |
 | `clusterRole.*`, `serviceAccount.*`                   | [Your own cluster role](../security/cluster_role.md#your-own-clusterrole) |
 | `tests.*`                                             | [Testing the installation](#test)                                         |

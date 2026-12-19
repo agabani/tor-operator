@@ -13,13 +13,13 @@ pub(super) async fn run(addr: SocketAddr) -> std::io::Result<()> {
 
     let listener = TcpListener::bind(&addr).await?;
 
-    tracing::info!(addr =% addr, "server started");
+    tracing::info!(name: "tor_operator.server.started", "server started on {addr}");
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
-    tracing::info!("server stopped");
+    tracing::info!(name: "tor_operator.server.stopped", "server stopped");
 
     Ok(())
 }

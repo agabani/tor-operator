@@ -26,6 +26,12 @@ Tor Operator publishes your Kubernetes services at onion addresses, with a TorIn
 
 **Options:**
 
+* `--log-format <LOG_FORMAT>` — The format of the logs on standard output
+
+  Default value: `text`
+
+  Possible values: `json`, `text`
+
 * `--otel-service-name <OTEL_SERVICE_NAME>` — Sets the value of the service.name resource attribute
 
   Default value: `tor-operator`

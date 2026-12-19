@@ -22,7 +22,7 @@ use crate::{
     },
     kubernetes::{
         Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
-        Problem, ReadyEvent, SelectorLabels, publish_event,
+        Problem, ReadyEvent, SelectorLabels, log_read_failure, publish_event,
     },
     tor::{ConfigYaml, Torrc},
 };
@@ -81,7 +81,7 @@ pub(super) async fn reconciler(
             ctx.api::<Deployment>(namespace)
                 .get_opt(object.deployment_name())
                 .await
-                .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
+                .inspect_err(log_read_failure::<Deployment>)
                 .ok()
                 .flatten()
         };

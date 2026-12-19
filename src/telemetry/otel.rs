@@ -1,7 +1,11 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    io::{self, IsTerminal as _},
+    time::Duration,
+};
 
 use opentelemetry::{KeyValue, trace::TracerProvider as _};
-use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
+use opentelemetry_appender_tracing::layer::{OpenTelemetryTracingBridge, TracingSpanAttributes};
 use opentelemetry_otlp::{
     ExporterBuildError, WithExportConfig, WithHttpConfig, WithTonicConfig,
     tonic_types::{metadata::MetadataMap, transport::ClientTlsConfig},
@@ -12,14 +16,21 @@ use opentelemetry_sdk::{
     metrics::{PeriodicReader, SdkMeterProvider, exporter::PushMetricExporter},
     trace::SdkTracerProvider,
 };
+use tracing::Subscriber;
 use tracing_subscriber::{
-    EnvFilter, Layer as _, layer::SubscriberExt as _, util::SubscriberInitExt as _,
+    EnvFilter, Layer, layer::SubscriberExt as _, registry::LookupSpan, util::SubscriberInitExt as _,
 };
 use uuid::Uuid;
 
-use super::{OtelArgs, OtelExporter, OtlpCompression, OtlpProtocol, scope, span};
+use super::{
+    LogFormat, OtelArgs, OtelExporter, OtlpCompression, OtlpProtocol, attribute, logs, scope, span,
+};
 
 type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// What traces hold, whatever `RUST_LOG` is. `kube_runtime` adds what triggered a reconcile;
+/// `kube_client` would add whole responses.
+const TRACES: &str = "info,kube_client=off";
 
 /// Why telemetry could not be set up.
 #[derive(Debug)]
@@ -70,18 +81,17 @@ impl Provider {
         &self.meter
     }
 
-    pub fn init_tracing_subscriber(&self) {
+    pub fn init_tracing_subscriber(&self, log_format: LogFormat) {
         let logger_layer =
-            OpenTelemetryTracingBridge::new(&self.logger).with_filter(external_component_filter());
+            logger_layer(&self.logger).with_filter(without_exporters(logs::filter_from_env()));
 
         let tracer_layer = span::layer(
             self.tracer.tracer_with_scope(scope()),
-            external_component_filter(),
+            without_exporters(EnvFilter::new(TRACES)),
         );
 
-        let fmt_layer = tracing_subscriber::fmt::layer()
-            .with_thread_names(true)
-            .with_filter(EnvFilter::from_default_env());
+        let fmt_layer = logs::layer(log_format, io::stdout, io::stdout().is_terminal())
+            .with_filter(logs::filter_from_env());
 
         tracing_subscriber::registry()
             .with(logger_layer)
@@ -123,14 +133,12 @@ impl Provider {
 /// <https://github.com/open-telemetry/opentelemetry-rust/issues/2877>,
 /// filtering like this is the best way to suppress such logs.
 ///
-/// The filter levels are set as follows:
-/// - Allow `info` level and above by default.
-/// - Completely restrict logs from `hyper`, `tonic`, `h2`, and `reqwest`.
+/// This drops everything from `hyper`, `tonic`, `h2`, and `reqwest`.
 ///
 /// Note: This filtering will also drop logs from these components even when
 /// they are used outside of the OTLP Exporter.
-fn external_component_filter() -> EnvFilter {
-    EnvFilter::from_default_env()
+fn without_exporters(filter: EnvFilter) -> EnvFilter {
+    filter
         .add_directive("hyper=off".parse().unwrap())
         .add_directive("tonic=off".parse().unwrap())
         .add_directive("h2=off".parse().unwrap())
@@ -320,6 +328,20 @@ fn logger_provider(args: &OtelArgs, resource: Resource) -> Result<SdkLoggerProvi
     Ok(provider_builder.build())
 }
 
+/// Exports logs, with the resource from the span that each is in.
+fn logger_layer<S>(provider: &SdkLoggerProvider) -> impl Layer<S>
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+{
+    OpenTelemetryTracingBridge::builder(provider)
+        .with_tracing_span_attributes(TracingSpanAttributes::allowlist([
+            attribute::RESOURCE_KIND,
+            attribute::RESOURCE_NAME,
+            attribute::RESOURCE_NAMESPACE,
+        ]))
+        .build()
+}
+
 fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<SdkMeterProvider> {
     let mut provider_builder = SdkMeterProvider::builder().with_resource(resource);
 
@@ -455,10 +477,11 @@ fn grpc_tls_config(endpoint: &str) -> Option<ClientTlsConfig> {
 mod tests {
     use clap::Parser as _;
     use opentelemetry::metrics::MeterProvider as _;
-    use opentelemetry_sdk::metrics::InMemoryMetricExporter;
+    use opentelemetry_sdk::{logs::InMemoryLogExporter, metrics::InMemoryMetricExporter};
     use tokio::time::timeout;
 
     use super::*;
+    use crate::telemetry::span::tests::with_subscriber;
 
     #[derive(clap::Parser)]
     struct Command {
@@ -523,6 +546,45 @@ mod tests {
 
         // Assert
         assert_eq!(actual, [true, true]);
+    }
+
+    #[tokio::test]
+    async fn logger_layer_log_in_a_span_returns_it_with_only_the_resource() {
+        // Arrange
+        let exporter = InMemoryLogExporter::default();
+        let provider = SdkLoggerProvider::builder()
+            .with_simple_exporter(exporter.clone())
+            .build();
+        let subscriber = tracing_subscriber::registry().with(logger_layer(&provider));
+
+        // Act
+        with_subscriber(subscriber, async {
+            tracing::info_span!(
+                "reconcile",
+                { attribute::RESOURCE_KIND } = "OnionKey",
+                { attribute::RESOURCE_NAME } = "web",
+                { attribute::RESOURCE_NAMESPACE } = "shop",
+                other = "other"
+            )
+            .in_scope(|| tracing::info!("updated"));
+        })
+        .await;
+
+        // Assert
+        let logs = exporter.get_emitted_logs().unwrap();
+        let actual = logs[0]
+            .record
+            .attributes_iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect::<HashMap<_, _>>();
+        assert_eq!(
+            actual,
+            HashMap::from([
+                ("tor_operator.resource.kind", "OnionKey".into()),
+                ("tor_operator.resource.name", "web".into()),
+                ("tor_operator.resource.namespace", "shop".into()),
+            ])
+        );
     }
 
     #[test]

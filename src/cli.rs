@@ -11,7 +11,7 @@ use crate::{
         },
         onion_key_generate::OnionKeyGenerateArgs,
     },
-    telemetry::OtelArgs,
+    telemetry::{LogFormat, OtelArgs},
 };
 
 #[expect(
@@ -23,6 +23,10 @@ use crate::{
 pub struct CliArgs {
     #[command(subcommand)]
     pub command: CliCommands,
+
+    /// The format of the logs on standard output
+    #[arg(long, env, default_value = "text")]
+    pub log_format: LogFormat,
 
     #[command(flatten)]
     pub otel: OtelArgs,

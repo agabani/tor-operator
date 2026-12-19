@@ -42,6 +42,7 @@ where
 pub(crate) mod tests {
     use opentelemetry::{KeyValue, trace::TracerProvider as _};
     use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
+    use tracing::Dispatch;
     use tracing_subscriber::layer::SubscriberExt as _;
 
     use super::*;
@@ -55,13 +56,19 @@ pub(crate) mod tests {
         let subscriber = tracing_subscriber::registry()
             .with(layer(provider.tracer("test"), EnvFilter::new("info")));
 
-        // Without a global subscriber, a span first reached by another test stays disabled here too.
-        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
-        let guard = tracing::subscriber::set_default(subscriber);
-        let output = future.await;
-        drop(guard);
+        let output = with_subscriber(subscriber, future).await;
 
         (output, exporter.get_finished_spans().unwrap())
+    }
+
+    pub(crate) async fn with_subscriber<F: Future>(
+        subscriber: impl Into<Dispatch>,
+        future: F,
+    ) -> F::Output {
+        // Without a global subscriber, a span first reached by another test stays disabled here too.
+        let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+        let _guard = tracing::dispatcher::set_default(&subscriber.into());
+        future.await
     }
 
     pub(crate) fn span_attribute(span: &SpanData, key: &str) -> Option<String> {

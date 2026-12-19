@@ -12,11 +12,10 @@ use crate::{
     clippy::needless_pass_by_value,
     reason = "kube's `Controller::run` calls it with owned `Arc`s"
 )]
-pub(crate) fn error_policy<O, C>(object: Arc<O>, error: &Error, ctx: Arc<Context<C>>) -> Action
+pub(crate) fn error_policy<O, C>(object: Arc<O>, _: &Error, ctx: Arc<Context<C>>) -> Action
 where
     O: Object + KubernetesResource,
 {
-    tracing::warn!(error =% error, "failed to reconcile");
     Action::requeue(ctx.error_backoff.next_delay(object.as_ref()))
 }
 

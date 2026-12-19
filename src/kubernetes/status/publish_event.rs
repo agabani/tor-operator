@@ -1,9 +1,11 @@
 use kube::{
     Resource,
-    runtime::events::{Event, Recorder},
+    runtime::events::{Event, EventType, Recorder},
 };
 
-/// Publishes an Event about `object`, logging a failure instead of returning it.
+const EVENT_REASON: &str = "tor_operator.event.reason";
+
+/// Logs and publishes an Event about `object`, logging a failure instead of returning it.
 ///
 /// Events are best effort: the status is already written, and a failed Event
 /// must not fail the reconcile.
@@ -11,7 +13,65 @@ pub(crate) async fn publish_event<O>(recorder: &Recorder, object: &O, event: &Ev
 where
     O: Resource<DynamicType = ()>,
 {
+    let reason = &event.reason;
+    match event.type_ {
+        // Without the note, which can hold an onion address.
+        EventType::Normal => {
+            tracing::info!(name: "tor_operator.event", { { EVENT_REASON } = reason }, "status changed");
+        }
+        EventType::Warning => {
+            let note = event.note.as_deref().unwrap_or_default();
+            tracing::warn!(name: "tor_operator.event", { { EVENT_REASON } = reason }, "{note}");
+        }
+    }
+
     if let Err(error) = recorder.publish(event, &object.object_ref(&())).await {
-        tracing::warn!(%error, "failed to publish event");
+        tracing::warn!(name: "tor_operator.event.failed", "failed to publish event: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use k8s_openapi::api::core::v1::ConfigMap;
+
+    use super::*;
+    use crate::{kubernetes::ApiServer, telemetry::logged};
+
+    async fn logged_event(type_: EventType, reason: &str, note: &str) -> Vec<String> {
+        let (client, api_server) = ApiServer::new();
+        drop(api_server);
+        let recorder = Recorder::new(client, "tor-operator".into());
+        let event = Event {
+            type_,
+            reason: reason.into(),
+            note: Some(note.into()),
+            action: "Reconcile".into(),
+            secondary: None,
+        };
+        logged(publish_event(&recorder, &ConfigMap::default(), &event)).await
+    }
+
+    #[tokio::test]
+    async fn publish_event_normal_returns_logged_without_its_note() {
+        // Act
+        let actual = logged_event(EventType::Normal, "Ready", "Serves example.onion.").await;
+
+        // Assert
+        assert_eq!(
+            actual[0],
+            r#"INFO status changed tor_operator.event.reason="Ready""#
+        );
+    }
+
+    #[tokio::test]
+    async fn publish_event_warning_returns_logged_with_its_note() {
+        // Act
+        let actual = logged_event(EventType::Warning, "SecretNotFound", "No Secret.").await;
+
+        // Assert
+        assert_eq!(
+            actual[0],
+            r#"WARN No Secret. tor_operator.event.reason="SecretNotFound""#
+        );
     }
 }
