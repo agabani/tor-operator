@@ -13,11 +13,13 @@ use super::{
     controller::Config,
     crd::{OnionService, OnionServiceStatus},
     generate::{generate_config_map, generate_deployment, generate_ob_config, generate_torrc},
-    state::{Applied, State},
 };
 use crate::{
     Result,
-    controllers::onion_key::{OnionKey, onion_key_outcome},
+    controllers::{
+        onion_key::{OnionKey, onion_key_outcome},
+        state::{Applied, State},
+    },
     kubernetes::{
         Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
         Problem, ReadyEvent, SelectorLabels, publish_event,
@@ -173,7 +175,11 @@ async fn reconcile_onion_service(
     let previous = object.conditions();
 
     let status = OnionServiceStatus {
-        conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
+        conditions: previous.merge_from(&state.conditions(
+            object.deployment_name(),
+            object.meta().generation,
+            Timestamp::now(),
+        )),
         hostname: if let Ok(Applied {
             onion_key: Ok(onion_key),
             ..
