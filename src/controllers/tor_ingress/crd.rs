@@ -550,13 +550,6 @@ impl TorIngress {
     pub fn onion_service_torrc(&self) -> Option<&KubernetesTorrc> {
         self.spec.onion_service.torrc.as_ref()
     }
-
-    #[must_use]
-    pub fn status_conditions(&self) -> &[Condition] {
-        self.status
-            .as_ref()
-            .map_or(&[], |status| &status.conditions)
-    }
 }
 
 impl KubernetesResource for TorIngress {
@@ -576,6 +569,12 @@ impl Object for TorIngress {
         self.status
             .as_ref()
             .map_or(&[], |status| &status.conditions)
+    }
+
+    fn observed_generation(&self) -> Option<i64> {
+        self.status
+            .as_ref()
+            .and_then(|status| status.observed_generation)
     }
 
     fn status(&self) -> Option<&Self::Status> {

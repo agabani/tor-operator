@@ -1,9 +1,7 @@
-use kube::Resource;
-
 use super::crd::OnionBalance;
 use crate::{
     Result,
-    kubernetes::{Problem, Readiness, Reason, ResourceName, readiness},
+    kubernetes::{Object, Problem, Readiness, Reason, ResourceName},
 };
 
 /// What an owned `OnionBalance` means for the resource that owns it: the
@@ -18,14 +16,7 @@ pub(crate) fn onion_balance_outcome<'a>(
             format!("OnionBalance \"{name}\" is being created."),
         ));
     };
-
-    let status = onion_balance.status.as_ref();
-
-    match readiness(
-        onion_balance.meta().generation,
-        status.and_then(|status| status.observed_generation),
-        status.map_or(&[], |status| &status.conditions),
-    ) {
+    match onion_balance.readiness() {
         Readiness::NotObserved => Err(Problem::new(
             Reason::OnionBalancePending,
             format!("OnionBalance \"{name}\" has not observed the latest change yet."),

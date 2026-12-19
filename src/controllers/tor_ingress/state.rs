@@ -11,7 +11,7 @@ use crate::{
         onion_key::OnionKey,
         onion_service::{OnionService, onion_services_outcome},
     },
-    kubernetes::{Failure, Problem, Readiness, conditions, readiness},
+    kubernetes::{Failure, Object, Problem, Readiness, conditions},
 };
 
 pub(super) struct State {
@@ -33,15 +33,7 @@ impl Applied {
     pub(super) fn available_onion_services(&self) -> usize {
         self.onion_services
             .iter()
-            .filter(|onion_service| {
-                let status = onion_service.status.as_ref();
-
-                readiness(
-                    onion_service.meta().generation,
-                    status.and_then(|status| status.observed_generation),
-                    status.map_or(&[], |status| &status.conditions),
-                ) == Readiness::Ready
-            })
+            .filter(|onion_service| onion_service.readiness() == Readiness::Ready)
             .count()
     }
 }

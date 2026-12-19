@@ -1,9 +1,7 @@
-use kube::Resource;
-
 use super::crd::OnionKey;
 use crate::{
     Result,
-    kubernetes::{Problem, Readiness, Reason, ResourceName, readiness},
+    kubernetes::{Object, Problem, Readiness, Reason, ResourceName},
 };
 
 /// What a referenced `OnionKey` means for the resource that uses it: the key
@@ -18,14 +16,7 @@ pub(crate) fn onion_key_outcome(
             format!("OnionKey \"{name}\" was not found."),
         ));
     };
-
-    let status = onion_key.status.as_ref();
-
-    match readiness(
-        onion_key.meta().generation,
-        status.and_then(|status| status.observed_generation),
-        status.map_or(&[], |status| &status.conditions),
-    ) {
+    match onion_key.readiness() {
         Readiness::NotObserved => Err(Problem::new(
             Reason::OnionKeyPending,
             format!("OnionKey \"{name}\" has not observed the latest change yet."),

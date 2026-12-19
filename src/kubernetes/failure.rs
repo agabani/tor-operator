@@ -4,6 +4,10 @@ use crate::Error;
 
 use super::{Problem, READY, Reason, ResourceName, error_message::error_message};
 
+/// A request that failed, and so ends the reconcile.
+///
+/// In a `Result<Result<T, Problem>, Failure>`, the inner error means that every request worked, and
+/// showed that something isn't ready.
 pub(crate) struct Failure {
     pub error: Error,
     pub problem: Problem,
@@ -13,24 +17,19 @@ impl Failure {
     /// A failure applying a group of objects, where the error, not the
     /// operator, knows which one failed.
     pub(crate) fn for_all(kinds: &str, error: Error) -> Self {
-        Self {
-            problem: Problem::new(
-                reason(&error),
-                format!(
-                    "Failed to reconcile {kinds}: {}.",
-                    error_message(&error).trim_end_matches('.')
-                ),
-            ),
-            error,
-        }
+        Self::of(kinds, error)
     }
 
     pub(crate) fn new(kind: &str, name: ResourceName<'_>, error: Error) -> Self {
+        Self::of(&format!("{kind} \"{name}\""), error)
+    }
+
+    fn of(subject: &str, error: Error) -> Self {
         Self {
             problem: Problem::new(
                 reason(&error),
                 format!(
-                    "Failed to reconcile {kind} \"{name}\": {}.",
+                    "Failed to reconcile {subject}: {}.",
                     error_message(&error).trim_end_matches('.')
                 ),
             ),

@@ -19,6 +19,8 @@ use k8s_openapi::{
     jiff::Timestamp,
 };
 
+use crate::tor::TorrcTemplateError;
+
 pub(crate) const READY: &str = "Ready";
 pub(super) const RECONCILING: &str = "Reconciling";
 pub(crate) const STALLED: &str = "Stalled";
@@ -206,6 +208,15 @@ impl Problem {
     #[must_use]
     pub(crate) fn outcome(&self) -> Outcome {
         self.reason.outcome()
+    }
+}
+
+impl From<&TorrcTemplateError> for Problem {
+    fn from(error: &TorrcTemplateError) -> Self {
+        Self::new(
+            Reason::TorrcTemplateInvalid,
+            format!("The torrc template is invalid: {error}."),
+        )
     }
 }
 

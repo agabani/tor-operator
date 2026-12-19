@@ -4,13 +4,14 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::{Condition, OwnerReference};
 use kube::api::{DeleteParams, ListParams, Patch, PatchParams};
 
 use super::{
-    Labels, SelectorLabels,
+    Labels, Readiness, SelectorLabels,
     constants::{
         APP_KUBERNETES_IO_COMPONENT_KEY, APP_KUBERNETES_IO_INSTANCE_KEY,
         APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE,
         APP_KUBERNETES_IO_NAME_KEY, APP_KUBERNETES_IO_NAME_VALUE, TOR_AGABANI_CO_UK_OWNED_BY_KEY,
         TOR_AGABANI_CO_UK_PART_OF_KEY,
     },
+    readiness,
     resource::Resource,
 };
 
@@ -27,6 +28,9 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
         DeleteParams::default()
     }
 
+    /// The generation that the status describes.
+    fn observed_generation(&self) -> Option<i64>;
+
     fn patch_params(&self) -> PatchParams {
         PatchParams::apply(APP_KUBERNETES_IO_MANAGED_BY_VALUE).force()
     }
@@ -39,6 +43,14 @@ pub trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn patch_status_params(&self) -> PatchParams {
         PatchParams::apply(APP_KUBERNETES_IO_MANAGED_BY_VALUE)
+    }
+
+    fn readiness(&self) -> Readiness {
+        readiness(
+            self.meta().generation,
+            self.observed_generation(),
+            self.conditions(),
+        )
     }
 
     fn status(&self) -> Option<&Self::Status>;

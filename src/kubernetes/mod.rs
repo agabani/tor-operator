@@ -48,7 +48,7 @@ pub(crate) use api_server::{ApiServer, ready_condition};
 pub(crate) use conditions_ext::ConditionsExt;
 pub(crate) use container_security_context::{read_only_root_filesystem, secure_containers};
 pub(crate) use context::Context;
-pub(crate) use deployment_outcome::deployment_outcome;
+pub(crate) use deployment_outcome::deployment_conditions;
 pub(crate) use error_backoff::ErrorBackoff;
 pub(crate) use error_policy::error_policy;
 pub(crate) use failure::Failure;
