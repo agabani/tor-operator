@@ -117,7 +117,7 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::{path::PathBuf, process::ExitCode, time::Duration};
 
     use tokio::{
@@ -130,8 +130,10 @@ mod tests {
         Control, TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort, condition,
         control_condition, run,
     };
+    use crate::temp_dir::TempDir;
 
-    const AUTHENTICATED: &str = concat!(
+    /// The replies of a tor that accepts a connection without a password.
+    pub(crate) const AUTHENTICATED: &str = concat!(
         "250-PROTOCOLINFO 1\r\n",
         "250-AUTH METHODS=NULL\r\n",
         "250-VERSION Tor=\"0.0.0\"\r\n",
@@ -180,7 +182,8 @@ mod tests {
     #[tokio::test]
     async fn condition_unix_missing_returns_error() {
         // Arrange
-        let path = std::env::temp_dir().join("tor-operator-condition-unix-missing-returns-error");
+        let dir = TempDir::new("tor-check-unix-missing");
+        let path = dir.0.join("control.sock");
         let args = TorCheckArgs {
             condition: TorCheckArgsCondition::Responsive,
             tor_control_port: TorCheckArgsTorControlPort::Unix(path.clone()),

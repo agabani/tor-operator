@@ -38,14 +38,13 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::temp_dir::TempDir;
 
     #[tokio::test]
     async fn run_output_returns_cli_help() {
         // Arrange
-        let output = std::env::temp_dir().join(format!(
-            "tor-operator-markdown-generate-{}.md",
-            std::process::id()
-        ));
+        let dir = TempDir::new("markdown-generate");
+        let output = dir.0.join("cli_help.md");
         let args = MarkdownGenerateArgs {
             output: Some(output.clone()),
         };
@@ -55,7 +54,6 @@ mod tests {
 
         // Assert
         let actual = fs::read_to_string(&output).unwrap();
-        fs::remove_file(&output).unwrap();
         assert!(actual.starts_with("# Command-Line Help for `tor-operator`\n"));
         assert!(actual.contains("\n**Options:**\n"));
     }

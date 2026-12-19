@@ -7,6 +7,8 @@ mod controllers;
 mod error;
 mod kubernetes;
 pub mod telemetry;
+#[cfg(test)]
+mod temp_dir;
 mod tor;
 
 pub use error::{Error, Result};

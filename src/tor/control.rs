@@ -495,6 +495,7 @@ mod tests {
     };
 
     use super::{BootstrapPhase, Control, arguments};
+    use crate::temp_dir::TempDir;
 
     struct Stream {
         input: Cursor<Vec<u8>>,
@@ -618,10 +619,8 @@ mod tests {
     #[tokio::test]
     async fn authenticate_safecookie_returns_ok() {
         // Arrange
-        let cookie_file = std::env::temp_dir().join(format!(
-            "tor-operator-authenticate-safecookie-returns-ok-{}",
-            std::process::id()
-        ));
+        let dir = TempDir::new("authenticate-safecookie");
+        let cookie_file = dir.0.join("control_auth_cookie");
         std::fs::write(&cookie_file, [0xAA; 32]).unwrap();
         let cookie_file_quoted = cookie_file.display().to_string().replace('\\', "\\\\");
         let mut control = control(&format!(
@@ -642,7 +641,6 @@ mod tests {
         let actual = control.authenticate_with(&[0xBB; 32]).await;
 
         // Assert
-        std::fs::remove_file(&cookie_file).unwrap();
         assert!(actual.is_ok(), "{:?}", actual.err());
         assert_eq!(
             format!(
@@ -657,10 +655,8 @@ mod tests {
     #[tokio::test]
     async fn authenticate_safecookie_short_cookie_returns_error() {
         // Arrange
-        let cookie_file = std::env::temp_dir().join(format!(
-            "tor-operator-authenticate-safecookie-short-cookie-{}",
-            std::process::id()
-        ));
+        let dir = TempDir::new("authenticate-safecookie-short-cookie");
+        let cookie_file = dir.0.join("control_auth_cookie");
         std::fs::write(&cookie_file, [0xAA; 31]).unwrap();
         let mut control = control(&format!(
             concat!(
@@ -675,7 +671,6 @@ mod tests {
         let actual = control.authenticate_with(&[0xBB; 32]).await;
 
         // Assert
-        std::fs::remove_file(&cookie_file).unwrap();
         let error = actual.unwrap_err().to_string();
         assert!(error.contains("is not 32 bytes"), "{error}");
     }
@@ -683,10 +678,8 @@ mod tests {
     #[tokio::test]
     async fn authenticate_safecookie_wrong_server_hash_returns_error() {
         // Arrange
-        let cookie_file = std::env::temp_dir().join(format!(
-            "tor-operator-authenticate-safecookie-wrong-server-hash-returns-error-{}",
-            std::process::id()
-        ));
+        let dir = TempDir::new("authenticate-safecookie-wrong-server-hash");
+        let cookie_file = dir.0.join("control_auth_cookie");
         std::fs::write(&cookie_file, [0xAA; 32]).unwrap();
         let cookie_file_quoted = cookie_file.display().to_string().replace('\\', "\\\\");
         let mut control = control(&format!(
@@ -705,7 +698,6 @@ mod tests {
         let actual = control.authenticate_with(&[0xBB; 32]).await;
 
         // Assert
-        std::fs::remove_file(&cookie_file).unwrap();
         assert_eq!(
             "tor's AUTHCHALLENGE reply does not match the control cookie",
             actual.unwrap_err().to_string()

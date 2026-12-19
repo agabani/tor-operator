@@ -70,7 +70,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::commands::internal::container_setup::tests::TempDir;
+    use crate::temp_dir::TempDir;
 
     #[tokio::test]
     async fn run_empty_directory_returns_files_of_one_key() {

@@ -95,8 +95,8 @@ mod tests {
     use super::*;
     use crate::{
         cli::{InternalCommands, TorCommands, parse_internal},
-        commands::internal::container_setup::tests::TempDir,
         kubernetes::pod::layout::TOR_OPERATOR_BINARY,
+        temp_dir::TempDir,
     };
 
     /// The arguments of a tor without a hidden service, whose `torrc` is in `dir`.
