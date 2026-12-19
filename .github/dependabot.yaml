@@ -20,17 +20,40 @@ updates:
           - opentelemetry-*
           - opentelemetry_*
           - tracing-opentelemetry
+    cooldown:
+      default-days: 7
     schedule:
       interval: "daily"
 
   # Maintain the versions `just *-install` installs
   - package-ecosystem: "cargo"
     directory: "/tools"
+    cooldown:
+      default-days: 7
     schedule:
       interval: "daily"
 
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "daily"
+
+  # Maintain the base images of the Dockerfiles
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/containers/onion-balance"
+      - "/containers/tor"
+    ignore:
+      # Has to be the Python version of the distroless image
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+    cooldown:
+      default-days: 7
     schedule:
       interval: "daily"

@@ -4,6 +4,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 GIT_COMMIT := `git rev-parse --verify --short HEAD`
 
 TOOLS := read("tools/Cargo.toml")
+CARGO_AUDITABLE := replace_regex(TOOLS, '(?s).*\ncargo-auditable = "=([^"]+)".*', '$1')
 CARGO_BUNDLE_LICENSES := replace_regex(TOOLS, '(?s).*\ncargo-bundle-licenses = "=([^"]+)".*', '$1')
 CARGO_DENY := replace_regex(TOOLS, '(?s).*\ncargo-deny = "=([^"]+)".*', '$1')
 CARGO_LLVM_COV := replace_regex(TOOLS, '(?s).*\ncargo-llvm-cov = "=([^"]+)".*', '$1')
@@ -13,6 +14,10 @@ MDBOOK := replace_regex(TOOLS, '(?s).*\nmdbook = "=([^"]+)".*', '$1')
 # help
 help:
   @just --list
+
+# auditable install
+auditable-install:
+  @cargo install cargo-auditable --locked --version {{CARGO_AUDITABLE}}
 
 # build
 build:

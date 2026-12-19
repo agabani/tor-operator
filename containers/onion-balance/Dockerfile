@@ -1,6 +1,6 @@
 # The build matches the runtime image's Python, and links /usr/bin/python, its path there, so
 # the virtualenv works in it: https://github.com/GoogleContainerTools/distroless/blob/main/python3/README.md
-FROM python:3.13-slim-trixie AS build
+FROM python:3.13-slim-trixie@sha256:8babce8949bb000dab731bfbba037feafc24364b72a509d4d7ef925dd4ac8fac AS build
 
 ARG ONIONBALANCE_COMMIT=36938bf60cc71745fc9ac7b44a79ec9c06ac620e
 ARG ONIONBALANCE_VERSION=0.2.4
@@ -45,7 +45,7 @@ COPY --chown=0:0 --chmod=644 Dockerfile /usr/src/onionbalance/Dockerfile
 
 COPY --from=build --chown=0:0 /venv/ /venv/
 
-FROM gcr.io/distroless/python3-debian13
+FROM gcr.io/distroless/python3-debian13:latest@sha256:d8a7b1a5a8bacc87574b8e37fafaa834f87acfca20ee2cbeddda6f4c8fa4764d
 
 COPY --from=rootfs / /
 

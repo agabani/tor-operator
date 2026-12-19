@@ -1,4 +1,4 @@
-FROM rust:trixie AS build
+FROM rust:trixie@sha256:197e079cca950a0a98a9f397bc58ba4a2f5880904437a92cd43c02bf42245401 AS build
 
 # 1a: Prepare toolchain
 RUN apt-get update \
@@ -7,7 +7,9 @@ RUN apt-get update \
 
 RUN rustup target add "$(uname -m)-unknown-linux-musl"
 
-RUN cargo install cargo-auditable
+COPY --chown=0 tools/Cargo.toml /tmp/tools.toml
+RUN cargo install cargo-auditable --locked \
+  --version "$(sed -n 's/^cargo-auditable = "=\(.*\)"$/\1/p' /tmp/tools.toml)"
 
 # gcc's default outline atomics on aarch64 need glibc's `__getauxval`
 ENV CFLAGS_aarch64_unknown_linux_musl=-mno-outline-atomics
@@ -27,7 +29,7 @@ RUN cargo auditable build --release --target "$(uname -m)-unknown-linux-musl" \
   && cp "target/$(uname -m)-unknown-linux-musl/release/tor-operator" /root/tor-operator
 
 # 2: Copy the static excutable to an empty Docker image
-FROM gcr.io/distroless/static
+FROM gcr.io/distroless/static:latest@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
 COPY --chown=0 --from=build /root/tor-operator /usr/bin/tor-operator
 
