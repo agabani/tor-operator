@@ -12,6 +12,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [The onionbalance ControlPort](#the-onionbalance-controlport-1270016666)    | Containers that use `127.0.0.1:6666` in OnionBalance pods                | No                       |
 | [Pod Security](#pod-security)                                               | Your containers that set a `securityContext` or escalate privileges      | Yes                      |
 | [Objects that already exist](#objects-that-already-exist)                   | New resources with the name of an object that something else created     | No                       |
+| [More than 10 OnionServices](#more-than-10-onionservices)                   | TorIngresses and OnionBalances with more than 10 OnionServices           | Yes                      |
 | [Image pull policies](#image-pull-policies)                                 | Installs that set an empty image pull policy                             | Yes                      |
 
 The [changelog](../changelog.md) lists every change.
@@ -299,6 +300,23 @@ A TorIngress sets it in `spec.onionBalance.deployment` or `spec.onionService.dep
 In 1.1, the operator took the object over: it overwrote it, and deleted it together with the resource. In 2.0, it leaves the object alone, and the resource is `Stalled` with the reason `NameConflict`. Objects that 1.1 already took over still belong to their resource, so nothing changes for them.
 
 **What to do:** choose another name, or delete the object if you no longer need it. To use a Secret with your own key, set `autoGenerate: false`.
+
+## More than 10 OnionServices
+
+**Who is affected:** TorIngresses with `spec.onionService.replicas` or `spec.horizontalPodAutoscaler.maxReplicas` above 10, and OnionBalances with more than 10 `spec.onionServices`.
+
+Tor clients reject an address that balances more than 10 OnionServices, so adding more makes it unreachable instead of faster. 2.0 doesn't accept more than 10. A resource that already asks for more keeps its pods, but is `Stalled` with the reason `TooManyOnionServices`, and the operator applies no more of its changes.
+
+**How to find out:**
+
+```shell
+kubectl get toringresses -A \
+  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,REPLICAS:.spec.onionService.replicas,MAX_REPLICAS:.spec.horizontalPodAutoscaler.maxReplicas'
+
+kubectl get onionbalances -A
+```
+
+**What to do, on 1.1:** lower them to 10 or less, also in a HorizontalPodAutoscaler that you manage yourself.
 
 ## Image pull policies
 

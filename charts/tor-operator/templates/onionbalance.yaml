@@ -5176,7 +5176,7 @@ spec:
                 - name
                 type: object
               onionServices:
-                description: "`OnionService` part of the `OnionBalance` load balancing."
+                description: "`OnionService` part of the `OnionBalance` load balancing, at most 10."
                 items:
                   properties:
                     onionKey:
@@ -5194,6 +5194,7 @@ spec:
                   required:
                   - onionKey
                   type: object
+                maxItems: 10
                 type: array
               torrc:
                 description: Tor torrc settings.
@@ -5242,8 +5243,8 @@ spec:
                     a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
                     `ReplicaFailure`, `Unavailable`, `ReconcileError`.
                   - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-                    `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
-                    `ProgressDeadlineExceeded`.
+                    `OnionKeyStalled`, `TooManyOnionServices`, `TorrcTemplateInvalid`, `ApplyRejected`,
+                    `NameConflict`, `ProgressDeadlineExceeded`.
                 items:
                   description: >-
                     Condition contains details for one aspect of the current state of this API

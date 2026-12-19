@@ -5,6 +5,8 @@ mod kubernetes;
 pub mod telemetry;
 pub mod tor;
 
+use controllers::onion_balance::MAX_ONION_SERVICES;
+
 #[derive(Debug)]
 pub enum Error {
     Kube(kube::Error),
@@ -13,6 +15,7 @@ pub enum Error {
     NameConflict(String),
     OtlpExporter(opentelemetry_otlp::ExporterBuildError),
     SyncInvariantViolated(usize),
+    TooManyOnionServices(&'static str),
     UnsupportedOtlpProtocol(opentelemetry_otlp::Protocol),
 }
 
@@ -44,6 +47,12 @@ impl std::fmt::Display for Error {
                 write!(
                     f,
                     "sync invariant violated: {count} resources were not patched"
+                )
+            }
+            Self::TooManyOnionServices(field) => {
+                write!(
+                    f,
+                    "{field} asks for more than {MAX_ONION_SERVICES} OnionServices, and tor clients reject an address with more"
                 )
             }
             Self::UnsupportedOtlpProtocol(protocol) => {

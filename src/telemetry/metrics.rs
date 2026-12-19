@@ -98,6 +98,7 @@ impl Metrics {
             Error::OtlpExporter(_) => "otlp exporter",
             Error::NameConflict(_) => "name conflict",
             Error::SyncInvariantViolated(_) => "sync invariant violated",
+            Error::TooManyOnionServices(_) => "too many onion services",
             Error::UnsupportedOtlpProtocol(_) => "unsupported otlp protocol",
         };
         self.reconciliation_errors_total.add(

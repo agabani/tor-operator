@@ -70,6 +70,7 @@ These only occur with `autoGenerate: false`. Fix the Secret from your copy of th
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | `TorrcTemplateInvalid` | Stalled | Correct the template, as in [Invalid templates](../templating/torrc.md#invalid-templates). |
 | `NoPortsConfigured`    | Stalled | TorProxy only. Add a `SOCKS` or `HTTP_TUNNEL` port to `spec.service.ports`.                |
+| `TooManyOnionServices` | Stalled | OnionBalance only. List at most 10 OnionServices in `spec.onionServices`.                  |
 
 ### OnionService, OnionBalance and TorProxy: the Deployment
 
@@ -95,6 +96,7 @@ A TorIngress reports the state of the OnionBalance, OnionServices and OnionKeys 
 | `WaitingForReplicas`                                                         | Progressing | Nothing: some OnionServices are ready but not all. If it persists, the message names those that are not.          |
 | `OnionServicesNotReady`                                                      | Blocked     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.        |
 | `OnionServicesStalled`                                                       | Stalled     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.        |
+| `TooManyOnionServices`                                                       | Stalled     | Lower `spec.onionService.replicas` to 10 or less.                                                                 |
 
 The OnionKeys a TorIngress generates for its OnionServices repair themselves, so a problem with one is usually a rejected Secret write, `ApplyRejected`.
 

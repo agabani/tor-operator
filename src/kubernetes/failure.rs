@@ -59,6 +59,7 @@ fn reason(error: &Error) -> Reason {
             Reason::ApplyRejected
         }
         Error::NameConflict(_) => Reason::NameConflict,
+        Error::TooManyOnionServices(_) => Reason::TooManyOnionServices,
         _ => Reason::ReconcileError,
     }
 }
