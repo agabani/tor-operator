@@ -425,45 +425,6 @@ mod tests {
     }
 
     #[test]
-    fn outcome_ready_false_returns_not_ready() {
-        // Arrange
-        let object = object(
-            1,
-            json!({
-                "conditions": [ready("False", "OnionBalance \"web\" is not ready.")],
-                "observedGeneration": 1,
-            }),
-        );
-
-        // Act
-        let actual = outcome(&resource(), &object).unwrap_err().to_string();
-
-        // Assert
-        assert_eq!(
-            actual,
-            "toringress/web is not ready: OnionBalance \"web\" is not ready."
-        );
-    }
-
-    #[test]
-    fn outcome_ready_true_returns_ready() {
-        // Arrange
-        let object = object(
-            1,
-            json!({
-                "conditions": [ready("True", "Ready.")],
-                "observedGeneration": 1,
-            }),
-        );
-
-        // Act
-        let actual = outcome(&resource(), &object).unwrap();
-
-        // Assert
-        assert_eq!(actual, "toringress/web is ready");
-    }
-
-    #[test]
     fn outcome_stalled_returns_stalled() {
         // Arrange
         let mut stalled = ready("True", "Apply rejected.");

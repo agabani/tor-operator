@@ -105,14 +105,30 @@ impl kubernetes::Context for Context {
 
 #[cfg(test)]
 mod tests {
+    use kube::core::ObjectMeta;
 
     use super::*;
     use crate::controllers::onion_service::{OnionServiceSpec, OnionServiceSpecOnionKey};
-    use kube::core::ObjectMeta;
 
     #[test]
-    fn onion_services_referencing_same_namespace_and_name_returns_the_onion_service() {
+    fn onion_services_referencing_several_returns_the_one_with_the_namespace_and_name() {
         // Arrange
+        let object = |name: &str, namespace: &str, reference: &str| {
+            Arc::new(OnionService {
+                metadata: ObjectMeta {
+                    name: Some(name.into()),
+                    namespace: Some(namespace.into()),
+                    ..Default::default()
+                },
+                spec: OnionServiceSpec {
+                    onion_key: OnionServiceSpecOnionKey {
+                        name: reference.into(),
+                    },
+                    ..Default::default()
+                },
+                status: None,
+            })
+        };
         let onion_key = PartialObjectMeta {
             metadata: ObjectMeta {
                 name: Some("web-key".into()),
@@ -121,91 +137,16 @@ mod tests {
             },
             ..Default::default()
         };
-        let onion_services = vec![Arc::new(OnionService {
-            metadata: ObjectMeta {
-                name: Some("web".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionServiceSpec {
-                onion_key: OnionServiceSpecOnionKey {
-                    name: "web-key".into(),
-                },
-                ..Default::default()
-            },
-            status: None,
-        })];
+        let onion_services = vec![
+            object("web", "shop", "web-key"),
+            object("other-name", "shop", "blog-key"),
+            object("other-namespace", "blog", "web-key"),
+        ];
 
         // Act
         let actual = onion_services_referencing(&onion_key, &onion_services);
 
         // Assert
         assert_eq!(actual, vec![ObjectRef::new("web").within("shop")]);
-    }
-
-    #[test]
-    fn onion_services_referencing_other_namespace_returns_nothing() {
-        // Arrange
-        let onion_key = PartialObjectMeta {
-            metadata: ObjectMeta {
-                name: Some("web-key".into()),
-                namespace: Some("blog".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let onion_services = vec![Arc::new(OnionService {
-            metadata: ObjectMeta {
-                name: Some("web".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionServiceSpec {
-                onion_key: OnionServiceSpecOnionKey {
-                    name: "web-key".into(),
-                },
-                ..Default::default()
-            },
-            status: None,
-        })];
-
-        // Act
-        let actual = onion_services_referencing(&onion_key, &onion_services);
-
-        // Assert
-        assert_eq!(actual, vec![]);
-    }
-
-    #[test]
-    fn onion_services_referencing_other_name_returns_nothing() {
-        // Arrange
-        let onion_key = PartialObjectMeta {
-            metadata: ObjectMeta {
-                name: Some("blog-key".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let onion_services = vec![Arc::new(OnionService {
-            metadata: ObjectMeta {
-                name: Some("web".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionServiceSpec {
-                onion_key: OnionServiceSpecOnionKey {
-                    name: "web-key".into(),
-                },
-                ..Default::default()
-            },
-            status: None,
-        })];
-
-        // Act
-        let actual = onion_services_referencing(&onion_key, &onion_services);
-
-        // Assert
-        assert_eq!(actual, vec![]);
     }
 }

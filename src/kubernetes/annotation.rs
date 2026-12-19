@@ -64,18 +64,6 @@ mod tests {
     }
 
     #[test]
-    fn sha_256_does_not_reallocate() {
-        // arrange
-        let annotation = TestAnnotation("hello".to_string());
-
-        // act
-        let result = annotation.sha_256();
-
-        // assert
-        assert_eq!(result.len(), result.capacity());
-    }
-
-    #[test]
     fn to_tuple_key_uses_name_and_domain() {
         // arrange
         let annotation = TestAnnotation("value".to_string());

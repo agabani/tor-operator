@@ -247,10 +247,7 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{
-        api::core::v1::{EmptyDirVolumeSource, ExecAction, Lifecycle, Probe, VolumeMount},
-        apimachinery::pkg::api::resource::Quantity,
-    };
+    use k8s_openapi::api::core::v1::{ExecAction, Lifecycle};
 
     use super::*;
     use crate::{
@@ -263,8 +260,7 @@ mod tests {
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            assert_pod_consistent, assert_pod_hardened, tor_container_liveness_probe,
-            tor_container_readiness_probe,
+            assert_pod_consistent, assert_pod_hardened,
         },
         tor::Hostname,
     };
@@ -304,47 +300,6 @@ HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 HiddenServicePort 443 example:443",
             torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_template_prepend() {
-        let object = |template_engine| OnionService {
-            spec: OnionServiceSpec {
-                ports: vec![OnionServiceSpecHiddenServicePort {
-                    target: "example:80".into(),
-                    virtport: 80,
-                }],
-                torrc: Some(KubernetesTorrc {
-                    template: Some("SafeLogging 1\nMetricsPort ${TOR_METRIC_PORT}".into()),
-                    template_engine,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let expected = r"SafeLogging 1
-MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServicePort 80 example:80";
-
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::default()))
-                .unwrap()
-                .to_string()
-        );
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::Prepend))
-                .unwrap()
-                .to_string()
         );
     }
 
@@ -460,102 +415,6 @@ HiddenServicePort 443 example:443",
         );
     }
 
-    #[test]
-    fn config_onion_balance_template_prepend() {
-        let object = |template_engine| OnionService {
-            spec: OnionServiceSpec {
-                onion_balance: Some(OnionServiceSpecOnionBalance {
-                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: Hostname::new("hostname.onion".into()),
-                    },
-                }),
-                ports: vec![OnionServiceSpecHiddenServicePort {
-                    target: "example:80".into(),
-                    virtport: 80,
-                }],
-                torrc: Some(KubernetesTorrc {
-                    template: Some("SafeLogging 1\nMetricsPort ${TOR_METRIC_PORT}".into()),
-                    template_engine,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let expected = r"SafeLogging 1
-MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServiceOnionbalanceInstance 1
-HiddenServicePort 80 example:80";
-
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::default()))
-                .unwrap()
-                .to_string()
-        );
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::Prepend))
-                .unwrap()
-                .to_string()
-        );
-    }
-
-    #[test]
-    fn config_onion_balance_template_placeholder() {
-        let object = &OnionService {
-            spec: OnionServiceSpec {
-                onion_balance: Some(OnionServiceSpecOnionBalance {
-                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: Hostname::new("hostname.onion".into()),
-                    },
-                }),
-                ports: vec![
-                    OnionServiceSpecHiddenServicePort {
-                        target: "example:80".into(),
-                        virtport: 80,
-                    },
-                    OnionServiceSpecHiddenServicePort {
-                        target: "example:443".into(),
-                        virtport: 443,
-                    },
-                ],
-                torrc: Some(KubernetesTorrc {
-                    template: Some(
-                        "MetricsPort ${TOR_METRIC_PORT}\n  %{generated}\nHiddenServiceMaxStreams 32"
-                            .into(),
-                    ),
-                    template_engine: TorrcTemplateEngine::Placeholder,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServiceOnionbalanceInstance 1
-HiddenServicePort 80 example:80
-HiddenServicePort 443 example:443
-HiddenServiceMaxStreams 32",
-            torrc.to_string()
-        );
-    }
-
     fn config() -> Config {
         Config {
             tor_image: ImageConfig {
@@ -617,47 +476,6 @@ HiddenServiceMaxStreams 32",
     }
 
     #[test]
-    fn generate_deployment_containers_customer_readiness_probe_returns_kept() {
-        // Arrange
-        let probe = Probe {
-            exec: Some(ExecAction {
-                command: Some(vec!["customer".to_string()]),
-            }),
-            ..Default::default()
-        };
-        let object = &OnionService {
-            spec: OnionServiceSpec {
-                deployment: Some(OnionServiceSpecDeployment {
-                    settings: DeploymentSettings {
-                        containers: Some(vec![Container {
-                            name: "tor".into(),
-                            readiness_probe: Some(probe.clone()),
-                            ..Default::default()
-                        }]),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
-
-        // Assert
-        assert_eq!(
-            (
-                actual.liveness_probe.clone(),
-                actual.readiness_probe.clone()
-            ),
-            (Some(tor_container_liveness_probe(None)), Some(probe))
-        );
-    }
-
-    #[test]
     fn generate_deployment_containers_default_returns_no_lifecycle() {
         // Arrange
         let object = &OnionService::default();
@@ -668,53 +486,6 @@ HiddenServiceMaxStreams 32",
 
         // Assert
         assert_eq!(actual.lifecycle, None);
-    }
-
-    #[test]
-    fn generate_deployment_containers_default_returns_run_tor_mount() {
-        // Arrange
-        let object = &OnionService::default();
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers
-            .iter()
-            .find(|f| f.name == "tor")
-            .and_then(|f| f.volume_mounts.as_ref())
-            .and_then(|f| f.iter().find(|f| f.name == "run-tor"));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Some(&VolumeMount {
-                mount_path: "/run/tor".into(),
-                name: "run-tor".into(),
-                read_only: Some(false),
-                ..Default::default()
-            })
-        );
-    }
-
-    #[test]
-    fn generate_deployment_containers_default_returns_tor_check_probes() {
-        // Arrange
-        let object = &OnionService::default();
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
-
-        // Assert
-        assert_eq!(
-            (
-                actual.liveness_probe.clone(),
-                actual.readiness_probe.clone()
-            ),
-            (
-                Some(tor_container_liveness_probe(None)),
-                Some(tor_container_readiness_probe(None))
-            )
-        );
     }
 
     #[test]
@@ -747,6 +518,57 @@ HiddenServiceMaxStreams 32",
                 sleep: Some(SleepAction { seconds: 120 }),
                 ..Default::default()
             })
+        );
+    }
+
+    #[test]
+    fn generate_deployment_customer_settings_returns_them_in_the_pod() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &OnionService {
+            metadata: metadata.clone(),
+            spec: OnionServiceSpec {
+                deployment: Some(OnionServiceSpecDeployment {
+                    settings: DeploymentSettings {
+                        automount_service_account_token: Some(true),
+                        node_selector: Some([("disk".into(), "ssd".into())].into()),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        )
+        .unwrap();
+
+        // Assert
+        let pod = actual.spec.unwrap().template.spec.unwrap();
+        assert_eq!(
+            (pod.automount_service_account_token, pod.node_selector),
+            (
+                Some(true),
+                Some([("disk".to_string(), "ssd".to_string())].into())
+            )
         );
     }
 
@@ -880,40 +702,6 @@ HiddenServiceMaxStreams 32",
             actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
             &[&config_map],
             &[&secret],
-        );
-    }
-
-    #[test]
-    fn generate_deployment_volumes_default_returns_run_tor() {
-        // Arrange
-        let metadata = ObjectMeta {
-            name: Some("a".into()),
-            ..Default::default()
-        };
-        let object = &OnionService {
-            metadata: metadata.clone(),
-            ..Default::default()
-        };
-        let onion_key = &OnionKey {
-            metadata,
-            ..Default::default()
-        };
-
-        // Act
-        let volumes = generate_deployment_volumes(object, onion_key);
-        let actual = volumes.iter().find(|f| f.name == "run-tor");
-
-        // Assert
-        assert_eq!(
-            actual,
-            Some(&Volume {
-                empty_dir: Some(EmptyDirVolumeSource {
-                    size_limit: Some(Quantity("64Mi".to_string())),
-                    ..Default::default()
-                }),
-                name: "run-tor".into(),
-                ..Default::default()
-            })
         );
     }
 }

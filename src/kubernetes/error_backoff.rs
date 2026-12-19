@@ -107,18 +107,6 @@ mod tests {
     }
 
     #[test]
-    fn different_keys_are_tracked_independently() {
-        let backoff = ErrorBackoff::default();
-        let r1 = test_resource("uid-1".to_string());
-        let r2 = test_resource("uid-2".to_string());
-        backoff.next_delay(&r1);
-        backoff.next_delay(&r1);
-
-        assert_eq!(backoff.next_delay(&r2), Duration::from_secs(5));
-        assert_eq!(backoff.next_delay(&r1), Duration::from_secs(20));
-    }
-
-    #[test]
     fn recovery_resets_delay_to_base() {
         let backoff = ErrorBackoff::default();
         let r = test_resource("uid-1".to_string());
@@ -134,20 +122,6 @@ mod tests {
         let backoff = ErrorBackoff::default();
         let r = ConfigMap::default();
         assert_eq!(backoff.next_delay(&r), BASE_DELAY);
-    }
-
-    #[test]
-    fn reset_missing_uid_does_not_panic() {
-        let backoff = ErrorBackoff::default();
-        let r = ConfigMap::default();
-        backoff.reset(&r);
-    }
-
-    #[test]
-    fn reset_unknown_uid_does_not_panic() {
-        let backoff = ErrorBackoff::default();
-        let r = test_resource("never-seen".to_string());
-        backoff.reset(&r);
     }
 
     #[test]

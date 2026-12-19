@@ -106,107 +106,48 @@ impl kubernetes::Context for Context {
 
 #[cfg(test)]
 mod tests {
+    use kube::core::ObjectMeta;
 
     use super::*;
     use crate::controllers::onion_balance::{OnionBalanceSpec, OnionBalanceSpecOnionKey};
-    use kube::core::ObjectMeta;
 
     #[test]
-    fn onion_balances_referencing_same_namespace_and_name_returns_the_onion_balance() {
+    fn onion_balances_referencing_several_returns_the_one_with_the_namespace_and_name() {
         // Arrange
+        let object = |name: &str, namespace: &str, reference: &str| {
+            Arc::new(OnionBalance {
+                metadata: ObjectMeta {
+                    name: Some(name.into()),
+                    namespace: Some(namespace.into()),
+                    ..Default::default()
+                },
+                spec: OnionBalanceSpec {
+                    onion_key: OnionBalanceSpecOnionKey {
+                        name: reference.into(),
+                    },
+                    ..Default::default()
+                },
+                status: None,
+            })
+        };
         let onion_key = PartialObjectMeta {
             metadata: ObjectMeta {
-                name: Some("balance-key".into()),
+                name: Some("web-key".into()),
                 namespace: Some("shop".into()),
                 ..Default::default()
             },
             ..Default::default()
         };
-        let onion_balances = vec![Arc::new(OnionBalance {
-            metadata: ObjectMeta {
-                name: Some("balance".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec {
-                onion_key: OnionBalanceSpecOnionKey {
-                    name: "balance-key".into(),
-                },
-                ..Default::default()
-            },
-            status: None,
-        })];
+        let onion_balances = vec![
+            object("web", "shop", "web-key"),
+            object("other-name", "shop", "blog-key"),
+            object("other-namespace", "blog", "web-key"),
+        ];
 
         // Act
         let actual = onion_balances_referencing(&onion_key, &onion_balances);
 
         // Assert
-        assert_eq!(actual, vec![ObjectRef::new("balance").within("shop")]);
-    }
-
-    #[test]
-    fn onion_balances_referencing_other_namespace_returns_nothing() {
-        // Arrange
-        let onion_key = PartialObjectMeta {
-            metadata: ObjectMeta {
-                name: Some("balance-key".into()),
-                namespace: Some("blog".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let onion_balances = vec![Arc::new(OnionBalance {
-            metadata: ObjectMeta {
-                name: Some("balance".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec {
-                onion_key: OnionBalanceSpecOnionKey {
-                    name: "balance-key".into(),
-                },
-                ..Default::default()
-            },
-            status: None,
-        })];
-
-        // Act
-        let actual = onion_balances_referencing(&onion_key, &onion_balances);
-
-        // Assert
-        assert_eq!(actual, vec![]);
-    }
-
-    #[test]
-    fn onion_balances_referencing_other_name_returns_nothing() {
-        // Arrange
-        let onion_key = PartialObjectMeta {
-            metadata: ObjectMeta {
-                name: Some("blog-key".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let onion_balances = vec![Arc::new(OnionBalance {
-            metadata: ObjectMeta {
-                name: Some("balance".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionBalanceSpec {
-                onion_key: OnionBalanceSpecOnionKey {
-                    name: "balance-key".into(),
-                },
-                ..Default::default()
-            },
-            status: None,
-        })];
-
-        // Act
-        let actual = onion_balances_referencing(&onion_key, &onion_balances);
-
-        // Assert
-        assert_eq!(actual, vec![]);
+        assert_eq!(actual, vec![ObjectRef::new("web").within("shop")]);
     }
 }

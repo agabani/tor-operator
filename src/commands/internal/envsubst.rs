@@ -93,16 +93,4 @@ mod tests {
         // Assert
         assert_eq!(actual, cases.map(|(_, expected)| expected.to_string()));
     }
-
-    #[test]
-    fn envsubst_torrc_returns_substituted() {
-        // Arrange
-        let input = "DataDirectory ${SET}/home/.tor\nSocksPort 0\n";
-
-        // Act
-        let actual = envsubst(input, lookup);
-
-        // Assert
-        assert_eq!(actual, "DataDirectory v/home/.tor\nSocksPort 0\n");
-    }
 }

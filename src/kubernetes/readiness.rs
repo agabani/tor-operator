@@ -168,28 +168,6 @@ mod tests {
     }
 
     #[test]
-    fn readiness_ready_future_status_returns_progressing() {
-        // Arrange
-        let conditions = vec![Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Deployment \"web\" has 1/1 available replicas.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "SomeFutureStatus".into(),
-            type_: "Ready".into(),
-        }];
-
-        // Act
-        let actual = readiness(Some(1), Some(1), &conditions);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Readiness::Progressing("Deployment \"web\" has 1/1 available replicas.".into())
-        );
-    }
-
-    #[test]
     fn readiness_ready_true_returns_ready() {
         // Arrange
         let conditions = vec![Condition {

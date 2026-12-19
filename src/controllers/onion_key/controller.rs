@@ -91,14 +91,32 @@ impl kubernetes::Context for Context {
 
 #[cfg(test)]
 mod tests {
+    use kube::core::ObjectMeta;
 
     use super::*;
     use crate::controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret};
-    use kube::core::ObjectMeta;
 
     #[test]
-    fn onion_keys_referencing_same_namespace_and_name_returns_the_onion_key() {
+    fn onion_keys_referencing_several_returns_the_one_with_the_namespace_and_name() {
         // Arrange
+        let object = |name: &str, namespace: &str, reference: &str| {
+            Arc::new(OnionKey {
+                metadata: ObjectMeta {
+                    name: Some(name.into()),
+                    namespace: Some(namespace.into()),
+                    ..Default::default()
+                },
+                spec: OnionKeySpec {
+                    auto_generate: false,
+                    secret: OnionKeySpecSecret {
+                        annotations: None,
+                        labels: None,
+                        name: reference.into(),
+                    },
+                },
+                status: None,
+            })
+        };
         let secret = PartialObjectMeta {
             metadata: ObjectMeta {
                 name: Some("web-key".into()),
@@ -107,97 +125,16 @@ mod tests {
             },
             ..Default::default()
         };
-        let onion_keys = vec![Arc::new(OnionKey {
-            metadata: ObjectMeta {
-                name: Some("web".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: None,
-        })];
+        let onion_keys = vec![
+            object("web", "shop", "web-key"),
+            object("other-name", "shop", "blog-key"),
+            object("other-namespace", "blog", "web-key"),
+        ];
 
         // Act
         let actual = onion_keys_referencing(&secret, &onion_keys);
 
         // Assert
         assert_eq!(actual, vec![ObjectRef::new("web").within("shop")]);
-    }
-
-    #[test]
-    fn onion_keys_referencing_other_namespace_returns_nothing() {
-        // Arrange
-        let secret = PartialObjectMeta {
-            metadata: ObjectMeta {
-                name: Some("web-key".into()),
-                namespace: Some("blog".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let onion_keys = vec![Arc::new(OnionKey {
-            metadata: ObjectMeta {
-                name: Some("web".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: None,
-        })];
-
-        // Act
-        let actual = onion_keys_referencing(&secret, &onion_keys);
-
-        // Assert
-        assert_eq!(actual, vec![]);
-    }
-
-    #[test]
-    fn onion_keys_referencing_other_name_returns_nothing() {
-        // Arrange
-        let secret = PartialObjectMeta {
-            metadata: ObjectMeta {
-                name: Some("blog-key".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let onion_keys = vec![Arc::new(OnionKey {
-            metadata: ObjectMeta {
-                name: Some("web".into()),
-                namespace: Some("shop".into()),
-                ..Default::default()
-            },
-            spec: OnionKeySpec {
-                auto_generate: false,
-                secret: OnionKeySpecSecret {
-                    annotations: None,
-                    labels: None,
-                    name: "web-key".into(),
-                },
-            },
-            status: None,
-        })];
-
-        // Act
-        let actual = onion_keys_referencing(&secret, &onion_keys);
-
-        // Assert
-        assert_eq!(actual, vec![]);
     }
 }

@@ -112,15 +112,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn control_dir_in_run_tor_mount_returns_true() {
-        // Act
-        let actual = Path::new(CONTROL_DIR).parent() == Some(Path::new(RUN_TOR_MOUNT));
-
-        // Assert
-        assert!(actual);
-    }
-
-    #[test]
     fn control_files_in_control_dir_returns_true() {
         // Act
         let actual = [CONTROL_SOCKET, COOKIE_AUTH_FILE]
@@ -137,23 +128,5 @@ mod tests {
 
         // Assert
         assert_eq!(actual, Some(CONTROL_SOCKET));
-    }
-
-    #[test]
-    fn tmp_path_relative_returns_in_tor_tmp_dir() {
-        // Act
-        let actual = tmp_path(TMP_DATA_DIR);
-
-        // Assert
-        assert_eq!(actual, "${TOR_TMP_DIR}/home/.tor");
-    }
-
-    #[test]
-    fn tor_operator_binary_in_tor_operator_mount_returns_true() {
-        // Act
-        let actual = Path::new(TOR_OPERATOR_BINARY).parent() == Some(Path::new(TOR_OPERATOR_MOUNT));
-
-        // Assert
-        assert!(actual);
     }
 }

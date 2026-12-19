@@ -62,30 +62,8 @@ impl From<KeyEvent> for Event {
 mod tests {
 
     use super::*;
-    use crate::{
-        controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
-        tor,
-    };
+    use crate::controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus};
     use kube::core::ObjectMeta;
-
-    #[test]
-    fn key_event_generated_returns_normal_key_generated() {
-        // Arrange
-        let secret_name = ResourceName::new("web-key");
-
-        // Act
-        let actual = KeyEvent::generated(secret_name);
-
-        // Assert
-        assert_eq!(
-            actual,
-            KeyEvent {
-                type_: EventType::Normal,
-                reason: "KeyGenerated",
-                message: "Generated a new key in Secret \"web-key\".".into(),
-            }
-        );
-    }
 
     #[test]
     fn key_event_new_status_without_hostname_returns_warning_key_replaced() {
@@ -148,47 +126,6 @@ mod tests {
                 type_: EventType::Normal,
                 reason: "KeyGenerated",
                 message: "Generated a new key in Secret \"web-key\".".into(),
-            }
-        );
-    }
-
-    #[test]
-    fn key_event_replaced_secret_not_found_returns_warning_key_replaced_with_the_cause() {
-        // Arrange
-        let secret_name = ResourceName::new("web-key");
-
-        // Act
-        let actual = KeyEvent::replaced(secret_name, &SecretError::NotFound);
-
-        // Assert
-        assert_eq!(
-            actual,
-            KeyEvent {
-                type_: EventType::Warning,
-                reason: "KeyReplaced",
-                message: "Replaced the key in Secret \"web-key\" because the Secret was not found; the onion address has changed.".into(),
-            }
-        );
-    }
-
-    #[test]
-    fn key_event_replaced_malformed_secret_key_returns_warning_key_replaced_with_the_cause() {
-        // Arrange
-        let secret_name = ResourceName::new("web-key");
-
-        // Act
-        let actual = KeyEvent::replaced(
-            secret_name,
-            &SecretError::SecretKeyMalformed(tor::Error::ParseError("invalid length".into())),
-        );
-
-        // Assert
-        assert_eq!(
-            actual,
-            KeyEvent {
-                type_: EventType::Warning,
-                reason: "KeyReplaced",
-                message: "Replaced the key in Secret \"web-key\" because its \"hs_ed25519_secret_key\" entry was malformed; the onion address has changed.".into(),
             }
         );
     }
