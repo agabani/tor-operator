@@ -138,6 +138,9 @@ async fn forward(
     let mut reported = None;
 
     loop {
+        // Also before the first read, as what it reads starts at the same time.
+        tokio::time::sleep(export_interval / READS_PER_EXPORT).await;
+
         let (metrics, error) = match read().await {
             Ok(metrics) => (Some(metrics), None),
             Err(error) => (None, Some(error.to_string())),
@@ -147,8 +150,6 @@ async fn forward(
             log_change(args, forwarder.source.name, error.as_deref());
             reported = error;
         }
-
-        tokio::time::sleep(export_interval / READS_PER_EXPORT).await;
     }
 }
 
@@ -432,6 +433,30 @@ tor_hs_intro_established_count{onion="a"} 6
         // Assert
         let actual = second - first;
         assert!(actual < export_interval, "{actual:?}");
+    }
+
+    #[tokio::test]
+    async fn forward_start_returns_the_first_read_after_a_wait() {
+        // Arrange
+        let args = args();
+        let forwarder = Forwarder::new(&args, TOR, TestMetrics::new().provider.meter("test"));
+        let export_interval = Duration::from_secs(1);
+        let (sender, mut receiver) = unbounded_channel();
+        let read = async || {
+            sender.send(Instant::now()).unwrap();
+            Ok(Metrics::new())
+        };
+        let start = Instant::now();
+
+        // Act
+        let first = tokio::select! {
+            () = forward(&args, forwarder, export_interval, read) => unreachable!(),
+            first = receiver.recv() => first.unwrap(),
+        };
+
+        // Assert
+        let actual = first - start;
+        assert!(actual >= export_interval / READS_PER_EXPORT, "{actual:?}");
     }
 
     #[test]
