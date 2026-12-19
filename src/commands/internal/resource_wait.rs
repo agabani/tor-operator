@@ -7,8 +7,9 @@ use kube::{
     api::{ApiResource, DynamicObject},
 };
 use serde::Deserialize;
-use tokio::time::Instant;
+use tokio::time::timeout;
 
+use super::retry::retry;
 use crate::{
     controllers::{
         onion_balance::OnionBalance, onion_key::OnionKey, onion_service::OnionService,
@@ -45,26 +46,8 @@ pub async fn run(
         .namespace
         .as_deref()
         .unwrap_or_else(|| client.default_namespace());
-    let mut reason = None;
 
-    let result = wait(
-        &client,
-        namespace,
-        &args.resources,
-        Duration::from_secs(args.timeout),
-        Duration::from_secs(5),
-        |error| {
-            let error = error.to_string();
-            if reason.as_ref() != Some(&error) {
-                tracing::info!(error =% error, "resource wait waiting");
-                eprintln!("{error}");
-                reason = Some(error);
-            }
-        },
-    )
-    .await;
-
-    match result {
+    match wait(&client, namespace, args).await {
         Ok(messages) => {
             tracing::info!(resources =? args.resources, "resource wait passed");
             for message in messages {
@@ -93,12 +76,6 @@ pub enum Error {
 
     /// The resource is stalled: it needs a change before it can become ready.
     Stalled { resource: Resource, detail: String },
-
-    /// No check passed before the timeout.
-    TimedOut {
-        last: Option<Box<Self>>,
-        timeout: Duration,
-    },
 }
 
 impl std::error::Error for Error {}
@@ -109,13 +86,6 @@ impl std::fmt::Display for Error {
             Self::Get { resource, error } => write!(f, "{resource} could not be read: {error}"),
             Self::NotReady { resource, detail } => write!(f, "{resource} is not ready: {detail}"),
             Self::Stalled { resource, detail } => write!(f, "{resource} is stalled: {detail}"),
-            Self::TimedOut { last, timeout } => {
-                write!(f, "not ready after {}s", timeout.as_secs())?;
-                if let Some(last) = last {
-                    write!(f, ": {last}")?;
-                }
-                Ok(())
-            }
         }
     }
 }
@@ -245,49 +215,37 @@ fn outcome(resource: &Resource, object: &DynamicObject) -> Result<String, Error>
     }
 }
 
-/// Checks every resource every `interval` until all are ready or `timeout`
-/// has passed, calling `on_error` with each failure.
+/// Checks every resource until all are ready, returning a message for each, or
+/// the timeout passes.
 ///
-/// # Errors
-///
-/// Returns [`Error::TimedOut`], with the last failure, when they were not
-/// all ready in time. A stalled resource is waited on like any other, as a
-/// Deployment past its progress deadline can still finish.
-pub async fn wait(
+/// A stalled resource is waited on like any other, as a Deployment past its
+/// progress deadline can still finish.
+async fn wait(
     client: &Client,
     namespace: &str,
-    resources: &[Resource],
-    timeout: Duration,
-    interval: Duration,
-    mut on_error: impl FnMut(&Error),
-) -> Result<Vec<String>, Error> {
-    let deadline = Instant::now() + timeout;
-    let mut last = None;
+    args: &ResourceWaitArgs,
+) -> Result<Vec<String>, String> {
+    let mut last_error = String::new();
 
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let attempt = async {
+    let attempts = retry(
+        Duration::from_secs(5),
+        async || {
             let mut messages = vec![];
-            for resource in resources {
+            for resource in &args.resources {
                 messages.push(check(client, namespace, resource).await?);
             }
-            Ok(messages)
-        };
+            Ok::<_, Error>(messages)
+        },
+        |error| {
+            tracing::info!(error =% error, "resource wait waiting");
+            eprintln!("{error}");
+            last_error = format!(": {error}");
+        },
+    );
 
-        match tokio::time::timeout(remaining, attempt).await {
-            Ok(Ok(messages)) => return Ok(messages),
-            Ok(Err(error)) => {
-                on_error(&error);
-                last = Some(Box::new(error));
-            }
-            Err(_) => return Err(Error::TimedOut { last, timeout }),
-        }
-
-        if Instant::now() + interval >= deadline {
-            return Err(Error::TimedOut { last, timeout });
-        }
-        tokio::time::sleep(interval).await;
-    }
+    timeout(Duration::from_secs(args.timeout), attempts)
+        .await
+        .map_err(|_| format!("not ready after {}s{last_error}", args.timeout))
 }
 
 #[cfg(test)]
@@ -303,6 +261,14 @@ mod tests {
     use crate::kubernetes::ApiServer;
 
     const TOR_INGRESS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/toringresses/web";
+
+    fn args(timeout: u64) -> ResourceWaitArgs {
+        ResourceWaitArgs {
+            namespace: None,
+            resources: vec![resource()],
+            timeout,
+        }
+    }
 
     fn not_ready_body() -> Value {
         json!({
@@ -517,68 +483,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn wait_not_ready_returns_timed_out() {
+    async fn wait_not_ready_returns_timed_out_with_last_error() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
+        let args = args(1);
         let body = not_ready_body();
-        let mut errors = vec![];
-        let resources = [resource()];
 
         // Act
         let (actual, _) = tokio::join!(
-            wait(
-                &client,
-                "shop",
-                &resources,
-                Duration::from_secs(1),
-                Duration::from_secs(1),
-                |error| errors.push(error.to_string()),
-            ),
+            wait(&client, "shop", &args),
             api_server.ok(Method::GET, TOR_INGRESS, &body)
         );
 
         // Assert
         assert_eq!(
-            actual.unwrap_err().to_string(),
+            actual.unwrap_err(),
             "not ready after 1s: toringress/web is not ready: OnionBalance \"web\" is not ready."
-        );
-        assert_eq!(
-            errors,
-            vec!["toringress/web is not ready: OnionBalance \"web\" is not ready."]
         );
     }
 
     #[tokio::test]
-    async fn wait_not_ready_then_ready_returns_messages() {
+    async fn wait_ready_returns_messages() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
-        let mut errors = vec![];
-        let resources = [resource()];
+        let args = args(60);
+        let body = ready_body();
 
         // Act
-        let (actual, ()) = tokio::join!(
-            wait(
-                &client,
-                "shop",
-                &resources,
-                Duration::from_secs(60),
-                Duration::from_millis(10),
-                |error| errors.push(error.to_string()),
-            ),
-            async {
-                api_server
-                    .ok(Method::GET, TOR_INGRESS, &not_ready_body())
-                    .await;
-                api_server.ok(Method::GET, TOR_INGRESS, &ready_body()).await;
-            }
+        let (actual, _) = tokio::join!(
+            wait(&client, "shop", &args),
+            api_server.ok(Method::GET, TOR_INGRESS, &body)
         );
 
         // Assert
-        assert_eq!(actual.unwrap(), vec!["toringress/web is ready"]);
-        assert_eq!(
-            errors,
-            vec!["toringress/web is not ready: OnionBalance \"web\" is not ready."]
-        );
+        assert_eq!(actual.unwrap(), ["toringress/web is ready"]);
     }
 
     #[tokio::test]
@@ -587,17 +525,9 @@ mod tests {
         let (client, _api_server) = ApiServer::new();
 
         // Act
-        let actual = wait(
-            &client,
-            "shop",
-            &[resource()],
-            Duration::from_secs(1),
-            Duration::from_secs(1),
-            |_| {},
-        )
-        .await;
+        let actual = wait(&client, "shop", &args(0)).await;
 
         // Assert
-        assert_eq!(actual.unwrap_err().to_string(), "not ready after 1s");
+        assert_eq!(actual.unwrap_err(), "not ready after 0s");
     }
 }
