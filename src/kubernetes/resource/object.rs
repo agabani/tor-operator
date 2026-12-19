@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// One of the operator's own kinds, which has a status and owns other resources.
-pub trait Object: kube::ResourceExt<DynamicType = ()> {
+pub(crate) trait Object: kube::ResourceExt<DynamicType = ()> {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str;
 
     type Status: PartialEq + serde::Serialize;

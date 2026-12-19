@@ -1,4 +1,4 @@
-use clap::{Args, ValueEnum};
+use clap::{Args, ValueEnum, value_parser};
 
 #[derive(Args, Debug)]
 pub struct OtelArgs {
@@ -17,6 +17,10 @@ pub struct OtelArgs {
     /// Specifies which exporters are used for metrics.
     #[arg(long, env, value_delimiter = ',')]
     pub otel_metrics_exporter: Option<Vec<OtelExporter>>,
+
+    /// The time between two exports of metrics in milliseconds.
+    #[arg(long, env, default_value_t = 60000, value_parser = value_parser!(u64).range(1..))]
+    pub otel_metric_export_interval: u64,
 
     /// Specifies which exporters are used for traces.
     #[arg(long, env, value_delimiter = ',')]
@@ -150,6 +154,8 @@ impl From<OtlpProtocol> for opentelemetry_otlp::Protocol {
 
 #[cfg(test)]
 mod tests {
+    use clap::error::ErrorKind;
+
     use super::*;
 
     #[test]
@@ -166,5 +172,17 @@ mod tests {
 
         // Assert
         assert_eq!(actual, [true; 4]);
+    }
+
+    #[test]
+    fn otel_args_metric_export_interval_zero_returns_error() {
+        // Arrange
+        let command = OtelArgs::augment_args(clap::Command::new("test"));
+
+        // Act
+        let actual = command.try_get_matches_from(["test", "--otel-metric-export-interval", "0"]);
+
+        // Assert
+        assert_eq!(actual.unwrap_err().kind(), ErrorKind::ValueValidation);
     }
 }

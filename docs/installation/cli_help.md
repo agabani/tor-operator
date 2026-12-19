@@ -38,6 +38,9 @@ Tor Operator publishes your Kubernetes services at onion addresses, with a TorIn
 
   Possible values: `console`, `otlp`
 
+* `--otel-metric-export-interval <OTEL_METRIC_EXPORT_INTERVAL>` — The time between two exports of metrics in milliseconds
+
+  Default value: `60000`
 * `--otel-traces-exporter <OTEL_TRACES_EXPORTER>` — Specifies which exporters are used for traces
 
   Possible values: `console`, `otlp`

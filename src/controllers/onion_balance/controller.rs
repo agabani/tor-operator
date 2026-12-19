@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use futures::StreamExt;
 use k8s_openapi::api::{apps::v1::Deployment, core::v1::ConfigMap};
 use kube::{
     Client, ResourceExt,
@@ -11,7 +10,7 @@ use kube::{
 use super::{crd::OnionBalance, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
-    kubernetes::{Context, ImageConfig, error_policy, observe, owned_watcher_config},
+    kubernetes::{Context, ImageConfig, owned_watcher_config, run},
     telemetry::metrics::Metrics,
 };
 
@@ -26,19 +25,13 @@ pub(crate) struct Config {
 }
 
 pub(crate) async fn run_controller(client: Client, config: Config, metrics: Metrics) {
-    metrics.kubernetes_api_usage_count::<OnionBalance>("watch");
-    metrics.kubernetes_api_usage_count::<ConfigMap>("watch");
-    metrics.kubernetes_api_usage_count::<Deployment>("watch");
-    metrics.kubernetes_api_usage_count::<OnionKey>("watch");
-
     let controller = Controller::new(
         kube::Api::<OnionBalance>::all(client.clone()),
         WatcherConfig::default(),
     );
     let store = controller.store();
-    metrics.observe_conditions(controller.store());
 
-    controller
+    let controller = controller
         .owns(
             kube::Api::<ConfigMap>::all(client.clone()),
             owned_watcher_config(),
@@ -51,15 +44,14 @@ pub(crate) async fn run_controller(client: Client, config: Config, metrics: Metr
             kube::Api::<PartialObjectMeta<OnionKey>>::all(client.clone()),
             WatcherConfig::default(),
             move |onion_key| onion_balances_referencing(&onion_key, &store.state()),
-        )
-        .shutdown_on_signal()
-        .run(
-            |object, ctx| observe(reconciler, object, ctx),
-            error_policy,
-            Arc::new(Context::new(client, config, metrics)),
-        )
-        .for_each(|_| async {})
-        .await;
+        );
+
+    run(
+        controller,
+        reconciler,
+        Context::new(client, config, metrics),
+    )
+    .await;
 }
 
 fn onion_balances_referencing(

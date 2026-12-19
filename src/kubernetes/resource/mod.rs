@@ -26,7 +26,7 @@ pub(crate) use uid::ResourceUid;
 use constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE};
 
 /// Anything the operator reads or applies: its own kinds, and Kubernetes' such as a Deployment.
-pub trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
+pub(crate) trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
     type Spec: PartialEq + Debug;
 
     /// Whether the operator may change this for `object`, which either owns it or adopts it: the

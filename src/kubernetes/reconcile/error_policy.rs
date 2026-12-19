@@ -17,8 +17,6 @@ where
     O: Object + KubernetesResource,
 {
     tracing::warn!(error =% error, "failed to reconcile");
-    ctx.metrics
-        .reconcile_failure(O::APP_KUBERNETES_IO_COMPONENT_VALUE, error);
     Action::requeue(ctx.error_backoff.next_delay(object.as_ref()))
 }
 

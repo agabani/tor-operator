@@ -45,6 +45,7 @@ A TorIngress manages the OnionBalance and OnionServices with its name: change th
 | Use your own Tor or Onion Balance image                          | [Your own images](#your-own-images)                       |
 | Manage the operator's cluster role yourself                      | [Your own cluster role](#your-own-cluster-role)           |
 | Run `onion-key generate` in a script                             | [Generating a key](#generating-a-key)                     |
+| Use the operator's metrics in a dashboard or alert               | [Metrics](#metrics)                                       |
 | Create resources in a script or with GitOps                      | [Objects that already exist](#objects-that-already-exist) |
 
 ## Status
@@ -190,6 +191,21 @@ Tor and Onion Balance now run with a read-only root filesystem, and may write on
 `onion-key generate` no longer overwrites a key. It stops when the directory already has one.
 
 **On 1.1:** use a new directory for each key.
+
+## Metrics
+
+**After upgrading:** replace these in your dashboards and alerts:
+
+| 1.1                                        | 2.0                                                                                       |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `tor_operator_reconcile_duration_seconds`  | `tor_operator.reconcile.duration`                                                         |
+| `tor_operator_reconciliations_total`       | The count of `tor_operator.reconcile.duration`                                            |
+| `tor_operator_reconciliation_errors_total` | The count of `tor_operator.reconcile.duration` with an `error.type`                       |
+| `tor_operator_kubernetes_api_usage_total`  | The count of `tor_operator.kubernetes.request.duration`, which no longer includes watches |
+
+The attribute `controller`, such as `onion-key`, is now `tor_operator.resource.kind`, such as `OnionKey`.
+
+See [OpenTelemetry](../operations/opentelemetry.md#metrics).
 
 ## Objects that already exist
 
