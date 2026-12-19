@@ -309,7 +309,7 @@ pub struct TorIngressStatus {
     ///   `OnionBalanceNotReady`, `OnionServicesNotReady`, `ReconcileError`.
     /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
     ///   `OnionKeyStalled`, `OnionBalanceStalled`, `OnionServicesStalled`,
-    ///   `ApplyRejected`.
+    ///   `ApplyRejected`, `NameConflict`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 

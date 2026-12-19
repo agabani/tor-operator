@@ -10,6 +10,7 @@ pub enum Error {
     Kube(kube::Error),
     MissingConfiguration(&'static str),
     MissingObjectKey(&'static str),
+    NameConflict(String),
     OtlpExporter(opentelemetry_otlp::ExporterBuildError),
     SyncInvariantViolated(usize),
     UnsupportedOtlpProtocol(opentelemetry_otlp::Protocol),
@@ -35,6 +36,9 @@ impl std::fmt::Display for Error {
             Self::Kube(e) => write!(f, "kubernetes error: {e}"),
             Self::MissingConfiguration(msg) => write!(f, "missing configuration: {msg}"),
             Self::MissingObjectKey(key) => write!(f, "missing object key: {key}"),
+            Self::NameConflict(name) => {
+                write!(f, "\"{name}\" already exists and belongs to something else")
+            }
             Self::OtlpExporter(e) => write!(f, "OTLP exporter error: {e}"),
             Self::SyncInvariantViolated(count) => {
                 write!(

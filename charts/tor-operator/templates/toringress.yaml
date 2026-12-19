@@ -11061,7 +11061,7 @@ spec:
                     `OnionBalanceNotReady`, `OnionServicesNotReady`, `ReconcileError`.
                   - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
                     `OnionKeyStalled`, `OnionBalanceStalled`, `OnionServicesStalled`,
-                    `ApplyRejected`.
+                    `ApplyRejected`, `NameConflict`.
                 items:
                   description: >-
                     Condition contains details for one aspect of the current state of this API

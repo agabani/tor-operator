@@ -96,6 +96,7 @@ impl Metrics {
             Error::MissingConfiguration(_) => "missing configuration",
             Error::MissingObjectKey(_) => "missing object key",
             Error::OtlpExporter(_) => "otlp exporter",
+            Error::NameConflict(_) => "name conflict",
             Error::SyncInvariantViolated(_) => "sync invariant violated",
             Error::UnsupportedOtlpProtocol(_) => "unsupported otlp protocol",
         };

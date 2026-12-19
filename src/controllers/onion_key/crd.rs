@@ -119,7 +119,7 @@ pub struct OnionKeyStatus {
     ///   or to whatever rejected a request for it. Reasons: `SecretKeyMissing`,
     ///   `SecretKeyMalformed`, `PublicKeyMissing`, `PublicKeyMalformed`,
     ///   `PublicKeyMismatch`, `HostnameMissing`, `HostnameMalformed`,
-    ///   `HostnameMismatch`, `ApplyRejected`.
+    ///   `HostnameMismatch`, `ApplyRejected`, `NameConflict`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 

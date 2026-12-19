@@ -168,7 +168,7 @@ pub struct TorProxyStatus {
     /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
     ///   a change. Reasons: `ReplicaFailure`, `Unavailable`, `ReconcileError`.
     /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`,
+    ///   `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
     ///   `ProgressDeadlineExceeded`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,

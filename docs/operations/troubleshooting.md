@@ -38,10 +38,11 @@ The outcome says whether the problem clears by itself. [Status Conditions](statu
 
 ### Every kind
 
-| Reason           | Outcome | What to do                                                                                                                                                                             |
-| ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ApplyRejected`  | Stalled | The Kubernetes API rejected a request; the message quotes it. Fix the cause: an admission webhook, a `ResourceQuota`, the operator's cluster role, or a value the API does not accept. |
-| `ReconcileError` | Blocked | Requests to the Kubernetes API keep failing. The operator retries; if it persists, check the API server and the operator's logs.                                                       |
+| Reason           | Outcome | What to do                                                                                                                                                                                                                                                   |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ApplyRejected`  | Stalled | The Kubernetes API rejected a request; the message quotes it. Fix the cause: an admission webhook, a `ResourceQuota`, the operator's cluster role, or a value the API does not accept.                                                                       |
+| `NameConflict`   | Stalled | An object that the operator would create already exists, and belongs to something else; the message names it. Choose another name, or delete the object if you no longer need it. For a Secret with your own key, set `autoGenerate: false` on the OnionKey. |
+| `ReconcileError` | Blocked | Requests to the Kubernetes API keep failing. The operator retries; if it persists, check the API server and the operator's logs.                                                                                                                             |
 
 ### OnionKey
 

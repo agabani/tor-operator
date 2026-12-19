@@ -5235,7 +5235,7 @@ spec:
                     a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
                     `ReplicaFailure`, `Unavailable`, `ReconcileError`.
                   - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-                    `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`,
+                    `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
                     `ProgressDeadlineExceeded`.
                 items:
                   description: >-

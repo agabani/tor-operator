@@ -2,10 +2,32 @@ use std::fmt::Debug;
 
 use crate::{Error, Result};
 
-use super::{Object, ResourceName, ResourceNamespace, ResourceUid};
+use super::{
+    Object, ResourceName, ResourceNamespace, ResourceUid,
+    constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE},
+};
 
 pub trait Resource: kube::ResourceExt<DynamicType = ()> {
     type Spec: PartialEq + Debug;
+
+    /// Whether the operator may change this for `object`, which either owns it or adopts it: the
+    /// operator made it, but nothing controls it any more, as after restoring a backup.
+    fn belongs_to(&self, object: &impl Resource) -> Result<bool> {
+        let uid = object.try_uid()?;
+        let owners = self.owner_references();
+
+        if owners.iter().any(|owner| owner.uid == uid.as_str()) {
+            return Ok(true);
+        }
+
+        let controlled = owners.iter().any(|owner| owner.controller == Some(true));
+        let managed = self
+            .labels()
+            .get(APP_KUBERNETES_IO_MANAGED_BY_KEY)
+            .is_some_and(|value| value == APP_KUBERNETES_IO_MANAGED_BY_VALUE);
+
+        Ok(managed && !controlled)
+    }
 
     fn spec(&self) -> &Self::Spec;
 

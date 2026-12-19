@@ -18,6 +18,7 @@
 - Containers default to `allowPrivilegeEscalation: false`, and pods to the `RuntimeDefault` seccomp profile, so pods meet the `restricted` Pod Security Standard. (operator, OnionBalance, OnionService, TorIngress, TorProxy)
 - A container's own `securityContext` is kept, with only unset fields filled in, instead of being replaced. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `tor`, `onionbalance` and `tor-operator` containers default to `readOnlyRootFilesystem: true`, and `tor` and `onionbalance` write to an `emptyDir` volume at their `TOR_TMP_DIR`. (OnionBalance, OnionService, TorIngress, TorProxy)
+- An existing object that the operator didn't create is left alone, and the resource that needs its name is `Stalled` with the reason `NameConflict`, instead of the object being overwritten, and deleted with the resource. (all kinds)
 - `--*-image-pull-policy` options accept only `Always`, `IfNotPresent` or `Never`, so an empty value stops the operator from starting. (operator)
 
 ### Added

@@ -5834,7 +5834,7 @@ spec:
                   - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
                     a change. Reasons: `ReplicaFailure`, `Unavailable`, `ReconcileError`.
                   - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-                    `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`,
+                    `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
                     `ProgressDeadlineExceeded`.
                 items:
                   description: >-
