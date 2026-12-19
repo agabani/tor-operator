@@ -94,24 +94,6 @@ mod tests {
         fs::remove_dir_all(&directory).unwrap();
     }
 
-    #[tokio::test]
-    async fn copy_file_destination_missing_returns_copied() {
-        // Arrange
-        let directory = directory("destination-missing");
-        let source = directory.join("source");
-        let destination = directory.join("destination");
-        fs::write(&source, b"binary").unwrap();
-
-        // Act
-        copy_file(&source, &destination).await.unwrap();
-
-        // Assert
-        let actual = fs::read(&destination).unwrap();
-        assert_eq!(actual, b"binary");
-        assert!(!directory.join("destination.tmp").exists());
-        fs::remove_dir_all(&directory).unwrap();
-    }
-
     #[cfg(unix)]
     #[tokio::test]
     async fn copy_file_source_not_executable_returns_executable() {

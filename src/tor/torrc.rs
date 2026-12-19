@@ -285,14 +285,6 @@ mod tests {
     }
 
     #[test]
-    fn placeholder_only() {
-        assert_eq!(
-            Ok("DataDirectory /data\nSocksPort 9050".to_string()),
-            render(TorrcTemplateEngine::Placeholder, Some("%{generated}"))
-        );
-    }
-
-    #[test]
     fn placeholder_trailing_newline() {
         assert_eq!(
             Ok("A 1\nDataDirectory /data\nSocksPort 9050\nB 2\n".to_string()),

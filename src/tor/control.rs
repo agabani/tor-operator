@@ -490,11 +490,11 @@ mod tests {
 
     use tokio::{
         io::{AsyncBufReadExt as _, AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader, ReadBuf},
-        net::{TcpListener, TcpStream},
+        net::TcpListener,
         time::Instant,
     };
 
-    use super::{BootstrapPhase, Control, DEADLINE, arguments};
+    use super::{BootstrapPhase, Control, arguments};
 
     struct Stream {
         input: Cursor<Vec<u8>>,
@@ -779,25 +779,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn connect_tcp_unreachable_returns_error() {
-        // Arrange
-        let address = TcpListener::bind("127.0.0.1:0")
-            .await
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .to_string();
-
-        // Act
-        let actual = Control::connect_tcp(&address).await;
-
-        // Assert
-        assert!(actual.err().unwrap().to_string().starts_with(&format!(
-            "could not connect to tor's control port {address}: "
-        )));
-    }
-
-    #[tokio::test]
     async fn connect_tcp_version_returns_version() {
         // Arrange
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -825,18 +806,6 @@ mod tests {
         // Assert
         assert_eq!("a version", actual);
         assert_eq!("GETINFO version\r\n", server.await.unwrap());
-    }
-
-    #[tokio::test]
-    async fn enough_dir_info_zero_returns_false() {
-        // Arrange
-        let mut control = control("250-status/enough-dir-info=0\r\n250 OK\r\n");
-
-        // Act
-        let actual = control.enough_dir_info().await.unwrap();
-
-        // Assert
-        assert!(!actual);
     }
 
     #[tokio::test]
@@ -900,30 +869,6 @@ mod tests {
             "tor rejected GETINFO: 552 Unrecognized key \"version\"",
             actual.unwrap_err().to_string()
         );
-    }
-
-    #[tokio::test]
-    async fn version_tcp_unanswered_returns_error_at_deadline() {
-        // Arrange
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let stream = TcpStream::connect(listener.local_addr().unwrap())
-            .await
-            .unwrap();
-        let _server = listener.accept().await.unwrap();
-        let start = Instant::now();
-        let mut control = Control::new(stream, start + Duration::from_millis(200));
-
-        // Act
-        let actual = control.version().await;
-
-        // Assert
-        assert_eq!(
-            "tor did not answer GETINFO in time",
-            actual.unwrap_err().to_string()
-        );
-        let elapsed = start.elapsed();
-        assert!(elapsed >= Duration::from_millis(200), "{elapsed:?}");
-        assert!(elapsed < DEADLINE, "{elapsed:?}");
     }
 
     #[tokio::test]

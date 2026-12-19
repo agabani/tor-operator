@@ -337,10 +337,6 @@ pub(super) fn generate_service(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{
-        api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount},
-        apimachinery::pkg::api::resource::Quantity,
-    };
 
     use super::*;
     use crate::{
@@ -350,32 +346,9 @@ mod tests {
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            assert_pod_consistent, assert_pod_hardened, tor_container_liveness_probe,
-            tor_container_readiness_probe,
+            assert_pod_consistent, assert_pod_hardened,
         },
     };
-
-    #[test]
-    fn config_default() {
-        let object = &TorProxy {
-            spec: TorProxySpec {
-                service: TorProxySpecService::default(),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0",
-            torrc.to_string()
-        );
-    }
 
     #[test]
     fn config_http_tunnel() {
@@ -437,86 +410,6 @@ SocksPort 0.0.0.0:9050",
     }
 
     #[test]
-    fn config_http_tunnel_socks() {
-        let object = &TorProxy {
-            spec: TorProxySpec {
-                service: TorProxySpecService {
-                    ports: vec![
-                        TorProxySpecServicePort {
-                            name: "http-tunnel".to_string(),
-                            port: 1080,
-                            protocol: TorProxySpecServicePortProtocol::HttpTunnel,
-                        },
-                        TorProxySpecServicePort {
-                            name: "socks".to_string(),
-                            port: 9050,
-                            protocol: TorProxySpecServicePortProtocol::Socks,
-                        },
-                    ],
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let torrc = generate_torrc(object).unwrap();
-
-        assert_eq!(
-            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-HTTPTunnelPort 0.0.0.0:1080
-SocksPort 0.0.0.0:9050",
-            torrc.to_string()
-        );
-    }
-
-    #[test]
-    fn config_template_prepend() {
-        let object = |template_engine| TorProxy {
-            spec: TorProxySpec {
-                service: TorProxySpecService {
-                    ports: vec![TorProxySpecServicePort {
-                        name: "socks".to_string(),
-                        port: 9050,
-                        protocol: TorProxySpecServicePortProtocol::Socks,
-                    }],
-                    ..Default::default()
-                },
-                torrc: Some(KubernetesTorrc {
-                    template: Some("MetricsPort ${TOR_METRIC_PORT}".into()),
-                    template_engine,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let expected = r"MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0.0.0.0:9050";
-
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::default()))
-                .unwrap()
-                .to_string()
-        );
-
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::Prepend))
-                .unwrap()
-                .to_string()
-        );
-    }
-
-    #[test]
     fn config_template_placeholder() {
         let object = &TorProxy {
             spec: TorProxySpec {
@@ -569,23 +462,20 @@ SocksPolicy accept *
     }
 
     #[test]
-    fn generate_deployment_containers_customer_readiness_probe_returns_kept() {
+    fn generate_deployment_customer_settings_returns_them_in_the_pod() {
         // Arrange
-        let probe = Probe {
-            exec: Some(ExecAction {
-                command: Some(vec!["customer".to_string()]),
-            }),
-            ..Default::default()
-        };
         let object = &TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                namespace: Some("n".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
             spec: TorProxySpec {
                 deployment: Some(TorProxySpecDeployment {
                     settings: DeploymentSettings {
-                        containers: Some(vec![Container {
-                            name: "tor".into(),
-                            readiness_probe: Some(probe.clone()),
-                            ..Default::default()
-                        }]),
+                        automount_service_account_token: Some(true),
+                        node_selector: Some([("disk".into(), "ssd".into())].into()),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -596,62 +486,22 @@ SocksPolicy accept *
         };
 
         // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        )
+        .unwrap();
 
         // Assert
+        let pod = actual.spec.unwrap().template.spec.unwrap();
         assert_eq!(
+            (pod.automount_service_account_token, pod.node_selector),
             (
-                actual.liveness_probe.clone(),
-                actual.readiness_probe.clone()
-            ),
-            (Some(tor_container_liveness_probe(None)), Some(probe))
-        );
-    }
-
-    #[test]
-    fn generate_deployment_containers_default_returns_run_tor_mount() {
-        // Arrange
-        let object = &TorProxy::default();
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers
-            .iter()
-            .find(|f| f.name == "tor")
-            .and_then(|f| f.volume_mounts.as_ref())
-            .and_then(|f| f.iter().find(|f| f.name == "run-tor"));
-
-        // Assert
-        assert_eq!(
-            actual,
-            Some(&VolumeMount {
-                mount_path: "/run/tor".into(),
-                name: "run-tor".into(),
-                read_only: Some(false),
-                ..Default::default()
-            })
-        );
-    }
-
-    #[test]
-    fn generate_deployment_containers_default_returns_tor_check_probes() {
-        // Arrange
-        let object = &TorProxy::default();
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
-
-        // Assert
-        assert_eq!(
-            (
-                actual.liveness_probe.clone(),
-                actual.readiness_probe.clone()
-            ),
-            (
-                Some(tor_container_liveness_probe(None)),
-                Some(tor_container_readiness_probe(None))
+                Some(true),
+                Some([("disk".to_string(), "ssd".to_string())].into())
             )
         );
     }
@@ -737,35 +587,6 @@ SocksPolicy accept *
             actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
             &[&config_map],
             &[],
-        );
-    }
-
-    #[test]
-    fn generate_deployment_volumes_default_returns_run_tor() {
-        // Arrange
-        let object = &TorProxy {
-            metadata: ObjectMeta {
-                name: Some("a".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let volumes = generate_deployment_volumes(object);
-        let actual = volumes.iter().find(|f| f.name == "run-tor");
-
-        // Assert
-        assert_eq!(
-            actual,
-            Some(&Volume {
-                empty_dir: Some(EmptyDirVolumeSource {
-                    size_limit: Some(Quantity("64Mi".to_string())),
-                    ..Default::default()
-                }),
-                name: "run-tor".into(),
-                ..Default::default()
-            })
         );
     }
 

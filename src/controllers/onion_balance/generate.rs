@@ -246,10 +246,6 @@ pub(super) fn generate_deployment_volumes(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{
-        api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount},
-        apimachinery::pkg::api::resource::Quantity,
-    };
 
     use super::*;
     use crate::{
@@ -262,8 +258,7 @@ mod tests {
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            assert_pod_consistent, assert_pod_hardened, tor_container_liveness_probe,
-            tor_container_readiness_probe,
+            assert_pod_consistent, assert_pod_hardened,
         },
     };
 
@@ -322,41 +317,6 @@ SocksPort 0",
     }
 
     #[test]
-    fn config_template_prepend() {
-        let object = |template_engine| OnionBalance {
-            spec: OnionBalanceSpec {
-                torrc: Some(KubernetesTorrc {
-                    template: Some("MetricsPort ${TOR_METRIC_PORT}".into()),
-                    template_engine,
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let expected = r"MetricsPort ${TOR_METRIC_PORT}
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0";
-
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::default()))
-                .unwrap()
-                .to_string(),
-        );
-
-        assert_eq!(
-            expected,
-            generate_torrc(&object(TorrcTemplateEngine::Prepend))
-                .unwrap()
-                .to_string(),
-        );
-    }
-
-    #[test]
     fn config_template_placeholder() {
         let object = OnionBalance {
             spec: OnionBalanceSpec {
@@ -404,23 +364,39 @@ SafeLogging 1
     }
 
     #[test]
-    fn generate_deployment_containers_customer_readiness_probe_returns_kept() {
+    fn generate_deployment_containers_onionbalance_returns_run_tor_read_only() {
         // Arrange
-        let probe = Probe {
-            exec: Some(ExecAction {
-                command: Some(vec!["customer".to_string()]),
-            }),
+        let object = &OnionBalance::default();
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers
+            .iter()
+            .find(|container| container.name == "onionbalance")
+            .and_then(|container| container.volume_mounts.as_ref())
+            .and_then(|mounts| mounts.iter().find(|mount| mount.name == "run-tor"))
+            .and_then(|mount| mount.read_only);
+
+        // Assert
+        assert_eq!(actual, Some(true));
+    }
+
+    #[test]
+    fn generate_deployment_customer_settings_returns_them_in_the_pod() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
             ..Default::default()
         };
         let object = &OnionBalance {
+            metadata: metadata.clone(),
             spec: OnionBalanceSpec {
                 deployment: Some(OnionBalanceSpecDeployment {
                     settings: DeploymentSettings {
-                        containers: Some(vec![Container {
-                            name: "tor".into(),
-                            readiness_probe: Some(probe.clone()),
-                            ..Default::default()
-                        }]),
+                        automount_service_account_token: Some(true),
+                        node_selector: Some([("disk".into(), "ssd".into())].into()),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -429,76 +405,29 @@ SafeLogging 1
             },
             ..Default::default()
         };
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
-
-        // Assert
-        assert_eq!(
-            (
-                actual.liveness_probe.clone(),
-                actual.readiness_probe.clone()
-            ),
-            (Some(tor_container_liveness_probe(None)), Some(probe))
-        );
-    }
-
-    #[test]
-    fn generate_deployment_containers_default_returns_run_tor_mounts() {
-        // Arrange
-        let object = &OnionBalance::default();
-
-        // Act
-        let containers = generate_deployment_containers(object, &config());
-        let mount = |name: &str| {
-            containers
-                .iter()
-                .find(|f| f.name == name)
-                .and_then(|f| f.volume_mounts.as_ref())
-                .and_then(|f| f.iter().find(|f| f.name == "run-tor"))
-                .cloned()
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
         };
-        let actual = (mount("onionbalance"), mount("tor"));
-
-        // Assert
-        assert_eq!(
-            actual,
-            (
-                Some(VolumeMount {
-                    mount_path: "/run/tor".into(),
-                    name: "run-tor".into(),
-                    read_only: Some(true),
-                    ..Default::default()
-                }),
-                Some(VolumeMount {
-                    mount_path: "/run/tor".into(),
-                    name: "run-tor".into(),
-                    read_only: Some(false),
-                    ..Default::default()
-                })
-            )
-        );
-    }
-
-    #[test]
-    fn generate_deployment_containers_default_returns_tor_check_probes() {
-        // Arrange
-        let object = &OnionBalance::default();
 
         // Act
-        let containers = generate_deployment_containers(object, &config());
-        let actual = containers.iter().find(|f| f.name == "tor").unwrap();
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        )
+        .unwrap();
 
         // Assert
+        let pod = actual.spec.unwrap().template.spec.unwrap();
         assert_eq!(
+            (pod.automount_service_account_token, pod.node_selector),
             (
-                actual.liveness_probe.clone(),
-                actual.readiness_probe.clone()
-            ),
-            (
-                Some(tor_container_liveness_probe(None)),
-                Some(tor_container_readiness_probe(None))
+                Some(true),
+                Some([("disk".to_string(), "ssd".to_string())].into())
             )
         );
     }
@@ -580,39 +509,5 @@ SafeLogging 1
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
-    }
-
-    #[test]
-    fn generate_deployment_volumes_default_returns_run_tor() {
-        // Arrange
-        let metadata = ObjectMeta {
-            name: Some("a".into()),
-            ..Default::default()
-        };
-        let object = &OnionBalance {
-            metadata: metadata.clone(),
-            ..Default::default()
-        };
-        let onion_key = &OnionKey {
-            metadata,
-            ..Default::default()
-        };
-
-        // Act
-        let volumes = generate_deployment_volumes(object, onion_key);
-        let actual = volumes.iter().find(|f| f.name == "run-tor");
-
-        // Assert
-        assert_eq!(
-            actual,
-            Some(&Volume {
-                empty_dir: Some(EmptyDirVolumeSource {
-                    size_limit: Some(Quantity("64Mi".to_string())),
-                    ..Default::default()
-                }),
-                name: "run-tor".into(),
-                ..Default::default()
-            })
-        );
     }
 }

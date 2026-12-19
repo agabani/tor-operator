@@ -65,7 +65,10 @@ pub(crate) fn tor_operator_init_containers(
 #[cfg(test)]
 mod tests {
     use k8s_openapi::{
-        api::core::v1::{Capabilities, EnvVar, ResourceRequirements, SecurityContext, VolumeMount},
+        api::core::v1::{
+            Capabilities, EnvVar, ExecAction, Probe, ResourceRequirements, SecurityContext,
+            VolumeMount,
+        },
         apimachinery::pkg::api::resource::Quantity,
     };
 
@@ -80,6 +83,30 @@ mod tests {
             pull_policy: "pull-policy".to_string(),
             uri: "uri".to_string(),
         }
+    }
+
+    #[test]
+    fn tor_container_customer_readiness_probe_returns_kept() {
+        // Arrange
+        let probe = Probe {
+            exec: Some(ExecAction {
+                command: Some(vec!["customer".to_string()]),
+            }),
+            ..Default::default()
+        };
+        let mut containers = vec![Container {
+            name: "tor".to_string(),
+            readiness_probe: Some(probe.clone()),
+            ..Default::default()
+        }];
+
+        // Act
+        let actual = tor_container(&mut containers, &image(), vec![])
+            .readiness_probe
+            .clone();
+
+        // Assert
+        assert_eq!(actual, Some(probe));
     }
 
     #[test]
@@ -175,6 +202,28 @@ mod tests {
                     ..Default::default()
                 }]),
                 Some(true)
+            )
+        );
+    }
+
+    #[test]
+    fn tor_container_default_returns_tor_check_probes() {
+        // Arrange
+        let mut containers = vec![];
+
+        // Act
+        let container = tor_container(&mut containers, &image(), vec![]);
+        let actual = (
+            container.liveness_probe.clone(),
+            container.readiness_probe.clone(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            (
+                Some(tor_container_liveness_probe(None)),
+                Some(tor_container_readiness_probe(None))
             )
         );
     }

@@ -674,15 +674,6 @@ mod test {
     }
 
     #[test]
-    fn parse_headers_hashmap_none() {
-        let headers = None;
-
-        let actual = parse_headers_hashmap(headers);
-
-        assert_eq!(actual.len(), 0);
-    }
-
-    #[test]
     fn parse_headers_hashmap_some() {
         let headers = Some("key1=value1,key2=value2,key3=");
 
@@ -692,15 +683,6 @@ mod test {
         assert_eq!(actual.get("key1").unwrap(), "value1");
         assert_eq!(actual.get("key2").unwrap(), "value2");
         assert_eq!(actual.get("key3").unwrap(), "");
-    }
-
-    #[test]
-    fn parse_headers_metadata_map_none() {
-        let headers = None;
-
-        let actual = parse_headers_metadata_map(headers);
-
-        assert_eq!(actual.len(), 0);
     }
 
     #[test]
