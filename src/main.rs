@@ -1,4 +1,7 @@
-use std::process::ExitCode;
+use std::{
+    fmt::Display,
+    process::{Command, ExitCode},
+};
 
 use tor_operator::{
     cli::{
@@ -21,14 +24,40 @@ use tor_operator::{
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-#[tokio::main]
-async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 'static>> {
-    let cli = &parse();
+/// What is left to do after a command, once its telemetry is sent.
+enum Next {
+    Exec(Box<Command>),
+    Exit(ExitCode),
+}
 
-    let provider = otel::Provider::new(cli)?;
+#[tokio::main]
+async fn main() -> ExitCode {
+    let cli = parse();
+
+    let provider = match otel::Provider::new(&cli) {
+        Ok(provider) => provider,
+        Err(error) => return failure(&error),
+    };
     provider.init_tracing_subscriber();
 
-    let exit_code = match &cli.command {
+    let next = run(&cli.command, &provider).await;
+
+    if let Err(error) = provider.shutdown() {
+        eprintln!("{error}");
+    }
+
+    match next {
+        Ok(Next::Exec(mut command)) => failure(&exec(&mut command)),
+        Ok(Next::Exit(exit_code)) => exit_code,
+        Err(error) => failure(&error),
+    }
+}
+
+async fn run(
+    command: &CliCommands,
+    provider: &otel::Provider,
+) -> Result<Next, Box<dyn std::error::Error + Send + Sync + 'static>> {
+    let exit_code = match command {
         CliCommands::Controller(controller) => match &controller.command {
             ControllerCommands::Run(args) => {
                 controller_run::run(args, provider.meter()).await?;
@@ -56,9 +85,8 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
             },
             InternalCommands::Onionbalance(onionbalance) => match &onionbalance.command {
                 OnionbalanceCommands::Run(args) => {
-                    let mut command = onionbalance_run::run(args).await?;
-                    shutdown(&provider);
-                    return Err(exec(&mut command).into());
+                    let command = onionbalance_run::run(args).await?;
+                    return Ok(Next::Exec(command.into()));
                 }
             },
             InternalCommands::Resource(resource) => match &resource.command {
@@ -67,9 +95,8 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
             InternalCommands::Tor(tor) => match &tor.command {
                 TorCommands::Check(args) => tor_check::run(args).await,
                 TorCommands::Run(args) => {
-                    let mut command = tor_run::run(args).await?;
-                    shutdown(&provider);
-                    return Err(exec(&mut command).into());
+                    let command = tor_run::run(args).await?;
+                    return Ok(Next::Exec(command.into()));
                 }
                 TorCommands::Wait(args) => tor_wait::run(args).await,
             },
@@ -82,14 +109,10 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
         },
     };
 
-    shutdown(&provider);
-
-    Ok(exit_code)
+    Ok(Next::Exit(exit_code))
 }
 
-/// Flushes telemetry, which a process that execs or exits would otherwise lose.
-fn shutdown(provider: &otel::Provider) {
-    if let Err(error) = provider.shutdown() {
-        eprintln!("{error}");
-    }
+fn failure(error: &impl Display) -> ExitCode {
+    eprintln!("error: {error}");
+    ExitCode::FAILURE
 }

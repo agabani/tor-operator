@@ -68,6 +68,8 @@
 - `crd generate` without `--output` printing the CRDs as one YAML document, so `kubectl apply -f -` applied only the last.
 - Image URIs with a registry port or a digest, and repository and tag options for a URI without a tag, being mishandled. (`--*-image-*`)
 - A telemetry shutdown failure changing the exit code.
+- A failing command losing the telemetry it had not sent yet, and printing its error in Rust's debug form.
+- `--otel-resource-attributes` being ignored, where only the environment variable worked.
 - `--otel-exporter-otlp-compression` and `--otel-exporter-otlp-*-compression` options being ignored over HTTP, where only the environment variables worked.
 - `autoGenerate` OnionKeys fetching and listing their Secret again on every reconcile, even when it had not changed. (OnionKey, TorIngress)
 - Operator crashing when a resource names an existing ConfigMap or Secret that has no `data`.
