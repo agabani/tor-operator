@@ -80,7 +80,7 @@ pub(crate) fn volume_mount(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::{HostPathVolumeSource, VolumeMount};
+    use k8s_openapi::api::core::v1::VolumeMount;
 
     use super::*;
 
@@ -151,9 +151,9 @@ mod tests {
         // Arrange
         let mut volumes = vec![
             Volume {
-                host_path: Some(HostPathVolumeSource {
-                    path: "/h".to_string(),
-                    type_: None,
+                empty_dir: Some(EmptyDirVolumeSource {
+                    medium: Some("Memory".to_string()),
+                    ..Default::default()
                 }),
                 name: "run-tor".to_string(),
                 ..Default::default()
@@ -174,12 +174,8 @@ mod tests {
             vec![
                 Volume {
                     empty_dir: Some(EmptyDirVolumeSource {
+                        medium: Some("Memory".to_string()),
                         size_limit: Some(Quantity("64Mi".to_string())),
-                        ..Default::default()
-                    }),
-                    host_path: Some(HostPathVolumeSource {
-                        path: "/h".to_string(),
-                        type_: None,
                     }),
                     name: "run-tor".to_string(),
                     ..Default::default()

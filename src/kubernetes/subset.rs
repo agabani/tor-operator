@@ -1,5 +1,7 @@
 use k8s_openapi::ByteString;
 
+use super::deployment_outcome::DEFAULT_PROGRESS_DEADLINE_SECONDS;
+
 pub(crate) trait Subset {
     fn is_subset(&self, superset: &Self) -> bool;
 }
@@ -45,6 +47,14 @@ impl Subset for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscalerSpec {
 
 impl Subset for k8s_openapi::api::apps::v1::DeploymentSpec {
     fn is_subset(&self, superset: &Self) -> bool {
+        let progress_deadline_seconds = |spec: &Self| {
+            spec.progress_deadline_seconds
+                .unwrap_or(DEFAULT_PROGRESS_DEADLINE_SECONDS)
+        };
+        if progress_deadline_seconds(self) != progress_deadline_seconds(superset) {
+            return false;
+        }
+
         if self.replicas != superset.replicas {
             return false;
         }
@@ -74,7 +84,9 @@ impl Subset for k8s_openapi::api::apps::v1::DeploymentSpec {
 
 impl Subset for k8s_openapi::api::core::v1::ServiceSpec {
     fn is_subset(&self, superset: &Self) -> bool {
-        self.ports == superset.ports && self.type_ == superset.type_
+        self.ports == superset.ports
+            && self.selector == superset.selector
+            && self.type_ == superset.type_
     }
 }
 
@@ -85,7 +97,7 @@ mod tests {
     use k8s_openapi::{
         api::{
             apps::v1::DeploymentSpec,
-            core::v1::{ServicePort, ServiceSpec},
+            core::v1::{PodSpec, PodTemplateSpec, ServicePort, ServiceSpec},
         },
         apimachinery::pkg::apis::meta::v1::OwnerReference,
     };
@@ -163,6 +175,25 @@ mod tests {
     }
 
     #[test]
+    fn deployment_spec_changed_progress_deadline_returns_false() {
+        // Arrange
+        let desired = DeploymentSpec {
+            progress_deadline_seconds: Some(300),
+            ..Default::default()
+        };
+        let live = DeploymentSpec {
+            progress_deadline_seconds: Some(900),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
     fn deployment_spec_changed_replicas_returns_false() {
         // Arrange
         let desired = DeploymentSpec {
@@ -179,6 +210,44 @@ mod tests {
 
         // Assert
         assert!(!actual);
+    }
+
+    #[test]
+    fn deployment_spec_changed_template_returns_false() {
+        // Arrange
+        let desired = DeploymentSpec {
+            template: PodTemplateSpec {
+                spec: Some(PodSpec {
+                    hostname: Some("new".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let live = DeploymentSpec::default();
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn deployment_spec_default_progress_deadline_returns_true() {
+        // Arrange
+        let desired = DeploymentSpec::default();
+        let live = DeploymentSpec {
+            progress_deadline_seconds: Some(600),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
     }
 
     #[test]
@@ -262,6 +331,25 @@ mod tests {
         // Arrange
         let desired = service_spec(9050, None);
         let live = service_spec(1080, Some("10.0.0.1"));
+
+        // Act
+        let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn service_spec_changed_selector_returns_false() {
+        // Arrange
+        let desired = ServiceSpec {
+            selector: Some(labels(&[("app", "web")])),
+            ..Default::default()
+        };
+        let live = ServiceSpec {
+            selector: Some(labels(&[("app", "shop")])),
+            ..Default::default()
+        };
 
         // Act
         let actual = desired.is_subset(&live);
