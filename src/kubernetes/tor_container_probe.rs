@@ -54,6 +54,13 @@ fn tor_check_probe(value: Option<Probe>, condition: &str, failure_threshold: i32
 
 #[cfg(test)]
 mod tests {
+    use crate::{
+        cli::{InternalCommands, TorCommands, parse_internal},
+        commands::internal::tor_check::{
+            TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort,
+        },
+        kubernetes::pod_layout::{CONTROL_PORT, CONTROL_SOCKET},
+    };
     use k8s_openapi::api::core::v1::{ExecAction, Probe, TCPSocketAction};
     use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 
@@ -69,6 +76,20 @@ mod tests {
                 condition.to_string(),
             ]),
         }
+    }
+
+    /// The `tor check` a probe's command runs, given the control port the `tor` container's environment sets.
+    fn parse_tor_check(command: Vec<String>) -> TorCheckArgs {
+        let command_line = command
+            .into_iter()
+            .chain(["--tor-control-port".to_string(), CONTROL_PORT.to_string()]);
+        let InternalCommands::Tor(tor) = parse_internal(command_line) else {
+            panic!("not a tor command");
+        };
+        let TorCommands::Check(args) = tor.command else {
+            panic!("not tor check");
+        };
+        args
     }
 
     #[test]
@@ -118,6 +139,27 @@ mod tests {
     }
 
     #[test]
+    fn tor_container_liveness_probe_none_returns_parsed_responsive_check() {
+        // Arrange
+        let command = tor_container_liveness_probe(None)
+            .exec
+            .and_then(|f| f.command)
+            .unwrap();
+
+        // Act
+        let actual = parse_tor_check(command);
+
+        // Assert
+        assert_eq!(
+            actual,
+            TorCheckArgs {
+                condition: TorCheckArgsCondition::Responsive,
+                tor_control_port: TorCheckArgsTorControlPort::Unix(CONTROL_SOCKET.into()),
+            }
+        );
+    }
+
+    #[test]
     fn tor_container_liveness_probe_none_returns_tor_check_responsive() {
         // Act
         let actual = tor_container_liveness_probe(None);
@@ -133,6 +175,27 @@ mod tests {
                 ..Default::default()
             },
             actual
+        );
+    }
+
+    #[test]
+    fn tor_container_readiness_probe_none_returns_parsed_bootstrapped_check() {
+        // Arrange
+        let command = tor_container_readiness_probe(None)
+            .exec
+            .and_then(|f| f.command)
+            .unwrap();
+
+        // Act
+        let actual = parse_tor_check(command);
+
+        // Assert
+        assert_eq!(
+            actual,
+            TorCheckArgs {
+                condition: TorCheckArgsCondition::Bootstrapped,
+                tor_control_port: TorCheckArgsTorControlPort::Unix(CONTROL_SOCKET.into()),
+            }
         );
     }
 

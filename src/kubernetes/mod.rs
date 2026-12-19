@@ -70,7 +70,7 @@ pub(crate) use selector_labels::SelectorLabels;
 pub(crate) use status::{Problem, READY, Reason, STALLED, conditions};
 pub(crate) use subset::Subset;
 pub(crate) use tor::{Torrc, TorrcTemplateEngine};
-pub(crate) use tor_container::{HIDDEN_SERVICE_SETUP, tor_container, tor_operator_init_containers};
+pub(crate) use tor_container::{tor_container, tor_operator_init_containers};
 pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub(crate) use tor_env::tor_env;
 pub(crate) use vec_get_or_insert::vec_get_or_insert;

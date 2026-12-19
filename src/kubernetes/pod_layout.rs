@@ -17,13 +17,16 @@ pub(crate) const TOR_OPERATOR_MOUNT: &str = "/opt/tor-operator";
 /// The operator's binary, in [`TOR_OPERATOR_MOUNT`].
 pub(crate) const TOR_OPERATOR_BINARY: &str = "/opt/tor-operator/tor-operator";
 
+/// tor's control directory, in [`RUN_TOR_MOUNT`].
+pub(crate) const CONTROL_DIR: &str = "/run/tor/control";
+
 /// [`CONTROL_SOCKET`], as `TOR_CONTROL_PORT` gives it to the containers that control tor.
 pub(crate) const CONTROL_PORT: &str = "unix:/run/tor/control/socket";
 
-/// tor's control socket, in [`RUN_TOR_MOUNT`].
+/// tor's control socket, in [`CONTROL_DIR`].
 pub(crate) const CONTROL_SOCKET: &str = "/run/tor/control/socket";
 
-/// tor's control cookie, in [`RUN_TOR_MOUNT`].
+/// tor's control cookie, in [`CONTROL_DIR`].
 pub(crate) const COOKIE_AUTH_FILE: &str = "/run/tor/control/cookie";
 
 /// The `ConfigMap` key of the Onion Balance configuration.
@@ -40,6 +43,12 @@ pub(crate) const TMP_DATA_DIR: &str = "home/.tor";
 
 /// tor's `HiddenServiceDir`, in `TOR_TMP_DIR`.
 pub(crate) const TMP_HIDDEN_SERVICE_DIR: &str = "var/lib/tor/hidden_service";
+
+/// The Onion Balance configuration, in `TOR_TMP_DIR`, with its environment variables substituted.
+pub(crate) const TMP_ONIONBALANCE_CONFIG: &str = "usr/local/etc/onionbalance/config.yaml";
+
+/// The torrc, in `TOR_TMP_DIR`, with its environment variables substituted.
+pub(crate) const TMP_TORRC: &str = "usr/local/etc/tor/torrc";
 
 /// The container that runs Onion Balance, which a Deployment's own container of the same name configures.
 pub(crate) const ONIONBALANCE_CONTAINER: &str = "onionbalance";
@@ -68,9 +77,18 @@ pub(crate) const TOR_CONFIGS_VOLUME: &str = "etc-configs-tor";
 /// The volume the operator's binary is copied to, at [`TOR_OPERATOR_MOUNT`].
 pub(crate) const TOR_OPERATOR_VOLUME: &str = "opt-tor-operator";
 
+/// The environment variable that tells a container where tor's control port is.
+pub(crate) const TOR_CONTROL_PORT_ENV: &str = "TOR_CONTROL_PORT";
+
+/// The directory tor and Onion Balance write to, unless a container sets [`TOR_TMP_DIR_ENV`].
+pub(crate) const TOR_TMP_DIR: &str = "/tmp/tor";
+
+/// The environment variable that tells a container, and a torrc template, where [`TOR_TMP_DIR`] is.
+pub(crate) const TOR_TMP_DIR_ENV: &str = "TOR_TMP_DIR";
+
 /// `path`, in `TOR_TMP_DIR`, for a file whose environment variables are substituted.
 pub(crate) fn tmp_path(path: &str) -> String {
-    format!("${{TOR_TMP_DIR}}/{path}")
+    format!("${{{TOR_TMP_DIR_ENV}}}/{path}")
 }
 
 #[cfg(test)]
@@ -80,22 +98,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn control_dir_in_run_tor_mount_returns_true() {
+        // Act
+        let actual = Path::new(CONTROL_DIR).parent() == Some(Path::new(RUN_TOR_MOUNT));
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn control_files_in_control_dir_returns_true() {
+        // Act
+        let actual = [CONTROL_SOCKET, COOKIE_AUTH_FILE]
+            .map(|path| Path::new(path).parent() == Some(Path::new(CONTROL_DIR)));
+
+        // Assert
+        assert_eq!(actual, [true, true]);
+    }
+
+    #[test]
     fn control_port_returns_control_socket() {
         // Act
         let actual = CONTROL_PORT.strip_prefix("unix:");
 
         // Assert
         assert_eq!(actual, Some(CONTROL_SOCKET));
-    }
-
-    #[test]
-    fn control_files_in_run_tor_mount_returns_true() {
-        // Act
-        let actual = [CONTROL_SOCKET, COOKIE_AUTH_FILE]
-            .map(|path| Path::new(path).starts_with(RUN_TOR_MOUNT));
-
-        // Assert
-        assert_eq!(actual, [true, true]);
     }
 
     #[test]

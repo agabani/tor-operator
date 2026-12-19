@@ -14,10 +14,10 @@ use kube::{Resource, core::ObjectMeta};
 use super::{controller::Config, crd::OnionService};
 use crate::{
     Error, Result,
+    commands::internal::tor_run,
     controllers::onion_key::OnionKey,
     kubernetes::{
-        Annotations, HIDDEN_SERVICE_SETUP, Labels, SelectorLabels, config_map_volume,
-        empty_dir_volume,
+        Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod_layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, OB_CONFIG_KEY,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
@@ -193,14 +193,11 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
     let mut containers = object.deployment().containers.clone().unwrap_or_default();
 
     {
-        let mut setup = HIDDEN_SERVICE_SETUP.to_vec();
-        if object.onion_balanced() {
-            setup.push(
-                "cp -L /etc/configs/ob_config $TOR_TMP_DIR/var/lib/tor/hidden_service/ob_config",
-            );
-        }
-
-        let container = tor_container(&mut containers, &config.tor_image, &setup);
+        let ob_config = object
+            .onion_balanced()
+            .then(|| format!("{CONFIGS_MOUNT}/{OB_CONFIG_KEY}"));
+        let args = tor_run::container_args(Some(SECRETS_MOUNT), ob_config.as_deref());
+        let container = tor_container(&mut containers, &config.tor_image, args);
 
         if object.onion_balanced() {
             container

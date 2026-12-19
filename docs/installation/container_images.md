@@ -30,4 +30,4 @@ env:
 
 ## Using your own Tor or Onion Balance image
 
-Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with `/bin/bash -c`, so the image needs `bash`, `mkdir`, `cp`, `envsubst` (from gettext) and `tor` or `onionbalance` on its `PATH`. Without the timings patch, onionbalance publishes a changed OnionService only after up to 15 minutes.
+Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with its own binary, which an init container copies into the pod, so the image needs only `tor` or `onionbalance` on its `PATH`. Without the timings patch, onionbalance publishes a changed OnionService only after up to 15 minutes.

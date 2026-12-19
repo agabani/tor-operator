@@ -5,9 +5,6 @@ use std::{collections::BTreeSet, path::Path};
 
 use k8s_openapi::api::core::v1::{ConfigMap, Container, PodSpec, Secret, Volume};
 
-/// The shell the containers' scripts run in, which is the image's own and not mounted.
-const SHELL: &str = "/bin/bash";
-
 /// Panics, naming the mismatch, unless every volume the pod mounts exists, every
 /// key it projects from `config_maps` or `secrets` exists, and every absolute
 /// path a container is given is in one of its mounts and, in a projected
@@ -27,7 +24,7 @@ pub(crate) fn assert_pod_consistent(
         .iter()
         .chain(pod.init_containers.iter().flatten());
     for container in containers {
-        for path in container_paths(container).filter(|path| *path != SHELL) {
+        for path in container_paths(container) {
             assert_path_mounted(container, volumes, path);
         }
     }

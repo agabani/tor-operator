@@ -6,7 +6,7 @@ use std::{
 
 use clap::Args;
 
-#[derive(Args, Debug)]
+#[derive(Args, Debug, PartialEq, Eq)]
 pub struct BinaryCopyArgs {
     /// Path to copy the executable to
     pub path: PathBuf,

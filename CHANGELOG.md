@@ -37,6 +37,7 @@
 
 ### Changed
 
+- `tor` and `onionbalance` containers start with the operator's binary instead of `/bin/bash`, so your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Status updates when a referenced OnionKey or Secret changes. (OnionBalance, OnionKey, OnionService)
 - Status message says when the previous configuration is still being served. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `status.hostname` is kept while the OnionKey is not ready. (OnionBalance, OnionService, TorIngress)

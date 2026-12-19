@@ -18,6 +18,7 @@ use kube::{Resource, core::ObjectMeta};
 use super::{controller::Config, crd::TorProxy};
 use crate::{
     Error, Result,
+    commands::internal::tor_run,
     kubernetes::{
         Annotations, Labels, Resource as KubernetesResource, SelectorLabels, config_map_volume,
         empty_dir_volume,
@@ -175,7 +176,11 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
     let mut containers = object.deployment().containers.clone().unwrap_or_default();
 
     {
-        let container = tor_container(&mut containers, &config.tor_image, &[]);
+        let container = tor_container(
+            &mut containers,
+            &config.tor_image,
+            tor_run::container_args(None, None),
+        );
 
         let ports = container.ports.get_or_insert_with(Default::default);
 

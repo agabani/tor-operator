@@ -14,7 +14,7 @@ pub use config_yaml::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance};
 pub use control::{BootstrapPhase, Control, ControlError};
 pub use expanded_secret_key::ExpandedSecretKey;
 pub use hidden_service_files::{
-    HIDDEN_SERVICE_FILES, HOSTNAME_FILE, PUBLIC_KEY_FILE, SECRET_KEY_FILE,
+    HIDDEN_SERVICE_FILES, HOSTNAME_FILE, OB_CONFIG_FILE, PUBLIC_KEY_FILE, SECRET_KEY_FILE,
 };
 pub use hidden_service_public_key::HiddenServicePublicKey;
 pub use hidden_service_secret_key::HiddenServiceSecretKey;

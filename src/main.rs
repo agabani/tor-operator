@@ -3,11 +3,15 @@ use std::process::ExitCode;
 use tor_operator::{
     cli::{
         BinaryCommands, CliCommands, ControllerCommands, CrdCommands, HttpCommands,
-        InternalCommands, MarkdownCommands, OnionKeyCommands, ResourceCommands, TorCommands, parse,
+        InternalCommands, MarkdownCommands, OnionKeyCommands, OnionbalanceCommands,
+        ResourceCommands, TorCommands, parse,
     },
     commands::{
         controller_run, crd_generate,
-        internal::{binary_copy, http_wait, markdown_generate, resource_wait, tor_check, tor_wait},
+        internal::{
+            binary_copy, exec, http_wait, markdown_generate, onionbalance_run, resource_wait,
+            tor_check, tor_run, tor_wait,
+        },
         onion_key_generate,
     },
     telemetry::otel,
@@ -50,11 +54,23 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
                     ExitCode::SUCCESS
                 }
             },
+            InternalCommands::Onionbalance(onionbalance) => match &onionbalance.command {
+                OnionbalanceCommands::Run(args) => {
+                    let mut command = onionbalance_run::run(args).await?;
+                    shutdown(&provider);
+                    return Err(exec(&mut command).into());
+                }
+            },
             InternalCommands::Resource(resource) => match &resource.command {
                 ResourceCommands::Wait(args) => resource_wait::run(args).await?,
             },
             InternalCommands::Tor(tor) => match &tor.command {
                 TorCommands::Check(args) => tor_check::run(args).await,
+                TorCommands::Run(args) => {
+                    let mut command = tor_run::run(args).await?;
+                    shutdown(&provider);
+                    return Err(exec(&mut command).into());
+                }
                 TorCommands::Wait(args) => tor_wait::run(args).await,
             },
         },
@@ -66,9 +82,14 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error + Send + Sync + 's
         },
     };
 
+    shutdown(&provider);
+
+    Ok(exit_code)
+}
+
+/// Flushes telemetry, which a process that execs or exits would otherwise lose.
+fn shutdown(provider: &otel::Provider) {
     if let Err(error) = provider.shutdown() {
         eprintln!("{error}");
     }
-
-    Ok(exit_code)
 }

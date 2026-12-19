@@ -16,7 +16,7 @@ HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 ```
 
-The `tor` container substitutes the environment variables, such as `${TOR_TMP_DIR}`, when it starts. An OnionBalance and a TorProxy generate different lines.
+The `tor` container substitutes the environment variables, such as `${TOR_TMP_DIR}`, when it starts, as `envsubst` does: `$NAME` and `${NAME}` become the variable's value, or nothing if it isn't set, and any other `$` is kept. An OnionBalance and a TorProxy generate different lines.
 
 ## Adding your own options
 

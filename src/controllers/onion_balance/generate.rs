@@ -12,15 +12,16 @@ use kube::{Resource, core::ObjectMeta};
 use super::{controller::Config, crd::OnionBalance};
 use crate::{
     Error, Result,
+    commands::internal::{onionbalance_run, tor_run},
     controllers::onion_key::OnionKey,
     kubernetes::{
-        Annotations, HIDDEN_SERVICE_SETUP, Labels, SelectorLabels, config_map_volume,
-        empty_dir_volume,
+        Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod_layout::{
             CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE,
             ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, RUN_TOR_MOUNT, RUN_TOR_VOLUME,
             SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR, TMP_HIDDEN_SERVICE_DIR,
-            TOR_CONFIGS_VOLUME, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TORRC_KEY, tmp_path,
+            TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
+            TORRC_KEY, tmp_path,
         },
         secret_volume, secure_containers, tor_container, tor_env, tor_operator_init_containers,
         vec_get_or_insert, volume_mount,
@@ -179,24 +180,8 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
     {
         let container = vec_get_or_insert(&mut containers, |f| f.name == ONIONBALANCE_CONTAINER);
         container.name = ONIONBALANCE_CONTAINER.to_string();
-        container.args= Some(vec![
-            "-c".into(),
-            [
-                "mkdir -p -m 700 $TOR_TMP_DIR",
-                // hidden_service
-                "mkdir -p $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                "chmod 700 $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                "cp -L /etc/secrets/* $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                // config.yaml
-                "mkdir -p $TOR_TMP_DIR/usr/local/etc/onionbalance",
-                "envsubst < /etc/configs/config.yaml > $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml",
-                // tor has a consensus
-                "/opt/tor-operator/tor-operator internal tor wait enough-dir-info",
-                // executable
-                "onionbalance -v info -c $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml -s /run/tor/control/socket"]
-            .join(" && "),
-        ]);
-        container.command = Some(vec!["/bin/bash".into()]);
+        container.args = Some(onionbalance_run::container_args());
+        container.command = Some(vec![TOR_OPERATOR_BINARY.into()]);
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.onion_balance_image.uri.clone());
         container.image_pull_policy = Some(config.onion_balance_image.pull_policy.clone());
@@ -207,7 +192,11 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
     }
 
     {
-        let container = tor_container(&mut containers, &config.tor_image, &HIDDEN_SERVICE_SETUP);
+        let container = tor_container(
+            &mut containers,
+            &config.tor_image,
+            tor_run::container_args(Some(SECRETS_MOUNT), None),
+        );
         volume_mount(container, SECRETS_VOLUME, SECRETS_MOUNT, true);
         volume_mount(container, TOR_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);

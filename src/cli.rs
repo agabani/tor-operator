@@ -5,8 +5,8 @@ use crate::commands::{
     crd_generate::CrdGenerateArgs,
     internal::{
         binary_copy::BinaryCopyArgs, http_wait::HttpWaitArgs,
-        markdown_generate::MarkdownGenerateArgs, resource_wait::ResourceWaitArgs,
-        tor_check::TorCheckArgs,
+        markdown_generate::MarkdownGenerateArgs, onionbalance_run::OnionbalanceRunArgs,
+        resource_wait::ResourceWaitArgs, tor_check::TorCheckArgs, tor_run::TorRunArgs,
     },
     onion_key_generate::OnionKeyGenerateArgs,
 };
@@ -257,6 +257,9 @@ pub enum InternalCommands {
     /// Markdown
     Markdown(MarkdownArgs),
 
+    /// Onion Balance
+    Onionbalance(OnionbalanceArgs),
+
     /// Resource
     Resource(ResourceArgs),
 
@@ -274,6 +277,18 @@ pub struct MarkdownArgs {
 pub enum MarkdownCommands {
     /// Generate the CLI help docs
     Generate(MarkdownGenerateArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct OnionbalanceArgs {
+    #[command(subcommand)]
+    pub command: OnionbalanceCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum OnionbalanceCommands {
+    /// Prepare Onion Balance's files and wait for tor, then replace this process with Onion Balance
+    Run(OnionbalanceRunArgs),
 }
 
 #[derive(Args, Debug)]
@@ -311,6 +326,20 @@ pub enum TorCommands {
     /// Check a condition of a running Tor, exiting 0 if it holds and 1 if not
     Check(TorCheckArgs),
 
+    /// Prepare tor's directories and files, then replace this process with tor
+    Run(TorRunArgs),
+
     /// Wait until a condition of a running Tor holds, checking every second
     Wait(TorCheckArgs),
+}
+
+/// The internal command `argv`, a container's command and arguments, runs.
+#[cfg(test)]
+pub(crate) fn parse_internal<T: Into<std::ffi::OsString> + Clone>(
+    argv: impl IntoIterator<Item = T>,
+) -> InternalCommands {
+    let CliCommands::Internal(internal) = CliArgs::try_parse_from(argv).unwrap().command else {
+        panic!("not an internal command");
+    };
+    internal.command
 }
