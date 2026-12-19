@@ -12,21 +12,32 @@ use kube::{Resource, core::ObjectMeta};
 use super::{controller::Config, crd::OnionBalance};
 use crate::{
     Error, Result,
+    commands::internal::{onionbalance_run, tor_run},
     controllers::onion_key::OnionKey,
     kubernetes::{
-        Annotations, HIDDEN_SERVICE_FILES, HIDDEN_SERVICE_SETUP, Labels, SelectorLabels,
-        config_map_volume, empty_dir_volume, secret_volume, secure_containers, tor_container,
-        tor_env, tor_operator_init_containers, vec_get_or_insert, volume_mount,
+        Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
+        pod_layout::{
+            CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE,
+            ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, RUN_TOR_MOUNT, RUN_TOR_VOLUME,
+            SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR, TMP_HIDDEN_SERVICE_DIR,
+            TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
+            TORRC_KEY, tmp_path,
+        },
+        secret_volume, secure_containers, tor_container, tor_env, tor_operator_init_containers,
+        vec_get_or_insert, volume_mount,
     },
-    tor::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, Torrc, TorrcTemplateError},
+    tor::{
+        ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, HIDDEN_SERVICE_FILES,
+        SECRET_KEY_FILE, Torrc, TorrcTemplateError,
+    },
 };
 
 pub(super) fn generate_torrc(object: &OnionBalance) -> Result<Torrc, TorrcTemplateError> {
     Torrc::builder()
-        .data_dir("${TOR_TMP_DIR}/home/.tor")
-        .control_socket("/run/tor/control/socket")
+        .data_dir(&tmp_path(TMP_DATA_DIR))
+        .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
-        .cookie_auth_file("/run/tor/control/cookie")
+        .cookie_auth_file(COOKIE_AUTH_FILE)
         .default_socks_port("0")
         .render(object.torrc_template_engine(), object.torrc_template())
 }
@@ -43,7 +54,7 @@ pub(super) fn generate_config_yaml(object: &OnionBalance) -> ConfigYaml {
                     name: service.onion_key.hostname.clone(),
                 })
                 .collect(),
-            key: "${TOR_TMP_DIR}/var/lib/tor/hidden_service/hs_ed25519_secret_key".into(),
+            key: tmp_path(&format!("{TMP_HIDDEN_SERVICE_DIR}/{SECRET_KEY_FILE}")),
         }],
     }
 }
@@ -78,8 +89,8 @@ pub(super) fn generate_config_map(
             ..Default::default()
         },
         data: Some(BTreeMap::from([
-            ("torrc".into(), torrc.to_string()),
-            ("config.yaml".into(), config_yaml.to_string()),
+            (TORRC_KEY.into(), torrc.to_string()),
+            (CONFIG_YAML_KEY.into(), config_yaml.to_string()),
         ])),
         ..Default::default()
     })
@@ -167,41 +178,29 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
     let mut containers = object.deployment().containers.clone().unwrap_or_default();
 
     {
-        let container = vec_get_or_insert(&mut containers, |f| f.name == "onionbalance");
-        container.name = "onionbalance".to_string();
-        container.args= Some(vec![
-            "-c".into(),
-            [
-                "mkdir -p -m 700 $TOR_TMP_DIR",
-                // hidden_service
-                "mkdir -p $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                "chmod 700 $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                "cp -L /etc/secrets/* $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                // config.yaml
-                "mkdir -p $TOR_TMP_DIR/usr/local/etc/onionbalance",
-                "envsubst < /etc/configs/config.yaml > $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml",
-                // tor has a consensus
-                "/opt/tor-operator/tor-operator internal tor wait enough-dir-info",
-                // executable
-                "onionbalance -v info -c $TOR_TMP_DIR/usr/local/etc/onionbalance/config.yaml -s /run/tor/control/socket"]
-            .join(" && "),
-        ]);
-        container.command = Some(vec!["/bin/bash".into()]);
+        let container = vec_get_or_insert(&mut containers, |f| f.name == ONIONBALANCE_CONTAINER);
+        container.name = ONIONBALANCE_CONTAINER.to_string();
+        container.args = Some(onionbalance_run::container_args());
+        container.command = Some(vec![TOR_OPERATOR_BINARY.into()]);
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.onion_balance_image.uri.clone());
         container.image_pull_policy = Some(config.onion_balance_image.pull_policy.clone());
-        volume_mount(container, "etc-secrets", "/etc/secrets", true);
-        volume_mount(container, "etc-configs-onionbalance", "/etc/configs", true);
-        volume_mount(container, "opt-tor-operator", "/opt/tor-operator", true);
-        volume_mount(container, "run-tor", "/run/tor", true);
+        volume_mount(container, SECRETS_VOLUME, SECRETS_MOUNT, true);
+        volume_mount(container, ONIONBALANCE_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
+        volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
+        volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, true);
     }
 
     {
-        let container = tor_container(&mut containers, &config.tor_image, &HIDDEN_SERVICE_SETUP);
-        volume_mount(container, "etc-secrets", "/etc/secrets", true);
-        volume_mount(container, "etc-configs-tor", "/etc/configs", true);
-        volume_mount(container, "opt-tor-operator", "/opt/tor-operator", true);
-        volume_mount(container, "run-tor", "/run/tor", false);
+        let container = tor_container(
+            &mut containers,
+            &config.tor_image,
+            tor_run::container_args(Some(SECRETS_MOUNT), None),
+        );
+        volume_mount(container, SECRETS_VOLUME, SECRETS_MOUNT, true);
+        volume_mount(container, TOR_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
+        volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
+        volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
 
     secure_containers(&mut containers);
@@ -216,24 +215,24 @@ pub(super) fn generate_deployment_volumes(
     let mut volumes = object.deployment().volumes.clone().unwrap_or_default();
     secret_volume(
         &mut volumes,
-        "etc-secrets",
+        SECRETS_VOLUME,
         onion_key.secret_name().into(),
         &HIDDEN_SERVICE_FILES,
     );
     config_map_volume(
         &mut volumes,
-        "etc-configs-onionbalance",
+        ONIONBALANCE_CONFIGS_VOLUME,
         object.config_map_name().into(),
-        &["config.yaml"],
+        &[CONFIG_YAML_KEY],
     );
     config_map_volume(
         &mut volumes,
-        "etc-configs-tor",
+        TOR_CONFIGS_VOLUME,
         object.config_map_name().into(),
-        &["torrc"],
+        &[TORRC_KEY],
     );
-    empty_dir_volume(&mut volumes, "opt-tor-operator");
-    empty_dir_volume(&mut volumes, "run-tor");
+    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
+    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
     volumes
 }
 
@@ -243,13 +242,16 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::onion_balance::{
-            OnionBalanceSpec, OnionBalanceSpecDeployment, OnionBalanceSpecOnionService,
-            OnionBalanceSpecOnionServiceOnionKey,
+        controllers::{
+            onion_balance::{
+                OnionBalanceSpec, OnionBalanceSpecDeployment, OnionBalanceSpecOnionService,
+                OnionBalanceSpecOnionServiceOnionKey,
+            },
+            onion_key::generated_secret,
         },
         kubernetes::{
             DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
-            tor_container_liveness_probe, tor_container_readiness_probe,
+            assert_pod_consistent, tor_container_liveness_probe, tor_container_readiness_probe,
         },
     };
 
@@ -486,6 +488,52 @@ SafeLogging 1
                 Some(tor_container_liveness_probe(None)),
                 Some(tor_container_readiness_probe(None))
             )
+        );
+    }
+
+    #[test]
+    fn generate_deployment_default_returns_consistent_pod() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &OnionBalance {
+            metadata: metadata.clone(),
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+        let config_map = generate_config_map(
+            object,
+            &Annotations::default(),
+            &Labels::default(),
+            &generate_torrc(object).unwrap(),
+            &generate_config_yaml(object),
+        )
+        .unwrap();
+        let secret = generated_secret(onion_key);
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        )
+        .unwrap();
+
+        // Assert
+        assert_pod_consistent(
+            actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
+            &[&config_map],
+            &[&secret],
         );
     }
 

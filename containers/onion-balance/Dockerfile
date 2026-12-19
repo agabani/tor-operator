@@ -1,15 +1,16 @@
-FROM ubuntu:26.04 AS build
+# The build matches the runtime image's Python, and links /usr/bin/python, its path there, so
+# the virtualenv works in it: https://github.com/GoogleContainerTools/distroless/blob/main/python3/README.md
+FROM python:3.13-slim-trixie AS build
 
 ARG ONIONBALANCE_COMMIT=36938bf60cc71745fc9ac7b44a79ec9c06ac620e
 ARG ONIONBALANCE_VERSION=0.2.4
 
-RUN apt update && \
-    DEBIAN_FRONTEND=noninteractive \
-    apt install -y \
-    git \
-    python3 \
-    python3-pip \
-    python3-setuptools
+RUN apt-get update && \
+    apt-get install --no-install-suggests --no-install-recommends --yes \
+    ca-certificates \
+    git && \
+    ln -s /usr/local/bin/python /usr/bin/python && \
+    /usr/bin/python -m venv /venv
 
 RUN git clone https://gitlab.torproject.org/tpo/onion-services/onionbalance.git
 
@@ -33,7 +34,7 @@ RUN sed -i \
     grep -qx 'PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = 30' onionbalance/hs_v3/params.py && \
     git diff > /sources/onionbalance-${ONIONBALANCE_VERSION}-timings.patch
 
-RUN python3 -m pip install . --break-system-packages
+RUN /venv/bin/pip install --disable-pip-version-check .
 
 FROM scratch AS rootfs
 
@@ -42,18 +43,13 @@ COPY --from=build --chown=0:0 --chmod=a=rX,u+w /onionbalance/COPYING /licenses/o
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /sources/ /usr/src/onionbalance/
 COPY --chown=0:0 --chmod=644 Dockerfile /usr/src/onionbalance/Dockerfile
 
-COPY --from=build --chown=0:0 /usr/local/lib/python3.14/ /usr/local/lib/python3.14/
-COPY --from=build --chown=0:0 /usr/local/bin/onionbalance /usr/local/bin/onionbalance
+COPY --from=build --chown=0:0 /venv/ /venv/
 
-FROM ubuntu:26.04
-
-RUN apt update && \
-    DEBIAN_FRONTEND=noninteractive \
-    apt install -y \
-    gettext \
-    python3 \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/python3-debian13
 
 COPY --from=rootfs / /
 
+ENV PATH="/venv/bin:${PATH}"
+
+ENTRYPOINT []
 CMD ["onionbalance"]

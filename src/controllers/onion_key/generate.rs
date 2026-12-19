@@ -7,7 +7,10 @@ use super::{crd::OnionKey, error::SecretError};
 use crate::{
     Result,
     kubernetes::{Annotations, Labels, Subset},
-    tor::{ExpandedSecretKey, HiddenServicePublicKey, HiddenServiceSecretKey, Hostname, PublicKey},
+    tor::{
+        ExpandedSecretKey, HOSTNAME_FILE, HiddenServicePublicKey, HiddenServiceSecretKey, Hostname,
+        PUBLIC_KEY_FILE, PublicKey, SECRET_KEY_FILE,
+    },
 };
 
 /// A change to make to the `OnionKey`'s Secret.
@@ -56,13 +59,13 @@ pub(super) fn generate_secret(
                 ..Default::default()
             },
             data: Some(BTreeMap::from([
-                ("hostname".into(), ByteString(Vec::<u8>::from(hostname))),
+                (HOSTNAME_FILE.into(), ByteString(Vec::<u8>::from(hostname))),
                 (
-                    "hs_ed25519_public_key".into(),
+                    PUBLIC_KEY_FILE.into(),
                     ByteString(Vec::<u8>::from(&HiddenServicePublicKey::from(public_key))),
                 ),
                 (
-                    "hs_ed25519_secret_key".into(),
+                    SECRET_KEY_FILE.into(),
                     ByteString(Vec::<u8>::from(&HiddenServiceSecretKey::from(secret_key))),
                 ),
             ])),
@@ -104,10 +107,7 @@ pub(super) fn generate_secret(
         .data
         .as_ref()
         .ok_or(SecretError::SecretKeyMissing)
-        .and_then(|f| {
-            f.get("hs_ed25519_secret_key")
-                .ok_or(SecretError::SecretKeyMissing)
-        })
+        .and_then(|f| f.get(SECRET_KEY_FILE).ok_or(SecretError::SecretKeyMissing))
         .and_then(|f| {
             HiddenServiceSecretKey::try_from(&f.0).map_err(SecretError::SecretKeyMalformed)
         })
@@ -148,10 +148,7 @@ pub(super) fn generate_secret(
         .data
         .as_ref()
         .ok_or(SecretError::PublicKeyMissing)
-        .and_then(|f| {
-            f.get("hs_ed25519_public_key")
-                .ok_or(SecretError::PublicKeyMissing)
-        })
+        .and_then(|f| f.get(PUBLIC_KEY_FILE).ok_or(SecretError::PublicKeyMissing))
         .and_then(|f| {
             HiddenServicePublicKey::try_from(&f.0).map_err(SecretError::PublicKeyMalformed)
         })
@@ -193,7 +190,7 @@ pub(super) fn generate_secret(
         .data
         .as_ref()
         .ok_or(SecretError::HostnameMissing)
-        .and_then(|f| f.get("hostname").ok_or(SecretError::HostnameMissing))
+        .and_then(|f| f.get(HOSTNAME_FILE).ok_or(SecretError::HostnameMissing))
         .and_then(|f| Hostname::try_from(&f.0).map_err(SecretError::HostnameMalformed))
         .and_then(|f| {
             if f == Hostname::from(&public_key) {
@@ -245,6 +242,17 @@ pub(super) fn generate_secret(
     }
 
     Ok(Ok((hostname, Some(SecretChange::Updated(desired)))))
+}
+
+/// The Secret the operator generates for `object`, for checking what other kinds mount from it.
+#[cfg(test)]
+pub(crate) fn generated_secret(object: &OnionKey) -> Secret {
+    let mut object = object.clone();
+    object.spec.auto_generate = true;
+    match generate_secret(&object, None, &Annotations::default(), &Labels::default()) {
+        Ok(Ok((_, Some(SecretChange::Generated(secret, _))))) => secret,
+        _ => panic!("a new OnionKey generates a Secret"),
+    }
 }
 
 #[cfg(test)]

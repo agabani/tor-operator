@@ -3,20 +3,23 @@ use std::{path::PathBuf, process::ExitCode};
 use clap::{Args, ValueEnum};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::tor::{Control, ControlError};
+use crate::{
+    kubernetes::pod_layout::TOR_CONTROL_PORT_ENV,
+    tor::{Control, ControlError},
+};
 
-#[derive(Args, Debug)]
+#[derive(Args, Debug, PartialEq, Eq)]
 pub struct TorCheckArgs {
     /// Condition to check
     #[arg(value_enum)]
     pub condition: TorCheckArgsCondition,
 
     /// Tor's control port, as HOST:PORT or unix:PATH
-    #[arg(long, env)]
+    #[arg(long, env = TOR_CONTROL_PORT_ENV)]
     pub tor_control_port: TorCheckArgsTorControlPort,
 }
 
-#[derive(ValueEnum, Debug, Clone)]
+#[derive(ValueEnum, Debug, Clone, PartialEq, Eq)]
 pub enum TorCheckArgsCondition {
     /// Tor has bootstrapped to 100%
     Bootstrapped,

@@ -1,31 +1,26 @@
 use k8s_openapi::api::core::v1::Container;
 
 use super::{
-    DeploymentSettings, ImageConfig, secure_containers, tor_container_liveness_probe,
-    tor_container_readiness_probe, tor_env, vec_get_or_insert, volume_mount,
+    DeploymentSettings, ImageConfig,
+    pod_layout::{
+        TOR_CONTAINER, TOR_OPERATOR_BINARY, TOR_OPERATOR_CONTAINER, TOR_OPERATOR_MOUNT,
+        TOR_OPERATOR_VOLUME,
+    },
+    secure_containers, tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
+    vec_get_or_insert, volume_mount,
 };
 
-/// The files of an `OnionKey`'s Secret that tor reads for an onion service.
-pub(crate) const HIDDEN_SERVICE_FILES: [&str; 3] =
-    ["hostname", "hs_ed25519_public_key", "hs_ed25519_secret_key"];
-
-/// Copies the onion service's keys, from the `etc-secrets` volume, to where tor reads them.
-pub(crate) const HIDDEN_SERVICE_SETUP: [&str; 3] = [
-    "mkdir -p $TOR_TMP_DIR/var/lib/tor/hidden_service",
-    "chmod 700 $TOR_TMP_DIR/var/lib/tor/hidden_service",
-    "cp -L /etc/secrets/* $TOR_TMP_DIR/var/lib/tor/hidden_service",
-];
-
-/// Sets up the `tor` container, which runs `setup` and then tor with the generated torrc.
+/// Sets up the `tor` container, which runs `tor-operator internal tor run` with
+/// `args`, from [`crate::commands::internal::tor_run::container_args`], to set up tor's files and start tor.
 pub(crate) fn tor_container<'a>(
     containers: &'a mut Vec<Container>,
     image: &ImageConfig,
-    setup: &[&str],
+    args: Vec<String>,
 ) -> &'a mut Container {
-    let container = vec_get_or_insert(containers, |f| f.name == "tor");
-    container.name = "tor".to_string();
-    container.args = Some(vec!["-c".into(), tor_script(setup)]);
-    container.command = Some(vec!["/bin/bash".into()]);
+    let container = vec_get_or_insert(containers, |f| f.name == TOR_CONTAINER);
+    container.name = TOR_CONTAINER.to_string();
+    container.args = Some(args);
+    container.command = Some(vec![TOR_OPERATOR_BINARY.into()]);
     container.env = Some(tor_env(container.env.take().unwrap_or_default()));
     container.image = Some(image.uri.clone());
     container.image_pull_policy = Some(image.pull_policy.clone());
@@ -46,44 +41,29 @@ pub(crate) fn tor_operator_init_containers(
 ) -> Vec<Container> {
     let mut containers = settings.init_containers.clone().unwrap_or_default();
 
-    let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
-    container.name = "tor-operator".to_string();
+    let container = vec_get_or_insert(&mut containers, |f| f.name == TOR_OPERATOR_CONTAINER);
+    container.name = TOR_OPERATOR_CONTAINER.to_string();
     container.args = Some(vec![
         "internal".into(),
         "binary".into(),
         "copy".into(),
-        "/opt/tor-operator/tor-operator".into(),
+        TOR_OPERATOR_BINARY.into(),
     ]);
     container.command = Some(vec!["tor-operator".into()]);
     container.image = Some(image.uri.clone());
     container.image_pull_policy = Some(image.pull_policy.clone());
-    volume_mount(container, "opt-tor-operator", "/opt/tor-operator", false);
+    volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, false);
 
     secure_containers(&mut containers);
     containers
 }
 
-fn tor_script(setup: &[&str]) -> String {
-    let mut commands = vec!["mkdir -p -m 700 $TOR_TMP_DIR"];
-    commands.extend_from_slice(setup);
-    commands.extend_from_slice(&[
-        // torrc
-        "mkdir -p $TOR_TMP_DIR/usr/local/etc/tor",
-        "envsubst < /etc/configs/torrc > $TOR_TMP_DIR/usr/local/etc/tor/torrc",
-        // data directory
-        "mkdir -p $TOR_TMP_DIR/home/.tor",
-        "chmod 700 $TOR_TMP_DIR/home/.tor",
-        // control socket
-        "mkdir -p /run/tor/control",
-        "chmod 700 /run/tor/control",
-        // executable
-        "tor -f $TOR_TMP_DIR/usr/local/etc/tor/torrc",
-    ]);
-    commands.join(" && ")
-}
-
 #[cfg(test)]
 mod tests {
+    use crate::{
+        cli::{BinaryCommands, InternalCommands, parse_internal},
+        commands::internal::binary_copy::BinaryCopyArgs,
+    };
     use k8s_openapi::{
         api::core::v1::{Capabilities, EnvVar, ResourceRequirements, SecurityContext, VolumeMount},
         apimachinery::pkg::api::resource::Quantity,
@@ -118,7 +98,7 @@ mod tests {
         ];
 
         // Act
-        let actual = tor_container(&mut containers, &image(), &[]).env.clone();
+        let actual = tor_container(&mut containers, &image(), vec![]).env.clone();
 
         // Assert
         assert_eq!(
@@ -139,33 +119,21 @@ mod tests {
     }
 
     #[test]
-    fn tor_container_setup_returns_setup_before_tor() {
+    fn tor_container_args_returns_tor_operator() {
         // Arrange
         let mut containers = vec![];
 
         // Act
-        let actual = tor_container(&mut containers, &image(), &["echo setup"])
-            .args
-            .clone();
+        let container = tor_container(&mut containers, &image(), vec!["a".to_string()]);
+        let actual = (container.command.clone(), container.args.clone());
 
         // Assert
         assert_eq!(
             actual,
-            Some(vec![
-                "-c".to_string(),
-                [
-                    "mkdir -p -m 700 $TOR_TMP_DIR",
-                    "echo setup",
-                    "mkdir -p $TOR_TMP_DIR/usr/local/etc/tor",
-                    "envsubst < /etc/configs/torrc > $TOR_TMP_DIR/usr/local/etc/tor/torrc",
-                    "mkdir -p $TOR_TMP_DIR/home/.tor",
-                    "chmod 700 $TOR_TMP_DIR/home/.tor",
-                    "mkdir -p /run/tor/control",
-                    "chmod 700 /run/tor/control",
-                    "tor -f $TOR_TMP_DIR/usr/local/etc/tor/torrc",
-                ]
-                .join(" && "),
-            ])
+            (
+                Some(vec!["/opt/tor-operator/tor-operator".to_string()]),
+                Some(vec!["a".to_string()])
+            )
         );
     }
 
@@ -201,6 +169,34 @@ mod tests {
         );
         assert_eq!(actual[1].resources, Some(resources));
         assert!(actual.iter().all(|f| f.security_context.is_some()));
+    }
+
+    #[test]
+    fn tor_operator_init_containers_default_returns_parsed_binary_copy() {
+        // Arrange
+        let container = tor_operator_init_containers(&DeploymentSettings::default(), &image())
+            .into_iter()
+            .find(|f| f.name == TOR_OPERATOR_CONTAINER)
+            .unwrap();
+        let command_line = container
+            .command
+            .into_iter()
+            .flatten()
+            .chain(container.args.into_iter().flatten());
+
+        // Act
+        let InternalCommands::Binary(binary) = parse_internal(command_line) else {
+            panic!("not a binary command");
+        };
+        let BinaryCommands::Copy(actual) = binary.command;
+
+        // Assert
+        assert_eq!(
+            actual,
+            BinaryCopyArgs {
+                path: TOR_OPERATOR_BINARY.into()
+            }
+        );
     }
 
     #[test]

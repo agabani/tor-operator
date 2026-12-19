@@ -1,6 +1,12 @@
 pub mod binary_copy;
+mod container_setup;
+mod envsubst;
 pub mod http_wait;
 pub mod markdown_generate;
+pub mod onionbalance_run;
 pub mod resource_wait;
 pub mod tor_check;
+pub mod tor_run;
 pub mod tor_wait;
+
+pub use container_setup::exec;
