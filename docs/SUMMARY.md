@@ -23,7 +23,7 @@
 
 - [Helm](installation/helm.md)
 - [Container Images](installation/container_images.md)
-- [Cluster Role](security/cluster_role.md)
+- [Security](security/cluster_role.md)
 - [CLI](installation/cli.md)
   - [Command-Line Help](installation/cli_help.md)
 

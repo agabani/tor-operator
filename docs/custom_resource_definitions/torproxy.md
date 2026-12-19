@@ -17,6 +17,8 @@ curl --proxy http://proxy:1080 https://example.com
 
 Use SOCKS where your client supports it: with `--socks5-hostname`, or `socks5h://`, DNS goes through Tor too. Use the HTTP tunnel for clients that only take an HTTP proxy, such as through `HTTPS_PROXY`. It supports only `CONNECT`, so for an `http://` URL, curl needs `-p`. From another namespace, use `proxy.<namespace>`.
 
+Every pod that can reach the Service can use it. To limit that, and for what Tor does not hide, see [Security](../security/cluster_role.md#who-can-use-a-torproxy).
+
 ## Examples
 
 ### Minimal

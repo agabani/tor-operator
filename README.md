@@ -27,6 +27,8 @@ Then follow [Getting Started](https://agabani.github.io/tor-operator/docs/gettin
 - [Troubleshooting](https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html)
 - [How to upgrade](https://agabani.github.io/tor-operator/docs/upgrading/how_to_upgrade.html)
 - [Changelog](CHANGELOG.md)
+- [Security](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
