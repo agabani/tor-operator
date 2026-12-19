@@ -13,15 +13,9 @@ impl Failure {
     /// A failure applying a group of objects, where the error, not the
     /// operator, knows which one failed.
     pub(crate) fn for_all(kinds: &str, error: Error) -> Self {
-        let reason = if is_rejection(&error) {
-            Reason::ApplyRejected
-        } else {
-            Reason::ReconcileError
-        };
-
         Self {
             problem: Problem::new(
-                reason,
+                reason(&error),
                 format!(
                     "Failed to reconcile {kinds}: {}.",
                     error_message(&error).trim_end_matches('.')
@@ -32,15 +26,9 @@ impl Failure {
     }
 
     pub(crate) fn new(kind: &str, name: ResourceName<'_>, error: Error) -> Self {
-        let reason = if is_rejection(&error) {
-            Reason::ApplyRejected
-        } else {
-            Reason::ReconcileError
-        };
-
         Self {
             problem: Problem::new(
-                reason,
+                reason(&error),
                 format!(
                     "Failed to reconcile {kind} \"{name}\": {}.",
                     error_message(&error).trim_end_matches('.')
@@ -65,11 +53,14 @@ impl Failure {
     }
 }
 
-fn is_rejection(error: &Error) -> bool {
-    matches!(
-        error,
-        Error::Kube(kube::Error::Api(status)) if matches!(status.code, 400 | 403 | 422)
-    )
+fn reason(error: &Error) -> Reason {
+    match error {
+        Error::Kube(kube::Error::Api(status)) if [400, 403, 422].contains(&status.code) => {
+            Reason::ApplyRejected
+        }
+        Error::NameConflict(_) => Reason::NameConflict,
+        _ => Reason::ReconcileError,
+    }
 }
 
 #[cfg(test)]
@@ -164,6 +155,24 @@ mod tests {
             Problem {
                 message: "Failed to reconcile Secret \"web-key\": exceeded quota: secrets, requested: count/secrets=1.".into(),
                 reason: Reason::ApplyRejected,
+            }
+        );
+    }
+
+    #[test]
+    fn new_name_conflict_returns_name_conflict() {
+        // Arrange
+        let error = Error::NameConflict("web-key".into());
+
+        // Act
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
+
+        // Assert
+        assert_eq!(
+            actual.problem,
+            Problem {
+                message: "Failed to reconcile Secret \"web-key\": \"web-key\" already exists and belongs to something else.".into(),
+                reason: Reason::NameConflict,
             }
         );
     }

@@ -178,6 +178,9 @@ where
         futures::future::try_join_all(resources.iter().map(
             move |(resource_name, (_, resource))| async {
                 match self.get_opt(resource_name.as_name()).await? {
+                    Some(api_resource) if !api_resource.belongs_to(object)? => {
+                        Err(Error::NameConflict(api_resource.name_any()))
+                    }
                     Some(api_resource)
                         if resource.spec().is_subset(api_resource.spec())
                             && resource.meta().is_subset(api_resource.meta()) =>
@@ -409,6 +412,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn update_orphaned_resource_returns_it_adopted() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let mut orphan = json!(config_map("web", "SocksPort 0"));
+        orphan["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
+
+        // Act
+        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &orphan).await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let (actual, _) = actual.unwrap();
+        assert!(actual[&()].belongs_to(&owner).unwrap());
+    }
+
+    #[tokio::test]
+    async fn update_resource_of_another_owner_returns_name_conflict() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let mut other = live(config_map("web", "SocksPort 0"));
+        other["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
+        other["metadata"]["ownerReferences"][0]["uid"] =
+            json!("7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c");
+
+        // Act
+        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &other).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let Err(Error::NameConflict(actual)) = actual else {
+            panic!("expected NameConflict, got {actual:?}");
+        };
+        assert_eq!(actual, "web");
+    }
+
+    #[tokio::test]
     async fn update_resource_missing_from_list_returns_sync_invariant_violated() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -456,5 +507,27 @@ mod tests {
 
         // Assert
         assert!(actual.is_ok());
+    }
+
+    #[tokio::test]
+    async fn update_unmanaged_resource_returns_name_conflict() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let unmanaged = json!(config_map("web", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &unmanaged).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        let Err(Error::NameConflict(actual)) = actual else {
+            panic!("expected NameConflict, got {actual:?}");
+        };
+        assert_eq!(actual, "web");
     }
 }

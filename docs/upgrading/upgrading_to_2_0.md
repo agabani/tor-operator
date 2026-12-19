@@ -11,6 +11,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [A ControlPort in the torrc template](#a-controlport-in-the-torrc-template) | Templates with a `ControlPort` and no password                           | Yes, except OnionBalance |
 | [The onionbalance ControlPort](#the-onionbalance-controlport-1270016666)    | Containers that use `127.0.0.1:6666` in OnionBalance pods                | No                       |
 | [Pod Security](#pod-security)                                               | Your containers that set a `securityContext` or escalate privileges      | Yes                      |
+| [Objects that already exist](#objects-that-already-exist)                   | New resources with the name of an object that something else created     | No                       |
 | [Image pull policies](#image-pull-policies)                                 | Installs that set an empty image pull policy                             | Yes                      |
 
 The [changelog](../changelog.md) lists every change.
@@ -290,6 +291,14 @@ spec:
 ```
 
 A TorIngress sets it in `spec.onionBalance.deployment` or `spec.onionService.deployment`.
+
+## Objects that already exist
+
+**Who is affected:** resources that you create or rename after upgrading, when an object with the name the operator needs already exists, and you or something else created it. For example, an OnionKey with `autoGenerate: true` whose `secret.name` is a Secret you made.
+
+In 1.1, the operator took the object over: it overwrote it, and deleted it together with the resource. In 2.0, it leaves the object alone, and the resource is `Stalled` with the reason `NameConflict`. Objects that 1.1 already took over still belong to their resource, so nothing changes for them.
+
+**What to do:** choose another name, or delete the object if you no longer need it. To use a Secret with your own key, set `autoGenerate: false`.
 
 ## Image pull policies
 

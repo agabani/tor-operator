@@ -89,6 +89,8 @@ pub(crate) enum Reason {
     HostnameMismatch,
     /// The Secret has no hostname.
     HostnameMissing,
+    /// An object the operator would create exists, and belongs to something else.
+    NameConflict,
     /// The spec configures no SOCKS or HTTP tunnel port.
     NoPortsConfigured,
     /// The `OnionBalance` is stalled.
@@ -136,6 +138,7 @@ impl Reason {
         Self::HostnameMalformed,
         Self::HostnameMismatch,
         Self::HostnameMissing,
+        Self::NameConflict,
         Self::NoPortsConfigured,
         Self::OnionBalanceStalled,
         Self::OnionKeyStalled,
@@ -170,6 +173,7 @@ impl Reason {
             Self::HostnameMalformed => "HostnameMalformed",
             Self::HostnameMismatch => "HostnameMismatch",
             Self::HostnameMissing => "HostnameMissing",
+            Self::NameConflict => "NameConflict",
             Self::NoPortsConfigured => "NoPortsConfigured",
             Self::OnionBalanceStalled => "OnionBalanceStalled",
             Self::OnionKeyStalled => "OnionKeyStalled",
@@ -207,6 +211,7 @@ impl Reason {
             | Self::HostnameMalformed
             | Self::HostnameMismatch
             | Self::HostnameMissing
+            | Self::NameConflict
             | Self::NoPortsConfigured
             | Self::OnionBalanceStalled
             | Self::OnionKeyStalled

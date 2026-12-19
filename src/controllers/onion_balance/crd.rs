@@ -116,7 +116,7 @@ pub struct OnionBalanceStatus {
     ///   a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
     ///   `ReplicaFailure`, `Unavailable`, `ReconcileError`.
     /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`,
+    ///   `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
     ///   `ProgressDeadlineExceeded`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,

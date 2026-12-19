@@ -145,7 +145,7 @@ spec:
                     or to whatever rejected a request for it. Reasons: `SecretKeyMissing`,
                     `SecretKeyMalformed`, `PublicKeyMissing`, `PublicKeyMalformed`,
                     `PublicKeyMismatch`, `HostnameMissing`, `HostnameMalformed`,
-                    `HostnameMismatch`, `ApplyRejected`.
+                    `HostnameMismatch`, `ApplyRejected`, `NameConflict`.
                 items:
                   description: >-
                     Condition contains details for one aspect of the current state of this API
