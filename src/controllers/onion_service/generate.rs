@@ -21,7 +21,8 @@ use crate::{
         pod_layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, OB_CONFIG_KEY,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
-            TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TORRC_KEY, tmp_path,
+            TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME,
+            TORRC_KEY, tmp_path,
         },
         secret_volume, secure_containers, tor_container, tor_operator_init_containers,
         volume_mount,
@@ -237,6 +238,7 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
     );
     empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
     empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
+    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME);
     volumes
 }
 

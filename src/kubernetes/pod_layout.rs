@@ -68,6 +68,9 @@ pub(crate) const ONIONBALANCE_CONFIGS_VOLUME: &str = "etc-configs-onionbalance";
 /// The volume tor's control socket and cookie are shared through, at [`RUN_TOR_MOUNT`].
 pub(crate) const RUN_TOR_VOLUME: &str = "run-tor";
 
+/// The volume the `onionbalance` container writes to, at its `TOR_TMP_DIR`.
+pub(crate) const ONIONBALANCE_TMP_VOLUME: &str = "tmp-onionbalance";
+
 /// The volume of the `OnionKey`'s Secret, at [`SECRETS_MOUNT`].
 pub(crate) const SECRETS_VOLUME: &str = "etc-secrets";
 
@@ -76,6 +79,9 @@ pub(crate) const TOR_CONFIGS_VOLUME: &str = "etc-configs-tor";
 
 /// The volume the operator's binary is copied to, at [`TOR_OPERATOR_MOUNT`].
 pub(crate) const TOR_OPERATOR_VOLUME: &str = "opt-tor-operator";
+
+/// The volume the `tor` container writes to, at its `TOR_TMP_DIR`.
+pub(crate) const TOR_TMP_VOLUME: &str = "tmp-tor";
 
 /// The environment variable that tells a container where tor's control port is.
 pub(crate) const TOR_CONTROL_PORT_ENV: &str = "TOR_CONTROL_PORT";

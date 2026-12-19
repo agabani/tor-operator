@@ -4,10 +4,10 @@ use super::{
     DeploymentSettings, ImageConfig,
     pod_layout::{
         TOR_CONTAINER, TOR_OPERATOR_BINARY, TOR_OPERATOR_CONTAINER, TOR_OPERATOR_MOUNT,
-        TOR_OPERATOR_VOLUME,
+        TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME,
     },
-    secure_containers, tor_container_liveness_probe, tor_container_readiness_probe, tor_env,
-    vec_get_or_insert, volume_mount,
+    read_only_root_filesystem, secure_containers, tor_container_liveness_probe,
+    tor_container_readiness_probe, tor_env, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
 };
 
 /// Sets up the `tor` container, which runs `tor-operator internal tor run` with
@@ -30,6 +30,8 @@ pub(crate) fn tor_container<'a>(
     container.readiness_probe = Some(tor_container_readiness_probe(
         container.readiness_probe.take(),
     ));
+    tor_tmp_dir_mount(container, TOR_TMP_VOLUME);
+    read_only_root_filesystem(container);
     container
 }
 
@@ -53,6 +55,7 @@ pub(crate) fn tor_operator_init_containers(
     container.image = Some(image.uri.clone());
     container.image_pull_policy = Some(image.pull_policy.clone());
     volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, false);
+    read_only_root_filesystem(container);
 
     secure_containers(&mut containers);
     containers
@@ -60,16 +63,16 @@ pub(crate) fn tor_operator_init_containers(
 
 #[cfg(test)]
 mod tests {
-    use crate::{
-        cli::{BinaryCommands, InternalCommands, parse_internal},
-        commands::internal::binary_copy::BinaryCopyArgs,
-    };
     use k8s_openapi::{
         api::core::v1::{Capabilities, EnvVar, ResourceRequirements, SecurityContext, VolumeMount},
         apimachinery::pkg::api::resource::Quantity,
     };
 
     use super::*;
+    use crate::{
+        cli::{BinaryCommands, InternalCommands, parse_internal},
+        commands::internal::binary_copy::BinaryCopyArgs,
+    };
 
     fn image() -> ImageConfig {
         ImageConfig {
@@ -133,6 +136,44 @@ mod tests {
             (
                 Some(vec!["/opt/tor-operator/tor-operator".to_string()]),
                 Some(vec!["a".to_string()])
+            )
+        );
+    }
+
+    #[test]
+    fn tor_container_customer_tor_tmp_dir_returns_writable_mount_there() {
+        // Arrange
+        let mut containers = vec![Container {
+            name: "tor".to_string(),
+            env: Some(vec![EnvVar {
+                name: "TOR_TMP_DIR".to_string(),
+                value: Some("/var/tmp/tor".to_string()),
+                value_from: None,
+            }]),
+            ..Default::default()
+        }];
+
+        // Act
+        let container = tor_container(&mut containers, &image(), vec![]);
+        let actual = (
+            container.volume_mounts.clone(),
+            container
+                .security_context
+                .as_ref()
+                .and_then(|f| f.read_only_root_filesystem),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            (
+                Some(vec![VolumeMount {
+                    mount_path: "/var/tmp/tor".to_string(),
+                    name: "tmp-tor".to_string(),
+                    read_only: Some(false),
+                    ..Default::default()
+                }]),
+                Some(true)
             )
         );
     }
@@ -227,6 +268,7 @@ mod tests {
                         drop: Some(vec!["ALL".to_string()]),
                         ..Default::default()
                     }),
+                    read_only_root_filesystem: Some(true),
                     ..Default::default()
                 }),
                 volume_mounts: Some(vec![VolumeMount {

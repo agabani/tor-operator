@@ -5,10 +5,13 @@ use std::{collections::BTreeSet, path::Path};
 
 use k8s_openapi::api::core::v1::{ConfigMap, Container, PodSpec, Secret, Volume};
 
+use super::pod_layout::TOR_TMP_DIR_ENV;
+
 /// Panics, naming the mismatch, unless every volume the pod mounts exists, every
 /// key it projects from `config_maps` or `secrets` exists, and every absolute
 /// path a container is given is in one of its mounts and, in a projected
-/// volume, names a projected file.
+/// volume, names a projected file. A container with a read-only root must have
+/// a writable volume at each path it writes to.
 pub(crate) fn assert_pod_consistent(
     pod: &PodSpec,
     config_maps: &[&ConfigMap],
@@ -27,7 +30,27 @@ pub(crate) fn assert_pod_consistent(
         for path in container_paths(container) {
             assert_path_mounted(container, volumes, path);
         }
+        if read_only_root(container) {
+            for path in written_paths(container) {
+                assert_path_mounted(container, volumes, path);
+                assert_path_writable(container, path);
+            }
+        }
     }
+}
+
+fn assert_path_writable(container: &Container, path: &str) {
+    let mount = container
+        .volume_mounts
+        .iter()
+        .flatten()
+        .filter(|mount| Path::new(path).starts_with(&mount.mount_path))
+        .max_by_key(|mount| mount.mount_path.len());
+    assert!(
+        mount.is_some_and(|mount| mount.read_only != Some(true)),
+        "container {:?} writes to {path:?} with a read-only root, but no writable volume is mounted there",
+        container.name,
+    );
 }
 
 fn assert_path_mounted(container: &Container, volumes: &[Volume], path: &str) {
@@ -145,6 +168,31 @@ fn container_paths(container: &Container) -> impl Iterator<Item = &str> {
         .map(String::as_str)
         .chain(control_ports)
         .filter(|value| value.starts_with('/'))
+}
+
+fn read_only_root(container: &Container) -> bool {
+    container
+        .security_context
+        .as_ref()
+        .and_then(|f| f.read_only_root_filesystem)
+        == Some(true)
+}
+
+/// The paths a container writes to: its `TOR_TMP_DIR`, and tor's control directory.
+fn written_paths(container: &Container) -> impl Iterator<Item = &str> {
+    let tmp_dir = container
+        .env
+        .iter()
+        .flatten()
+        .filter(|env| env.name == TOR_TMP_DIR_ENV)
+        .filter_map(|env| env.value.as_deref());
+    let control_dir = container
+        .args
+        .iter()
+        .flat_map(|args| args.windows(2))
+        .filter(|pair| pair[0] == "--control-dir")
+        .map(|pair| pair[1].as_str());
+    tmp_dir.chain(control_dir)
 }
 
 /// The files a `ConfigMap` or Secret volume projects, or `None` for any other volume.

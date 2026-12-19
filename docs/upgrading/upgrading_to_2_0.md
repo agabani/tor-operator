@@ -258,9 +258,9 @@ kubectl get onionbalances -A -o json \
 
 ## Pod Security
 
-**Who is affected:** your own containers and init containers in OnionBalance, OnionService and TorProxy pods, and so in TorIngress pods, that set a `securityContext`, run setuid programs, or make system calls that the container runtime's default seccomp profile blocks.
+**Who is affected:** your own containers and init containers in OnionBalance, OnionService and TorProxy pods, and so in TorIngress pods, that set a `securityContext`, run setuid programs, or make system calls that the container runtime's default seccomp profile blocks; and your own Tor or Onion Balance image if it writes outside `TOR_TMP_DIR` and `/run/tor`.
 
-In 1.1, the operator replaced each container's `securityContext` with its own, which only dropped all capabilities. In 2.0, it keeps the container's `securityContext` and fills in only what is unset: `allowPrivilegeEscalation: false`, and dropping all capabilities. Pods also get the `RuntimeDefault` seccomp profile unless they set their own. Pods then meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/).
+In 1.1, the operator replaced each container's `securityContext` with its own, which only dropped all capabilities. In 2.0, it keeps the container's `securityContext` and fills in only what is unset: `allowPrivilegeEscalation: false`, and dropping all capabilities. On its own `tor`, `onionbalance` and `tor-operator` containers it also fills in `readOnlyRootFilesystem: true`, and mounts an `emptyDir` volume at the `tor` and `onionbalance` containers' `TOR_TMP_DIR`, so they write only to volumes in the pod. Pods also get the `RuntimeDefault` seccomp profile unless they set their own. Pods then meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/).
 
 **How to find out:** this lists the containers each resource adds or changes, and the ones that set a `securityContext`:
 
@@ -269,7 +269,7 @@ kubectl get onionbalances,onionservices,torproxies -A \
   -o custom-columns='KIND:.kind,NAMESPACE:.metadata.namespace,NAME:.metadata.name,CONTAINERS:.spec.deployment.containers[*].name,INIT_CONTAINERS:.spec.deployment.initContainers[*].name,SECURITY_CONTEXT:.spec.deployment.containers[?(@.securityContext)].name'
 ```
 
-A `securityContext` that 1.1 ignored applies in 2.0. Check that it still runs the container as tor's user if it uses the [control socket](../templating/control_socket.md). On the `tor` or `onionbalance` container, `readOnlyRootFilesystem: true` stops the container from starting, because it writes to `/tmp/tor`: mount an `emptyDir` volume there.
+A `securityContext` that 1.1 ignored applies in 2.0. Check that it still runs the container as tor's user if it uses the [control socket](../templating/control_socket.md). An image that writes elsewhere needs `readOnlyRootFilesystem: false` on its `tor` or `onionbalance` container. If the container's `TOR_TMP_DIR` comes from a Secret or ConfigMap, the volume is mounted at `/tmp/tor`, so set the value directly instead.
 
 **What to do, on 1.1:** set what the container needs on the resource. 1.1 ignores the container's `securityContext` and keeps the pod's, so nothing changes until the upgrade.
 
