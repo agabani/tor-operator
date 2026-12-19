@@ -31,7 +31,7 @@ impl Failure {
         }
     }
 
-    pub fn new(kind: &str, name: &ResourceName, error: Error) -> Self {
+    pub fn new(kind: &str, name: ResourceName<'_>, error: Error) -> Self {
         let reason = if is_rejection(&error) {
             Reason::ApplyRejected
         } else {
@@ -133,7 +133,7 @@ mod tests {
         })));
 
         // Act
-        let actual = Failure::new("Secret", &ResourceName::from("web-key".to_string()), error);
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
 
         // Assert
         assert_eq!(
@@ -156,7 +156,7 @@ mod tests {
         })));
 
         // Act
-        let actual = Failure::new("Secret", &ResourceName::from("web-key".to_string()), error);
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
 
         // Assert
         assert_eq!(
@@ -178,7 +178,7 @@ mod tests {
         })));
 
         // Act
-        let actual = Failure::new("Secret", &ResourceName::from("web-key".to_string()), error);
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
 
         // Assert
         assert_eq!(
@@ -200,7 +200,7 @@ mod tests {
         })));
 
         // Act
-        let actual = Failure::new("Secret", &ResourceName::from("web-key".to_string()), error);
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
 
         // Assert
         assert_eq!(
@@ -223,7 +223,7 @@ mod tests {
         })));
 
         // Act
-        let actual = Failure::new("Secret", &ResourceName::from("web-key".to_string()), error);
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
 
         // Assert
         assert_eq!(
@@ -241,7 +241,7 @@ mod tests {
         let error = Error::MissingObjectKey("uid");
 
         // Act
-        let actual = Failure::new("Secret", &ResourceName::from("web-key".to_string()), error);
+        let actual = Failure::new("Secret", ResourceName::new("web-key"), error);
 
         // Assert
         assert_eq!(

@@ -54,7 +54,7 @@ pub use publish_event::publish_event;
 pub use readiness::{Readiness, readiness};
 pub use ready_event::ReadyEvent;
 pub use resource::Resource;
-pub use resource_name::ResourceName;
+pub use resource_name::{ResourceName, ResourceNameBuf};
 pub use resource_namespace::ResourceNamespace;
 pub use resource_uid::ResourceUid;
 pub use selector_labels::SelectorLabels;

@@ -160,7 +160,7 @@ impl OnionKey {
     }
 
     #[must_use]
-    pub fn secret_name(&self) -> ResourceName {
+    pub fn secret_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.secret.name)
     }
 

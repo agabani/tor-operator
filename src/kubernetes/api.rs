@@ -4,7 +4,7 @@ use kube::core::ObjectList;
 
 use crate::{Error, Result, telemetry::metrics::Metrics};
 
-use super::{Object, Resource, ResourceName, subset::Subset};
+use super::{Object, Resource, ResourceName, ResourceNameBuf, subset::Subset};
 
 pub struct Api<K> {
     api: kube::Api<K>,
@@ -73,9 +73,9 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), name)
         )
     )]
-    pub async fn get_opt(&self, name: &ResourceName) -> Result<Option<R>> {
+    pub async fn get_opt(&self, name: ResourceName<'_>) -> Result<Option<R>> {
         self.metrics.kubernetes_api_usage_count::<R>("get");
-        Ok(self.api.get_opt(name).await?)
+        Ok(self.api.get_opt(name.as_str()).await?)
     }
 
     #[tracing::instrument(
@@ -164,17 +164,16 @@ where
         let mut resources = resources
             .into_iter()
             .map(|(identifier, resource)| {
-                resource.try_name().and_then(|resource_name| {
-                    resource
-                        .try_with_owner(object)
-                        .map(|resource| (resource_name, (identifier, resource)))
-                })
+                let resource_name = ResourceNameBuf::from(resource.try_name()?);
+                resource
+                    .try_with_owner(object)
+                    .map(|resource| (resource_name, (identifier, resource)))
             })
-            .collect::<Result<HashMap<ResourceName, (I, R)>>>()?;
+            .collect::<Result<HashMap<ResourceNameBuf, (I, R)>>>()?;
 
         futures::future::try_join_all(resources.iter().map(
             move |(resource_name, (_, resource))| async {
-                match self.get_opt(resource_name).await? {
+                match self.get_opt(resource_name.as_name()).await? {
                     Some(api_resource)
                         if resource.spec().is_subset(api_resource.spec())
                             && resource.meta().is_subset(api_resource.meta()) =>
@@ -191,7 +190,7 @@ where
         let mut deprecated = Vec::new();
 
         for api_resource in self.list(object).await? {
-            if let Some((identifier, _)) = resources.remove(&api_resource.try_name()?) {
+            if let Some((identifier, _)) = resources.remove(api_resource.try_name()?.as_str()) {
                 patched.insert(identifier, api_resource);
             } else {
                 deprecated.push(api_resource);

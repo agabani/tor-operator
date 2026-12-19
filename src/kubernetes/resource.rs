@@ -9,12 +9,11 @@ pub trait Resource: kube::ResourceExt<DynamicType = ()> {
 
     fn spec(&self) -> &Self::Spec;
 
-    fn try_name(&self) -> Result<ResourceName> {
+    fn try_name(&self) -> Result<ResourceName<'_>> {
         self.meta()
             .name
             .as_ref()
             .ok_or_else(|| Error::MissingObjectKey(".metadata.name"))
-            .map(String::to_string)
             .map(Into::into)
     }
 

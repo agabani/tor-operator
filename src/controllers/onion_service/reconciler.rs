@@ -96,7 +96,7 @@ pub(super) async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> 
                 kube::Api::namespaced(ctx.client.clone(), &namespace),
                 ctx.metrics.clone(),
             )
-            .get_opt(&object.deployment_name())
+            .get_opt(object.deployment_name())
             .await
             .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
             .ok()
@@ -160,11 +160,11 @@ async fn reconcile_onion_key(
     object: &OnionService,
 ) -> Result<Result<OnionKey, Problem>, Failure> {
     let onion_key = api
-        .get_opt(&object.onion_key_name())
+        .get_opt(object.onion_key_name())
         .await
-        .map_err(|error| Failure::new("OnionKey", &object.onion_key_name(), error))?;
+        .map_err(|error| Failure::new("OnionKey", object.onion_key_name(), error))?;
 
-    Ok(onion_key_outcome(&object.onion_key_name(), onion_key))
+    Ok(onion_key_outcome(object.onion_key_name(), onion_key))
 }
 
 async fn reconcile_config_map(
@@ -175,7 +175,7 @@ async fn reconcile_config_map(
     torrc: &Torrc,
     ob_config: Option<&OBConfig>,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("ConfigMap", &object.config_map_name(), error);
+    let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
     let config_map =
         generate_config_map(object, annotations, labels, ob_config, torrc).map_err(failed)?;
     api.sync(object, [((), config_map)].into())
@@ -193,7 +193,7 @@ async fn reconcile_deployment(
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
 ) -> Result<Option<Deployment>, Failure> {
-    let failed = |error| Failure::new("Deployment", &object.deployment_name(), error);
+    let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
     let deployment = generate_deployment(
         object,
         config,

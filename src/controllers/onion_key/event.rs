@@ -13,7 +13,7 @@ pub(super) struct KeyEvent {
 
 impl KeyEvent {
     /// The first key for an `OnionKey`.
-    fn generated(secret_name: &ResourceName) -> Self {
+    fn generated(secret_name: ResourceName<'_>) -> Self {
         Self {
             type_: EventType::Normal,
             reason: "KeyGenerated",
@@ -26,15 +26,15 @@ impl KeyEvent {
     /// `Ready` isn't `True`.
     pub(super) fn new(object: &OnionKey, cause: &SecretError) -> Self {
         if object.status.is_none() {
-            return Self::generated(&object.secret_name());
+            return Self::generated(object.secret_name());
         }
 
-        Self::replaced(&object.secret_name(), cause)
+        Self::replaced(object.secret_name(), cause)
     }
 
     /// A key that may replace one already published, so the onion address has
     /// changed.
-    fn replaced(secret_name: &ResourceName, cause: &SecretError) -> Self {
+    fn replaced(secret_name: ResourceName<'_>, cause: &SecretError) -> Self {
         Self {
             type_: EventType::Warning,
             reason: "KeyReplaced",
@@ -71,10 +71,10 @@ mod tests {
     #[test]
     fn key_event_generated_returns_normal_key_generated() {
         // Arrange
-        let secret_name = ResourceName::from("web-key".to_string());
+        let secret_name = ResourceName::new("web-key");
 
         // Act
-        let actual = KeyEvent::generated(&secret_name);
+        let actual = KeyEvent::generated(secret_name);
 
         // Assert
         assert_eq!(
@@ -155,10 +155,10 @@ mod tests {
     #[test]
     fn key_event_replaced_secret_not_found_returns_warning_key_replaced_with_the_cause() {
         // Arrange
-        let secret_name = ResourceName::from("web-key".to_string());
+        let secret_name = ResourceName::new("web-key");
 
         // Act
-        let actual = KeyEvent::replaced(&secret_name, &SecretError::NotFound);
+        let actual = KeyEvent::replaced(secret_name, &SecretError::NotFound);
 
         // Assert
         assert_eq!(
@@ -174,11 +174,11 @@ mod tests {
     #[test]
     fn key_event_replaced_malformed_secret_key_returns_warning_key_replaced_with_the_cause() {
         // Arrange
-        let secret_name = ResourceName::from("web-key".to_string());
+        let secret_name = ResourceName::new("web-key");
 
         // Act
         let actual = KeyEvent::replaced(
-            &secret_name,
+            secret_name,
             &SecretError::SecretKeyMalformed(tor::Error::ParseError("invalid length".into())),
         );
 

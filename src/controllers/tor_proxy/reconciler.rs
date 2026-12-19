@@ -134,7 +134,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             kube::Api::namespaced(ctx.client.clone(), &namespace),
             ctx.metrics.clone(),
         )
-        .get_opt(&object.deployment_name())
+        .get_opt(object.deployment_name())
         .await
         .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
         .ok()
@@ -183,7 +183,7 @@ async fn reconcile_config_map(
     labels: &Labels,
     torrc: &Torrc,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("ConfigMap", &object.config_map_name(), error);
+    let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
     let config_map = generate_config_map(object, annotations, labels, torrc).map_err(failed)?;
     api.sync(object, [((), config_map)].into())
         .await
@@ -199,7 +199,7 @@ async fn reconcile_deployment(
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<Option<Deployment>, Failure> {
-    let failed = |error| Failure::new("Deployment", &object.deployment_name(), error);
+    let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
     let deployment = generate_deployment(object, config, annotations, labels, selector_labels)
         .map_err(failed)?;
     let mut deployments = api
@@ -218,7 +218,7 @@ async fn reconcile_horizontal_pod_autoscaler(
     let failed = |error| {
         Failure::new(
             "HorizontalPodAutoscaler",
-            &object.horizontal_pod_autoscaler_name(),
+            object.horizontal_pod_autoscaler_name(),
             error,
         )
     };
@@ -243,7 +243,7 @@ async fn reconcile_service(
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("Service", &object.service_name(), error);
+    let failed = |error| Failure::new("Service", object.service_name(), error);
     let service = generate_service(object, annotations, labels, selector_labels).map_err(failed)?;
     api.sync(object, [((), service)].into())
         .await

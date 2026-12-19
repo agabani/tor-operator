@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
     ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource, ResourceName,
-    Torrc as KubernetesTorrc,
+    ResourceNameBuf, Torrc as KubernetesTorrc,
 };
 
 /// # `TorIngress`
@@ -350,8 +350,11 @@ pub struct TorIngressStatus {
 
 impl TorIngress {
     #[must_use]
-    fn default_name(&self) -> ResourceName {
-        self.try_name()
+    fn default_name(&self) -> ResourceName<'_> {
+        self.metadata
+            .name
+            .as_ref()
+            .map(Into::into)
             .expect(".metadata.name is always set on a live resource")
     }
 
@@ -408,7 +411,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName {
+    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
@@ -422,7 +425,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_config_map_name(&self) -> ResourceName {
+    pub fn onion_balance_config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .config_map
@@ -432,7 +435,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_deployment_name(&self) -> ResourceName {
+    pub fn onion_balance_deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .deployment
@@ -447,7 +450,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_name(&self) -> ResourceName {
+    pub fn onion_balance_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .name
@@ -456,7 +459,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_onion_key_name(&self) -> ResourceName {
+    pub fn onion_balance_onion_key_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.onion_balance.onion_key.name)
     }
 
@@ -471,12 +474,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_config_map_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_config_map_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_config_map_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_config_map_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_config_map_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .config_map
@@ -486,12 +489,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_deployment_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_deployment_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_deployment_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_deployment_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_deployment_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .deployment
@@ -506,12 +509,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .name_prefix
@@ -520,12 +523,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_onion_key_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_onion_key_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_onion_key_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .onion_key
@@ -535,7 +538,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_secret_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_onion_key_secret_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .onion_key
@@ -584,7 +587,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_secret_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_onion_key_secret_name(&self, instance: i32) -> ResourceNameBuf {
         format!(
             "{}-{instance}",
             self.onion_service_onion_key_secret_name_prefix()

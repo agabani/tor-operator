@@ -192,8 +192,11 @@ pub struct TorProxyStatus {
 
 impl TorProxy {
     #[must_use]
-    fn default_name(&self) -> ResourceName {
-        self.try_name()
+    fn default_name(&self) -> ResourceName<'_> {
+        self.metadata
+            .name
+            .as_ref()
+            .map(Into::into)
             .expect(".metadata.name is always set on a live resource")
     }
 
@@ -214,7 +217,7 @@ impl TorProxy {
     }
 
     #[must_use]
-    pub fn config_map_name(&self) -> ResourceName {
+    pub fn config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .config_map
             .as_ref()
@@ -223,7 +226,7 @@ impl TorProxy {
     }
 
     #[must_use]
-    pub fn deployment_name(&self) -> ResourceName {
+    pub fn deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .deployment
             .as_ref()
@@ -256,7 +259,7 @@ impl TorProxy {
     }
 
     #[must_use]
-    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName {
+    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
@@ -275,7 +278,7 @@ impl TorProxy {
     }
 
     #[must_use]
-    pub fn service_name(&self) -> ResourceName {
+    pub fn service_name(&self) -> ResourceName<'_> {
         self.spec
             .service
             .name

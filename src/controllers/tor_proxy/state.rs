@@ -71,7 +71,7 @@ impl State {
             return conditions(&problems, &current, generation, now);
         }
 
-        match deployment_outcome(&deployment_name, deployment) {
+        match deployment_outcome(deployment_name, deployment) {
             Ok(ready_message) => conditions(&[], &ready_message, generation, now),
             Err(problem) => conditions(&[problem], "", generation, now),
         }

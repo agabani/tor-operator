@@ -195,12 +195,12 @@ async fn reconcile_onion_balance_onion_key(
     object: &TorIngress,
 ) -> Result<Result<OnionKey, Problem>, Failure> {
     let onion_key = api
-        .get_opt(&object.onion_balance_onion_key_name())
+        .get_opt(object.onion_balance_onion_key_name())
         .await
-        .map_err(|error| Failure::new("OnionKey", &object.onion_balance_onion_key_name(), error))?;
+        .map_err(|error| Failure::new("OnionKey", object.onion_balance_onion_key_name(), error))?;
 
     Ok(onion_key_outcome(
-        &object.onion_balance_onion_key_name(),
+        object.onion_balance_onion_key_name(),
         onion_key,
     ))
 }
@@ -280,7 +280,7 @@ async fn reconcile_onion_balance(
     labels: &Labels,
     onion_service_onion_keys: &HashMap<i32, OnionKey>,
 ) -> Result<Option<OnionBalance>, Failure> {
-    let failed = |error| Failure::new("OnionBalance", &object.onion_balance_name(), error);
+    let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
     let onion_balance =
         generate_onion_balance(object, annotations, labels, onion_service_onion_keys)
             .map_err(failed)?;
@@ -300,7 +300,7 @@ async fn reconcile_horizontal_pod_autoscaler(
     let failed = |error| {
         Failure::new(
             "HorizontalPodAutoscaler",
-            &object.horizontal_pod_autoscaler_name(),
+            object.horizontal_pod_autoscaler_name(),
             error,
         )
     };

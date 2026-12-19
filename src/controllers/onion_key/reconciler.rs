@@ -102,9 +102,9 @@ async fn reconcile_secret(
     annotations: &Annotations,
     labels: &Labels,
 ) -> Result<Result<Hostname, SecretError>, Failure> {
-    let failed = |error| Failure::new("Secret", &object.secret_name(), error);
+    let failed = |error| Failure::new("Secret", object.secret_name(), error);
 
-    let secret = api.get_opt(&object.secret_name()).await.map_err(failed)?;
+    let secret = api.get_opt(object.secret_name()).await.map_err(failed)?;
 
     let (hostname, change) =
         match generate_secret(object, secret.as_ref(), annotations, labels).map_err(failed)? {

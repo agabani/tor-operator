@@ -10,7 +10,7 @@ const TIMED_OUT_REASON: &str = "ProgressDeadlineExceeded";
 ///
 /// The rules are evaluated in order and the first match wins.
 pub fn deployment_outcome(
-    name: &ResourceName,
+    name: ResourceName<'_>,
     deployment: Option<&Deployment>,
 ) -> Result<String, Problem> {
     let Some(deployment) = deployment else {
@@ -149,7 +149,7 @@ mod tests {
         let deployment = None;
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), deployment);
+        let actual = deployment_outcome(ResourceName::new("web"), deployment);
 
         // Assert
         assert_eq!(
@@ -177,7 +177,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -217,7 +217,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -267,7 +267,7 @@ mod tests {
             };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -307,7 +307,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -355,7 +355,7 @@ mod tests {
             };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -402,7 +402,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -442,7 +442,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -475,7 +475,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -509,7 +509,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -543,7 +543,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -579,7 +579,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -618,7 +618,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -658,7 +658,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -698,7 +698,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -734,7 +734,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -769,7 +769,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -805,7 +805,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(
@@ -845,7 +845,7 @@ mod tests {
         };
 
         // Act
-        let actual = deployment_outcome(&ResourceName::from("web".to_string()), Some(&deployment));
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
 
         // Assert
         assert_eq!(

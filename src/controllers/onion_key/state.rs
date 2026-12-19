@@ -33,7 +33,7 @@ impl State {
                 generation,
                 now,
             ),
-            Ok(Err(error)) => conditions(&[error.problem(&secret_name)], "", generation, now),
+            Ok(Err(error)) => conditions(&[error.problem(secret_name)], "", generation, now),
             Err(failure) => conditions(std::slice::from_ref(&failure.problem), "", generation, now),
         }
     }

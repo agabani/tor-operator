@@ -39,7 +39,7 @@ impl SecretError {
         }
     }
 
-    pub(super) fn problem(&self, secret_name: &ResourceName) -> Problem {
+    pub(super) fn problem(&self, secret_name: ResourceName<'_>) -> Problem {
         match self {
             SecretError::NotFound => Problem::new(
                 Reason::SecretNotFound,
@@ -136,12 +136,12 @@ mod tests {
     fn secret_error_problem_each_error_returns_its_reason_and_message() {
         // Arrange
         let errors = errors();
-        let secret_name = ResourceName::from("web-key".to_string());
+        let secret_name = ResourceName::new("web-key");
 
         // Act
         let actual: Vec<_> = errors
             .iter()
-            .map(|error| error.problem(&secret_name))
+            .map(|error| error.problem(secret_name))
             .collect();
 
         // Assert
