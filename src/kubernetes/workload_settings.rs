@@ -1,13 +1,13 @@
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use k8s_openapi::api::core::v1::{
-    Affinity, Container, LocalObjectReference, PodSecurityContext, Toleration,
+    Affinity, Container, LocalObjectReference, PodSecurityContext, PodSpec, Toleration,
     TopologySpreadConstraint, Volume,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::pod_security_context;
+use super::{ImageConfig, pod_security_context, tor_operator_init_containers};
 
 static CONFIG_MAP_SETTINGS: LazyLock<ConfigMapSettings> = LazyLock::new(ConfigMapSettings::default);
 
@@ -84,16 +84,35 @@ impl Default for &DeploymentSettings {
 }
 
 impl DeploymentSettings {
-    /// Whether the pod mounts a service account token, which the operator's containers never use.
-    #[must_use]
-    pub fn automount_service_account_token(&self) -> bool {
-        self.automount_service_account_token.unwrap_or(false)
-    }
-
     /// The pod's security context, with the operator's defaults filled in.
     #[must_use]
     pub fn pod_security_context(&self) -> PodSecurityContext {
         pod_security_context(self.security_context.clone().unwrap_or_default())
+    }
+
+    /// The pod these settings ask for, with the operator's containers and volumes.
+    #[must_use]
+    pub fn pod_spec(
+        &self,
+        containers: Vec<Container>,
+        tor_operator_image: &ImageConfig,
+        volumes: Vec<Volume>,
+    ) -> PodSpec {
+        PodSpec {
+            affinity: self.affinity.clone(),
+            automount_service_account_token: Some(
+                self.automount_service_account_token.unwrap_or(false),
+            ),
+            containers,
+            image_pull_secrets: self.image_pull_secrets.clone(),
+            init_containers: Some(tor_operator_init_containers(self, tor_operator_image)),
+            node_selector: self.node_selector.clone(),
+            security_context: Some(self.pod_security_context()),
+            tolerations: self.tolerations.clone(),
+            topology_spread_constraints: self.topology_spread_constraints.clone(),
+            volumes: Some(volumes),
+            ..Default::default()
+        }
     }
 }
 
@@ -102,17 +121,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn automount_service_account_token_set_returns_it() {
+    fn pod_spec_every_setting_returns_them() {
         // Arrange
         let settings = DeploymentSettings {
+            affinity: Some(Affinity::default()),
             automount_service_account_token: Some(true),
+            image_pull_secrets: Some(vec![LocalObjectReference {
+                name: "registry".into(),
+            }]),
+            node_selector: Some([("disk".into(), "ssd".into())].into()),
+            tolerations: Some(vec![Toleration {
+                key: Some("dedicated".into()),
+                ..Default::default()
+            }]),
+            topology_spread_constraints: Some(vec![TopologySpreadConstraint {
+                max_skew: 1,
+                ..Default::default()
+            }]),
             ..Default::default()
+        };
+        let image = ImageConfig {
+            pull_policy: "IfNotPresent".into(),
+            uri: "tor-operator:latest".into(),
         };
 
         // Act
-        let actual = settings.automount_service_account_token();
+        let actual = settings.pod_spec(Vec::new(), &image, Vec::new());
 
         // Assert
-        assert!(actual);
+        assert_eq!(
+            actual,
+            PodSpec {
+                affinity: settings.affinity,
+                automount_service_account_token: Some(true),
+                image_pull_secrets: settings.image_pull_secrets,
+                init_containers: actual.init_containers.clone(),
+                node_selector: settings.node_selector,
+                security_context: actual.security_context.clone(),
+                tolerations: settings.tolerations,
+                topology_spread_constraints: settings.topology_spread_constraints,
+                volumes: Some(Vec::new()),
+                ..Default::default()
+            }
+        );
     }
 }

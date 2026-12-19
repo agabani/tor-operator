@@ -179,11 +179,12 @@ async fn reconcile_onion_service_onion_keys(
     let failed = |error| Failure::for_all("OnionKeys", error);
     let onion_keys = (0..object.onion_service_replicas())
         .map(|instance| {
-            generate_onion_service_onion_key(object, annotations, labels, instance)
-                .map(|key| (instance, key))
+            (
+                instance,
+                generate_onion_service_onion_key(object, annotations, labels, instance),
+            )
         })
-        .collect::<Result<HashMap<_, _>>>()
-        .map_err(failed)?;
+        .collect::<HashMap<_, _>>();
     let (onion_keys, deprecated) = api.update(object, onion_keys).await.map_err(failed)?;
 
     let ordered = onion_keys.iter().collect::<BTreeMap<_, _>>();

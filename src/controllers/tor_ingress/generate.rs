@@ -35,23 +35,8 @@ pub(super) fn generate_onion_balance(
     Ok(OnionBalance {
         metadata: ObjectMeta {
             name: Some(object.onion_balance_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.onion_balance_annotations())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.onion_balance_labels())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.onion_balance_annotations())),
+            labels: Some(labels.merged_with(object.onion_balance_labels())),
             ..Default::default()
         },
         spec: OnionBalanceSpec {
@@ -60,15 +45,10 @@ pub(super) fn generate_onion_balance(
                 settings: ConfigMapSettings {
                     annotations: Some(
                         annotations
-                            .clone()
-                            .append_reverse(object.onion_balance_config_map().annotations.as_ref())
-                            .into(),
+                            .merged_with(object.onion_balance_config_map().annotations.as_ref()),
                     ),
                     labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.onion_balance_config_map().labels.as_ref())
-                            .into(),
+                        labels.merged_with(object.onion_balance_config_map().labels.as_ref()),
                     ),
                 },
             }),
@@ -77,15 +57,10 @@ pub(super) fn generate_onion_balance(
                 settings: DeploymentSettings {
                     annotations: Some(
                         annotations
-                            .clone()
-                            .append_reverse(object.onion_balance_deployment().annotations.as_ref())
-                            .into(),
+                            .merged_with(object.onion_balance_deployment().annotations.as_ref()),
                     ),
                     labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.onion_balance_deployment().labels.as_ref())
-                            .into(),
+                        labels.merged_with(object.onion_balance_deployment().labels.as_ref()),
                     ),
                     security_context: Some(
                         object.onion_balance_deployment().pod_security_context(),
@@ -124,49 +99,28 @@ pub(super) fn generate_onion_service_onion_key(
     annotations: &Annotations,
     labels: &Labels,
     instance: i32,
-) -> Result<OnionKey> {
-    Ok(OnionKey {
+) -> OnionKey {
+    OnionKey {
         metadata: ObjectMeta {
             name: Some(object.onion_service_onion_key_name(instance).into()),
             annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.onion_service_onion_key_annotations())
-                    .into(),
+                annotations.merged_with(object.onion_service_onion_key_annotations()),
             ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.onion_service_onion_key_labels())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            labels: Some(labels.merged_with(object.onion_service_onion_key_labels())),
             ..Default::default()
         },
         spec: OnionKeySpec {
             auto_generate: true,
             secret: OnionKeySpecSecret {
                 annotations: Some(
-                    annotations
-                        .clone()
-                        .append_reverse(object.onion_service_onion_key_secret_annotations())
-                        .into(),
+                    annotations.merged_with(object.onion_service_onion_key_secret_annotations()),
                 ),
-                labels: Some(
-                    labels
-                        .clone()
-                        .append_reverse(object.onion_service_onion_key_secret_labels())
-                        .into(),
-                ),
+                labels: Some(labels.merged_with(object.onion_service_onion_key_secret_labels())),
                 name: object.onion_service_onion_key_secret_name(instance).into(),
             },
         },
         status: None,
-    })
+    }
 }
 
 pub(super) fn generate_onion_service(
@@ -179,23 +133,8 @@ pub(super) fn generate_onion_service(
     Ok(OnionService {
         metadata: ObjectMeta {
             name: Some(object.onion_service_name(instance).into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.onion_service_annotations())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.onion_service_labels())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.onion_service_annotations())),
+            labels: Some(labels.merged_with(object.onion_service_labels())),
             ..Default::default()
         },
         spec: OnionServiceSpec {
@@ -204,15 +143,10 @@ pub(super) fn generate_onion_service(
                 settings: ConfigMapSettings {
                     annotations: Some(
                         annotations
-                            .clone()
-                            .append_reverse(object.onion_service_config_map().annotations.as_ref())
-                            .into(),
+                            .merged_with(object.onion_service_config_map().annotations.as_ref()),
                     ),
                     labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.onion_service_config_map().labels.as_ref())
-                            .into(),
+                        labels.merged_with(object.onion_service_config_map().labels.as_ref()),
                     ),
                 },
             }),
@@ -221,15 +155,10 @@ pub(super) fn generate_onion_service(
                 settings: DeploymentSettings {
                     annotations: Some(
                         annotations
-                            .clone()
-                            .append_reverse(object.onion_service_deployment().annotations.as_ref())
-                            .into(),
+                            .merged_with(object.onion_service_deployment().annotations.as_ref()),
                     ),
                     labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.onion_service_deployment().labels.as_ref())
-                            .into(),
+                        labels.merged_with(object.onion_service_deployment().labels.as_ref()),
                     ),
                     security_context: Some(
                         object.onion_service_deployment().pod_security_context(),
@@ -276,22 +205,9 @@ pub(super) fn generate_horizontal_pod_autoscaler(
         metadata: ObjectMeta {
             name: Some(object.horizontal_pod_autoscaler_name().into()),
             annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.horizontal_pod_autoscaler_annotations())
-                    .into(),
+                annotations.merged_with(object.horizontal_pod_autoscaler_annotations()),
             ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.horizontal_pod_autoscaler_labels())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            labels: Some(labels.merged_with(object.horizontal_pod_autoscaler_labels())),
             ..Default::default()
         },
         spec: Some(HorizontalPodAutoscalerSpec {
@@ -543,8 +459,7 @@ mod tests {
 
         // Act
         let actual =
-            generate_onion_service_onion_key(&object, &Annotations::new(), &labels(&object), 2)
-                .unwrap();
+            generate_onion_service_onion_key(&object, &Annotations::new(), &labels(&object), 2);
 
         // Assert
         assert_eq!(actual.metadata.name.as_deref(), Some("shop-2"));
@@ -567,29 +482,10 @@ mod tests {
 
         // Act
         let actual =
-            generate_onion_service_onion_key(&object, &Annotations::new(), &labels(&object), 2)
-                .unwrap();
+            generate_onion_service_onion_key(&object, &Annotations::new(), &labels(&object), 2);
 
         // Assert
         assert_eq!(actual.metadata.name.as_deref(), Some("key-2"));
         assert_eq!(actual.spec.secret.name, "secret-2");
-    }
-
-    #[test]
-    fn generate_onion_service_onion_key_without_uid_returns_missing_object_key() {
-        // Arrange
-        let object = tor_ingress();
-        let labels = labels(&object);
-        let mut object = object;
-        object.metadata.uid = None;
-
-        // Act
-        let actual = generate_onion_service_onion_key(&object, &Annotations::new(), &labels, 0);
-
-        // Assert
-        let Err(Error::MissingObjectKey(key)) = actual else {
-            panic!("expected MissingObjectKey, got {actual:?}");
-        };
-        assert_eq!(key, "uid");
     }
 }

@@ -140,6 +140,7 @@ where
     R: Resource + Clone + std::fmt::Debug + serde::de::DeserializeOwned + serde::Serialize,
     R::Spec: Subset,
 {
+    /// Applies `resources`, makes `object` their owner, and deletes the others it owns.
     #[tracing::instrument(skip_all)]
     pub(crate) async fn sync<O, I>(
         &self,
@@ -155,6 +156,7 @@ where
         Ok(results)
     }
 
+    /// Applies `resources`, makes `object` their owner, and also returns the others it owns.
     #[tracing::instrument(skip_all)]
     pub(crate) async fn update<O, I>(
         &self,

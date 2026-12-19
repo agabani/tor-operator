@@ -7,8 +7,7 @@ use k8s_openapi::{
             CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec,
         },
         core::v1::{
-            ConfigMap, Container, PodSpec, PodTemplateSpec, Service, ServicePort, ServiceSpec,
-            Volume,
+            ConfigMap, Container, PodTemplateSpec, Service, ServicePort, ServiceSpec, Volume,
         },
     },
     apimachinery::pkg::{apis::meta::v1::LabelSelector, util::intstr::IntOrString},
@@ -17,7 +16,7 @@ use kube::{Resource, core::ObjectMeta};
 
 use super::{controller::Config, crd::TorProxy};
 use crate::{
-    Error, Result,
+    Result,
     commands::internal::tor_run,
     kubernetes::{
         Annotations, Labels, Resource as KubernetesResource, SelectorLabels, config_map_volume,
@@ -27,8 +26,7 @@ use crate::{
             RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
             TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        secure_containers, tor_container, tor_operator_init_containers, vec_get_or_insert,
-        volume_mount,
+        secure_containers, tor_container, vec_get_or_insert, volume_mount,
     },
     tor::{Torrc, TorrcTemplateError},
 };
@@ -67,32 +65,17 @@ pub(super) fn generate_config_map(
     annotations: &Annotations,
     labels: &Labels,
     torrc: &Torrc,
-) -> Result<ConfigMap> {
-    Ok(ConfigMap {
+) -> ConfigMap {
+    ConfigMap {
         metadata: ObjectMeta {
             name: Some(object.config_map_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.config_map().annotations.as_ref())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.config_map().labels.as_ref())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.config_map().annotations.as_ref())),
+            labels: Some(labels.merged_with(object.config_map().labels.as_ref())),
             ..Default::default()
         },
         data: Some(BTreeMap::from([(TORRC_KEY.into(), torrc.to_string())])),
         ..Default::default()
-    })
+    }
 }
 
 pub(super) fn generate_deployment(
@@ -101,27 +84,12 @@ pub(super) fn generate_deployment(
     annotations: &Annotations,
     labels: &Labels,
     selector_labels: &SelectorLabels,
-) -> Result<Deployment> {
-    Ok(Deployment {
+) -> Deployment {
+    Deployment {
         metadata: ObjectMeta {
             name: Some(object.deployment_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.deployment().annotations.as_ref())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.deployment().labels.as_ref())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.deployment().annotations.as_ref())),
+            labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
@@ -134,45 +102,21 @@ pub(super) fn generate_deployment(
             template: PodTemplateSpec {
                 metadata: Some(ObjectMeta {
                     annotations: Some(
-                        annotations
-                            .clone()
-                            .append_reverse(object.deployment().annotations.as_ref())
-                            .into(),
+                        annotations.merged_with(object.deployment().annotations.as_ref()),
                     ),
-                    labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.deployment().labels.as_ref())
-                            .into(),
-                    ),
+                    labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
                     ..Default::default()
                 }),
-                spec: Some(PodSpec {
-                    affinity: object.deployment().affinity.clone(),
-                    automount_service_account_token: Some(
-                        object.deployment().automount_service_account_token(),
-                    ),
-                    containers: generate_deployment_containers(object, config),
-                    image_pull_secrets: object.deployment().image_pull_secrets.clone(),
-                    init_containers: Some(tor_operator_init_containers(
-                        object.deployment(),
-                        &config.tor_operator_image,
-                    )),
-                    node_selector: object.deployment().node_selector.clone(),
-                    security_context: Some(object.deployment().pod_security_context()),
-                    tolerations: object.deployment().tolerations.clone(),
-                    topology_spread_constraints: object
-                        .deployment()
-                        .topology_spread_constraints
-                        .clone(),
-                    volumes: Some(generate_deployment_volumes(object)),
-                    ..Default::default()
-                }),
+                spec: Some(object.deployment().pod_spec(
+                    generate_deployment_containers(object, config),
+                    &config.tor_operator_image,
+                    generate_deployment_volumes(object),
+                )),
             },
             ..Default::default()
         }),
         ..Default::default()
-    })
+    }
 }
 
 fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Container> {
@@ -242,22 +186,9 @@ pub(super) fn generate_horizontal_pod_autoscaler(
         metadata: ObjectMeta {
             name: Some(object.horizontal_pod_autoscaler_name().into()),
             annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.horizontal_pod_autoscaler_annotations())
-                    .into(),
+                annotations.merged_with(object.horizontal_pod_autoscaler_annotations()),
             ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.horizontal_pod_autoscaler_labels())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            labels: Some(labels.merged_with(object.horizontal_pod_autoscaler_labels())),
             ..Default::default()
         },
         spec: Some(HorizontalPodAutoscalerSpec {
@@ -280,27 +211,12 @@ pub(super) fn generate_service(
     annotations: &Annotations,
     labels: &Labels,
     selector_labels: &SelectorLabels,
-) -> Result<Service> {
-    Ok(Service {
+) -> Service {
+    Service {
         metadata: ObjectMeta {
             name: Some(object.service_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.service_annotations())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.service_labels())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.service_annotations())),
+            labels: Some(labels.merged_with(object.service_labels())),
             ..Default::default()
         },
         spec: Some(ServiceSpec {
@@ -332,7 +248,7 @@ pub(super) fn generate_service(
             ..Default::default()
         }),
         ..Default::default()
-    })
+    }
 }
 
 #[cfg(test)]
@@ -492,8 +408,7 @@ SocksPolicy accept *
             &Annotations::default(),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
-        )
-        .unwrap();
+        );
 
         // Assert
         let pod = actual.spec.unwrap().template.spec.unwrap();
@@ -526,8 +441,7 @@ SocksPolicy accept *
             &Annotations::default(),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
@@ -569,8 +483,7 @@ SocksPolicy accept *
             &Annotations::default(),
             &Labels::default(),
             &generate_torrc(object).unwrap(),
-        )
-        .unwrap();
+        );
 
         // Act
         let actual = generate_deployment(
@@ -579,8 +492,7 @@ SocksPolicy accept *
             &Annotations::default(),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_consistent(
@@ -673,8 +585,7 @@ SocksPolicy accept *
             &Annotations::default(),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
-        )
-        .unwrap();
+        );
         let tor = deployment
             .spec
             .and_then(|f| f.template.spec)
@@ -689,7 +600,6 @@ SocksPolicy accept *
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         )
-        .unwrap()
         .spec
         .and_then(|f| f.ports)
         .unwrap()

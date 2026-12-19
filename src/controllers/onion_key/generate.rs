@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::{ByteString, api::core::v1::Secret};
-use kube::{Resource, ResourceExt, core::ObjectMeta};
+use kube::{ResourceExt, core::ObjectMeta};
 
 use super::{crd::OnionKey, error::SecretError};
 use crate::{
-    Result,
     kubernetes::{Annotations, Labels, Subset},
     tor::{
         ExpandedSecretKey, HOSTNAME_FILE, HiddenServicePublicKey, HiddenServiceSecretKey, Hostname,
@@ -32,7 +31,7 @@ pub(super) fn generate_secret(
     secret: Option<&Secret>,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<Result<(Hostname, Option<SecretChange>), SecretError>> {
+) -> Result<(Hostname, Option<SecretChange>), SecretError> {
     fn generate(
         object: &OnionKey,
         annotations: &Annotations,
@@ -40,22 +39,12 @@ pub(super) fn generate_secret(
         public_key: &PublicKey,
         secret_key: &ExpandedSecretKey,
         hostname: &Hostname,
-    ) -> Result<Secret> {
-        Ok(Secret {
+    ) -> Secret {
+        Secret {
             metadata: ObjectMeta {
                 name: Some(object.secret_name().into()),
-                annotations: Some(
-                    annotations
-                        .clone()
-                        .append_reverse(object.secret_annotations())
-                        .into(),
-                ),
-                labels: Some(labels.clone().append_reverse(object.secret_labels()).into()),
-                owner_references: Some(vec![
-                    object
-                        .controller_owner_ref(&())
-                        .ok_or(crate::Error::MissingObjectKey("uid"))?,
-                ]),
+                annotations: Some(annotations.merged_with(object.secret_annotations())),
+                labels: Some(labels.merged_with(object.secret_labels())),
                 ..Default::default()
             },
             data: Some(BTreeMap::from([
@@ -70,14 +59,14 @@ pub(super) fn generate_secret(
                 ),
             ])),
             ..Default::default()
-        })
+        }
     }
 
     let auto_generate = object.auto_generate();
 
     let Some(secret) = secret else {
         if !auto_generate {
-            return Ok(Err(SecretError::NotFound));
+            return Err(SecretError::NotFound);
         }
 
         tracing::info!("generating secret key");
@@ -96,11 +85,11 @@ pub(super) fn generate_secret(
             &public_key,
             &secret_key,
             &hostname,
-        )?;
-        return Ok(Ok((
+        );
+        return Ok((
             hostname,
             Some(SecretChange::Generated(secret, SecretError::NotFound)),
-        )));
+        ));
     };
 
     let secret_key = secret
@@ -117,7 +106,7 @@ pub(super) fn generate_secret(
         Ok(secret_key) => secret_key,
         Err(validation) => {
             if !auto_generate {
-                return Ok(Err(validation));
+                return Err(validation);
             }
 
             tracing::info!("generating secret key");
@@ -136,11 +125,8 @@ pub(super) fn generate_secret(
                 &public_key,
                 &secret_key,
                 &hostname,
-            )?;
-            return Ok(Ok((
-                hostname,
-                Some(SecretChange::Generated(secret, validation)),
-            )));
+            );
+            return Ok((hostname, Some(SecretChange::Generated(secret, validation))));
         }
     };
 
@@ -165,7 +151,7 @@ pub(super) fn generate_secret(
         Ok(public_key) => public_key,
         Err(validation) => {
             if !auto_generate {
-                return Ok(Err(validation));
+                return Err(validation);
             }
 
             tracing::info!("generating public key");
@@ -181,8 +167,8 @@ pub(super) fn generate_secret(
                 &public_key,
                 &secret_key,
                 &hostname,
-            )?;
-            return Ok(Ok((hostname, Some(SecretChange::Updated(secret)))));
+            );
+            return Ok((hostname, Some(SecretChange::Updated(secret))));
         }
     };
 
@@ -204,7 +190,7 @@ pub(super) fn generate_secret(
         Ok(hostname) => hostname,
         Err(validation) => {
             if !auto_generate {
-                return Ok(Err(validation));
+                return Err(validation);
             }
 
             tracing::info!("generating hostname");
@@ -217,13 +203,13 @@ pub(super) fn generate_secret(
                 &public_key,
                 &secret_key,
                 &hostname,
-            )?;
-            return Ok(Ok((hostname, Some(SecretChange::Updated(secret)))));
+            );
+            return Ok((hostname, Some(SecretChange::Updated(secret))));
         }
     };
 
     if !auto_generate {
-        return Ok(Ok((hostname, None)));
+        return Ok((hostname, None));
     }
 
     let desired = generate(
@@ -233,15 +219,15 @@ pub(super) fn generate_secret(
         &public_key,
         &secret_key,
         &hostname,
-    )?;
+    );
 
     if desired.annotations().is_subset(secret.annotations())
         && desired.labels().is_subset(secret.labels())
     {
-        return Ok(Ok((hostname, None)));
+        return Ok((hostname, None));
     }
 
-    Ok(Ok((hostname, Some(SecretChange::Updated(desired)))))
+    Ok((hostname, Some(SecretChange::Updated(desired))))
 }
 
 /// The Secret the operator generates for `object`, for checking what other kinds mount from it.
@@ -250,7 +236,7 @@ pub(crate) fn generated_secret(object: &OnionKey) -> Secret {
     let mut object = object.clone();
     object.spec.auto_generate = true;
     match generate_secret(&object, None, &Annotations::default(), &Labels::default()) {
-        Ok(Ok((_, Some(SecretChange::Generated(secret, _))))) => secret,
+        Ok((_, Some(SecretChange::Generated(secret, _)))) => secret,
         _ => panic!("a new OnionKey generates a Secret"),
     }
 }
@@ -316,7 +302,6 @@ mod tests {
             &Annotations::new(),
             &object.try_labels().unwrap(),
         )
-        .unwrap()
     }
 
     fn secret(entries: &[(&str, Vec<u8>)]) -> Secret {

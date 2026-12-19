@@ -3,15 +3,14 @@ use std::collections::BTreeMap;
 use k8s_openapi::{
     api::{
         apps::v1::{Deployment, DeploymentSpec},
-        core::v1::{ConfigMap, Container, PodSpec, PodTemplateSpec, Volume},
+        core::v1::{ConfigMap, Container, PodTemplateSpec, Volume},
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
 };
-use kube::{Resource, core::ObjectMeta};
+use kube::core::ObjectMeta;
 
 use super::{controller::Config, crd::OnionBalance};
 use crate::{
-    Error, Result,
     commands::internal::{onionbalance_run, tor_run},
     controllers::onion_key::OnionKey,
     kubernetes::{
@@ -25,7 +24,7 @@ use crate::{
             tmp_path,
         },
         read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
-        tor_operator_init_containers, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
+        tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
     },
     tor::{
         ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, HIDDEN_SERVICE_FILES,
@@ -66,27 +65,12 @@ pub(super) fn generate_config_map(
     labels: &Labels,
     torrc: &Torrc,
     config_yaml: &ConfigYaml,
-) -> Result<ConfigMap> {
-    Ok(ConfigMap {
+) -> ConfigMap {
+    ConfigMap {
         metadata: ObjectMeta {
             name: Some(object.config_map_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.config_map().annotations.as_ref())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.config_map().labels.as_ref())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.config_map().annotations.as_ref())),
+            labels: Some(labels.merged_with(object.config_map().labels.as_ref())),
             ..Default::default()
         },
         data: Some(BTreeMap::from([
@@ -94,7 +78,7 @@ pub(super) fn generate_config_map(
             (CONFIG_YAML_KEY.into(), config_yaml.to_string()),
         ])),
         ..Default::default()
-    })
+    }
 }
 
 pub(super) fn generate_deployment(
@@ -104,27 +88,12 @@ pub(super) fn generate_deployment(
     labels: &Labels,
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
-) -> Result<Deployment> {
-    Ok(Deployment {
+) -> Deployment {
+    Deployment {
         metadata: ObjectMeta {
             name: Some(object.deployment_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.deployment().annotations.as_ref())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.deployment().labels.as_ref())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.deployment().annotations.as_ref())),
+            labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
@@ -137,45 +106,21 @@ pub(super) fn generate_deployment(
             template: PodTemplateSpec {
                 metadata: Some(ObjectMeta {
                     annotations: Some(
-                        annotations
-                            .clone()
-                            .append_reverse(object.deployment().annotations.as_ref())
-                            .into(),
+                        annotations.merged_with(object.deployment().annotations.as_ref()),
                     ),
-                    labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.deployment().labels.as_ref())
-                            .into(),
-                    ),
+                    labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
                     ..Default::default()
                 }),
-                spec: Some(PodSpec {
-                    affinity: object.deployment().affinity.clone(),
-                    automount_service_account_token: Some(
-                        object.deployment().automount_service_account_token(),
-                    ),
-                    containers: generate_deployment_containers(object, config),
-                    image_pull_secrets: object.deployment().image_pull_secrets.clone(),
-                    init_containers: Some(tor_operator_init_containers(
-                        object.deployment(),
-                        &config.tor_operator_image,
-                    )),
-                    node_selector: object.deployment().node_selector.clone(),
-                    security_context: Some(object.deployment().pod_security_context()),
-                    tolerations: object.deployment().tolerations.clone(),
-                    topology_spread_constraints: object
-                        .deployment()
-                        .topology_spread_constraints
-                        .clone(),
-                    volumes: Some(generate_deployment_volumes(object, onion_key)),
-                    ..Default::default()
-                }),
+                spec: Some(object.deployment().pod_spec(
+                    generate_deployment_containers(object, config),
+                    &config.tor_operator_image,
+                    generate_deployment_volumes(object, onion_key),
+                )),
             },
             ..Default::default()
         }),
         ..Default::default()
-    })
+    }
 }
 
 fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec<Container> {
@@ -418,8 +363,7 @@ SafeLogging 1
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         let pod = actual.spec.unwrap().template.spec.unwrap();
@@ -455,8 +399,7 @@ SafeLogging 1
             &Labels::default(),
             &generate_torrc(object).unwrap(),
             &generate_config_yaml(object),
-        )
-        .unwrap();
+        );
         let secret = generated_secret(onion_key);
 
         // Act
@@ -467,8 +410,7 @@ SafeLogging 1
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_consistent(
@@ -504,8 +446,7 @@ SafeLogging 1
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());

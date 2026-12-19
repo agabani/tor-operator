@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 
 use super::constants::TOR_AGABANI_CO_UK;
 
-pub trait Annotation<'a>
+pub(crate) trait Annotation<'a>
 where
     &'a Self: 'a + Into<Cow<'a, str>>,
 {
