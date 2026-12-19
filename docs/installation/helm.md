@@ -10,13 +10,14 @@ Install, configure and uninstall the operator with Helm.
 
 Put the values you change in a file, and pass it to `helm upgrade` with `-f values.yaml`. To install a version other than the latest, add `--version <version>`.
 
-| Values                                                | What for                                                         |
-| ----------------------------------------------------- | ---------------------------------------------------------------- |
-| `image`, `imagePullSecrets`, `env.*_IMAGE_REPOSITORY` | [Your own registry](container_images.md#using-your-own-registry) |
-| `env.OTEL_*`                                          | [OpenTelemetry](../operations/opentelemetry.md)                  |
-| `env.RUST_LOG`                                        | [Logs](../operations/logs.md)                                    |
-| `customResourceDefinition.annotations`                | [Keeping your resources on uninstall](#uninstall)                |
-| `tests.*`                                             | [Testing the installation](#test)                                |
+| Values                                                | What for                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| `image`, `imagePullSecrets`, `env.*_IMAGE_REPOSITORY` | [Your own registry](container_images.md#using-your-own-registry)          |
+| `env.OTEL_*`                                          | [OpenTelemetry](../operations/opentelemetry.md)                           |
+| `env.RUST_LOG`                                        | [Logs](../operations/logs.md)                                             |
+| `customResourceDefinition.annotations`                | [Keeping your resources on uninstall](#uninstall)                         |
+| `clusterRole.*`, `serviceAccount.*`                   | [Your own cluster role](../security/cluster_role.md#your-own-clusterrole) |
+| `tests.*`                                             | [Testing the installation](#test)                                         |
 
 Every other option of the operator can be set in `env` too, as in the [command-line help](cli_help.md#tor-operator-controller-run).
 

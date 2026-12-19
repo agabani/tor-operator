@@ -10,6 +10,8 @@ web    example.onion   3          3           True    Ready    5m
 
 `HOSTNAME` is the onion address, and `REPLICAS` the number of OnionServices.
 
+Tor hides where your service runs, but the service can still give it away: see [What Tor does not hide](../security/cluster_role.md#what-tor-does-not-hide).
+
 ## Examples
 
 Each one needs an OnionKey with the name it refers to, as in [Minimal](#minimal).
