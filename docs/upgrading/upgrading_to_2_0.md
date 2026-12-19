@@ -14,6 +14,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [Service account token](#service-account-token)                             | Your containers that call the Kubernetes API from the operator's pods    | No                       |
 | [Objects that already exist](#objects-that-already-exist)                   | New resources with the name of an object that something else created     | No                       |
 | [More than 10 OnionServices](#more-than-10-onionservices)                   | TorIngresses and OnionBalances with more than 10 OnionServices           | Yes                      |
+| [Generating a key](#generating-a-key)                                       | Scripts that run `onion-key generate` into the same directory again      | Yes                      |
 | [Image pull policies](#image-pull-policies)                                 | Installs that set an empty image pull policy                             | Yes                      |
 
 The [changelog](../changelog.md) lists every change.
@@ -326,6 +327,14 @@ kubectl get onionbalances -A
 ```
 
 **What to do, on 1.1:** lower them to 10 or less, also in a HorizontalPodAutoscaler that you manage yourself.
+
+## Generating a key
+
+**Who is affected:** scripts that run `tor-operator onion-key generate` into a directory that already has a key.
+
+In 1.1, the command replaced the key, and so lost its address. In 2.0, it stops with an error and leaves the files as they are.
+
+**What to do, on 1.1:** use a new directory for each key, or delete the old files first.
 
 ## Image pull policies
 
