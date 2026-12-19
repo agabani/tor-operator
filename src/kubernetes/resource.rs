@@ -45,51 +45,41 @@ pub trait Resource: kube::ResourceExt<DynamicType = ()> {
 }
 
 impl Resource for k8s_openapi::api::core::v1::ConfigMap {
-    type Spec = std::collections::BTreeMap<String, String>;
+    type Spec = Option<std::collections::BTreeMap<String, String>>;
 
     fn spec(&self) -> &Self::Spec {
-        self.data
-            .as_ref()
-            .expect("data is always set on managed ConfigMaps")
+        &self.data
     }
 }
 
 impl Resource for k8s_openapi::api::apps::v1::Deployment {
-    type Spec = k8s_openapi::api::apps::v1::DeploymentSpec;
+    type Spec = Option<k8s_openapi::api::apps::v1::DeploymentSpec>;
 
     fn spec(&self) -> &Self::Spec {
-        self.spec
-            .as_ref()
-            .expect("spec is always set on managed Deployments")
+        &self.spec
     }
 }
 
 impl Resource for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
-    type Spec = k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscalerSpec;
+    type Spec = Option<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscalerSpec>;
 
     fn spec(&self) -> &Self::Spec {
-        self.spec
-            .as_ref()
-            .expect("spec is always set on managed HorizontalPodAutoscalers")
+        &self.spec
     }
 }
 
 impl Resource for k8s_openapi::api::core::v1::Secret {
-    type Spec = std::collections::BTreeMap<String, k8s_openapi::ByteString>;
+    type Spec = Option<std::collections::BTreeMap<String, k8s_openapi::ByteString>>;
 
     fn spec(&self) -> &Self::Spec {
-        self.data
-            .as_ref()
-            .expect("data is always set on managed Secrets")
+        &self.data
     }
 }
 
 impl Resource for k8s_openapi::api::core::v1::Service {
-    type Spec = k8s_openapi::api::core::v1::ServiceSpec;
+    type Spec = Option<k8s_openapi::api::core::v1::ServiceSpec>;
 
     fn spec(&self) -> &Self::Spec {
-        self.spec
-            .as_ref()
-            .expect("spec is always set on managed Services")
+        &self.spec
     }
 }
