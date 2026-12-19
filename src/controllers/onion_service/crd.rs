@@ -11,17 +11,12 @@ use crate::{
     tor::Hostname,
 };
 
-/// # `OnionService`
-///
-/// An `OnionService` is an abstraction of a Tor Onion Service.
-///
-/// A Tor Onion Service is a service that can only be accessed over Tor.
-/// Running a Tor Onion Service gives your users all the security of HTTPS with
-/// the added privacy benefits of Tor.
+/// The desired state of the `OnionService`.
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
     derive = "PartialEq",
+    doc = "Publishes a service at an onion address, from a single tor instance. For a highly available address, use a `TorIngress`. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/onionservice.html",
     group = "tor.agabani.co.uk",
     kind = "OnionService",
     namespaced,
@@ -36,33 +31,33 @@ use crate::{
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpec {
-    /// Config Map settings.
+    /// The `ConfigMap` that the operator creates.
     pub config_map: Option<OnionServiceSpecConfigMap>,
 
-    /// Deployment settings.
+    /// The Deployment that the operator creates.
     pub deployment: Option<OnionServiceSpecDeployment>,
 
-    /// `OnionBalance` the `OnionService` belongs to.
+    /// The `OnionBalance` that publishes this `OnionService`.
     ///
-    /// Default: nil / none / null / undefined.
+    /// Unset for an `OnionService` published on its own.
     pub onion_balance: Option<OnionServiceSpecOnionBalance>,
 
-    /// `OnionKey` settings.
+    /// The `OnionKey` of the address to publish.
     pub onion_key: OnionServiceSpecOnionKey,
 
-    /// Onion Service Hidden Service ports.
+    /// The ports of the onion address.
     pub ports: Vec<OnionServiceSpecHiddenServicePort>,
 
-    /// Tor torrc settings.
+    /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecConfigMap {
-    /// Name of the Config Map.
+    /// Its name.
     ///
-    /// Default: name of the `OnionService`
+    /// Default: the name of the `OnionService`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -72,9 +67,9 @@ pub(crate) struct OnionServiceSpecConfigMap {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecDeployment {
-    /// Name of the Deployment.
+    /// Its name.
     ///
-    /// Default: name of the `OnionService`
+    /// Default: the name of the `OnionService`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -84,67 +79,55 @@ pub(crate) struct OnionServiceSpecDeployment {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecOnionBalance {
-    /// `OnionKey` reference of the `OnionBalance`.
+    /// The `OnionBalance`'s key.
     pub onion_key: OnionServiceSpecOnionBalanceOnionKey,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecOnionBalanceOnionKey {
-    /// Hostname value of the `OnionKey`.
+    /// The `OnionBalance`'s onion address.
     ///
-    /// Example: "abcdefg.onion"
+    /// Example: `abcdefg.onion`
     pub hostname: Hostname,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecOnionKey {
-    /// Name of the `OnionKey`.
+    /// The name of the `OnionKey`.
     pub name: String,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecHiddenServicePort {
-    /// The target any incoming traffic will be redirect to.
+    /// Where to send the traffic, as `host:port`.
     ///
-    /// Example: example.default.svc.cluster.local:80
+    /// Example: `example:80`
     pub target: String,
 
-    /// The virtual port that the Onion Service will be using.
+    /// The port on the onion address.
     ///
-    /// Example: 80
+    /// Example: `80`
     pub virtport: i32,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceStatus {
-    /// Conditions describing the state of the `OnionService`.
+    /// The state of the `OnionService`: `Ready`, with `Reconciling` or `Stalled` while it is not ready.
     ///
-    /// `Ready` is always present. `Reconciling` and `Stalled` are present only
-    /// when `True`.
-    ///
-    /// - `Ready=True`: ready.
-    /// - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
-    ///   by itself. Reasons: `OnionKeyPending`, `RolloutInProgress`,
-    ///   `WaitingForReplicas`.
-    /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
-    ///   a change. Reasons: `OnionKeyNotFound`, `OnionKeyNotReady`,
-    ///   `ReplicaFailure`, `Unavailable`, `ReconcileError`.
-    /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `OnionKeyStalled`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
-    ///   `ProgressDeadlineExceeded`.
+    /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
-    /// The onion hostname being served.
+    /// The onion address being served.
     ///
     /// Set once the `OnionKey` is ready, and kept while it is not.
     pub hostname: Option<String>,
 
-    /// The `metadata.generation` this status was computed from.
+    /// The `metadata.generation` that this status describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_generation: Option<i64>,
 }

@@ -39,11 +39,11 @@ pub fn parse() -> CliArgs {
 )]
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {
-    /// Controller
+    /// The operator
     #[command(subcommand)]
     Controller(ControllerCommands),
 
-    /// Custom Resource Definition
+    /// The custom resource definitions
     #[command(subcommand)]
     Crd(CrdCommands),
 
@@ -51,7 +51,7 @@ pub enum CliCommands {
     #[command(hide = true, subcommand)]
     Internal(InternalCommands),
 
-    /// Onion Key
+    /// The key of an onion address
     #[command(subcommand)]
     OnionKey(OnionKeyCommands),
 }
@@ -64,13 +64,13 @@ pub enum BinaryCommands {
 
 #[derive(Subcommand, Debug)]
 pub enum ControllerCommands {
-    /// Run the Tor Operator
+    /// Run the operator
     Run(ControllerRunArgs),
 }
 
 #[derive(Subcommand, Debug)]
 pub enum CrdCommands {
-    /// Generate the Tor Operator CRDs
+    /// Generate the custom resource definitions
     Generate(CrdGenerateArgs),
 }
 
@@ -121,7 +121,7 @@ pub enum OnionbalanceCommands {
 
 #[derive(Subcommand, Debug)]
 pub enum OnionKeyCommands {
-    /// Generate a random Tor Onion Key
+    /// Generate a key
     Generate(OnionKeyGenerateArgs),
 }
 

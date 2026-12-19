@@ -10,17 +10,16 @@ use crate::kubernetes::{
     Object, ResourceName, TorrcSettings, TorrcTemplateEngine,
 };
 
-/// # `TorProxy`
-///
-/// A `TorProxy` is collection of `Tor` clients load balanced by a `Service`.
+/// The desired state of the `TorProxy`.
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
     derive = "PartialEq",
+    doc = "Sends workloads' traffic through Tor, from tor clients behind a Service. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html",
     group = "tor.agabani.co.uk",
     kind = "TorProxy",
     namespaced,
-    printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the tor proxy", "jsonPath":".status.hostname"}"#,
+    printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the TorProxy", "jsonPath":".status.hostname"}"#,
     printcolumn = r#"{"name":"Replicas", "type":"number", "description":"Number of pods", "jsonPath":".status.replicas"}"#,
     printcolumn = r#"{"name":"Available", "type":"number", "description":"Number of available pods", "jsonPath":".status.availableReplicas"}"#,
     printcolumn = r#"{"name":"Ready", "type":"string", "description":"Whether the TorProxy is ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].status"}"#,
@@ -33,28 +32,28 @@ use crate::kubernetes::{
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpec {
-    /// Config Map settings.
+    /// The `ConfigMap` that the operator creates.
     pub config_map: Option<TorProxySpecConfigMap>,
 
-    /// Deployment settings.
+    /// The Deployment that the operator creates.
     pub deployment: Option<TorProxySpecDeployment>,
 
-    /// `HorizontalPodAutoscaler` settings.
+    /// A `HorizontalPodAutoscaler` that scales the tor pods.
     pub horizontal_pod_autoscaler: Option<TorProxySpecHorizontalPodAutoscaler>,
 
-    /// Service settings.
+    /// The Service that workloads send their traffic to.
     pub service: TorProxySpecService,
 
-    /// Tor torrc settings.
+    /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpecConfigMap {
-    /// Name of the Config Map.
+    /// Its name.
     ///
-    /// Default: name of the `TorProxy`
+    /// Default: the name of the `TorProxy`
     pub name: Option<String>,
 
     #[serde(flatten)]
@@ -64,12 +63,12 @@ pub(crate) struct TorProxySpecConfigMap {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpecDeployment {
-    /// Name of the Deployment.
+    /// Its name.
     ///
-    /// Default: name of the `TorProxy`
+    /// Default: the name of the `TorProxy`
     pub name: Option<String>,
 
-    /// Number of replicas.
+    /// The number of tor pods.
     #[serde(default = "default_deployment_replicas")]
     pub replicas: i32,
 
@@ -84,12 +83,12 @@ fn default_deployment_replicas() -> i32 {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpecHorizontalPodAutoscaler {
-    /// Name of the `HorizontalPodAutoscaler`.
+    /// Its name.
     ///
-    /// Default: name of the `TorProxy`
+    /// Default: the name of the `TorProxy`
     pub name: Option<String>,
 
-    /// maxReplicas is the upper limit for the number of replicas to which the autoscaler can scale up. It cannot be less that minReplicas.
+    /// The most tor pods to scale up to, not less than `minReplicas`.
     pub max_replicas: i32,
 
     #[serde(flatten)]
@@ -105,25 +104,25 @@ pub(crate) struct TorProxySpecService {
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// Name of the Service.
+    /// Its name.
     ///
-    /// Default: name of the `TorProxy`
+    /// Default: the name of the `TorProxy`
     pub name: Option<String>,
 
-    /// The list of ports that are exposed by this service. More info: <https://kubernetes.io/docs/concepts/services-networking/service/#virtual-ips-and-service-proxies>
+    /// The ports of the Service.
     pub ports: Vec<TorProxySpecServicePort>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpecServicePort {
-    /// The name of this port within the service. This must be a `DNS_LABEL`. All ports within a `ServiceSpec` must have unique names. When considering the endpoints for a Service, this must match the 'name' field in the `EndpointPort`.
+    /// The name of the port, unique in the Service.
     pub name: String,
 
-    /// The port that will be exposed by this service.
+    /// The port of the Service.
     pub port: i32,
 
-    /// The IP protocol for this port. Supports "`HTTP_TUNNEL`", "SOCKS".
+    /// How clients connect: `SOCKS`, or `HTTP_TUNNEL` for clients that only take an HTTP proxy.
     pub protocol: TorProxySpecServicePortProtocol,
 }
 
@@ -137,23 +136,13 @@ pub(crate) enum TorProxySpecServicePortProtocol {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxyStatus {
-    /// Number of available pods, from the `Deployment`'s `status.availableReplicas`.
+    /// The number of available tor pods.
     #[serde(default)]
     pub available_replicas: i32,
 
-    /// Conditions describing the state of the `TorProxy`.
+    /// The state of the `TorProxy`: `Ready`, with `Reconciling` or `Stalled` while it is not ready.
     ///
-    /// `Ready` is always present. `Reconciling` and `Stalled` are present only
-    /// when `True`.
-    ///
-    /// - `Ready=True`: ready.
-    /// - `Ready=Unknown`, `Reconciling=True`: progressing; expected to finish
-    ///   by itself. Reasons: `RolloutInProgress`, `WaitingForReplicas`.
-    /// - `Ready=False`, `Reconciling=True`: blocked; retrying, may clear without
-    ///   a change. Reasons: `ReplicaFailure`, `Unavailable`, `ReconcileError`.
-    /// - `Ready=False`, `Stalled=True`: stalled; needs a change. Reasons:
-    ///   `NoPortsConfigured`, `TorrcTemplateInvalid`, `ApplyRejected`, `NameConflict`,
-    ///   `ProgressDeadlineExceeded`.
+    /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<Condition>,
 
@@ -162,15 +151,15 @@ pub(crate) struct TorProxyStatus {
     /// Set once the Service is applied, and kept while it is not.
     pub hostname: Option<String>,
 
-    /// Label selector the Horizontal Pod Autoscaler will use to collect metrics.
+    /// The label selector that a `HorizontalPodAutoscaler` finds the pods by.
     #[serde(default)]
     pub label_selector: String,
 
-    /// The `metadata.generation` this status was computed from.
+    /// The `metadata.generation` that this status describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_generation: Option<i64>,
 
-    /// Number of pods, from the `Deployment`'s `status.replicas`.
+    /// The number of tor pods that exist.
     pub replicas: i32,
 }
 

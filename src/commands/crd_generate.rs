@@ -11,11 +11,11 @@ use crate::controllers::{
 
 #[derive(Args, Debug)]
 pub struct CrdGenerateArgs {
-    /// Format of the CRDs
+    /// Format of the definitions
     #[arg(long, env, value_enum, default_value_t = CrdGenerateArgsFormat::Yaml)]
     pub format: CrdGenerateArgsFormat,
 
-    /// Output the CRDs into a directory
+    /// Directory to write them to, one file each. Default: standard output
     #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
     pub output: Option<PathBuf>,
 }
