@@ -3,10 +3,10 @@
 
 pub mod cli;
 pub mod commands;
-pub mod controllers;
+mod controllers;
 mod error;
 mod kubernetes;
 pub mod telemetry;
-pub mod tor;
+mod tor;
 
 pub use error::{Error, Result};

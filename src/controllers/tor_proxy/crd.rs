@@ -32,7 +32,7 @@ use crate::kubernetes::{
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxySpec {
+pub(crate) struct TorProxySpec {
     /// Config Map settings.
     pub config_map: Option<TorProxySpecConfigMap>,
 
@@ -51,7 +51,7 @@ pub struct TorProxySpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxySpecConfigMap {
+pub(crate) struct TorProxySpecConfigMap {
     /// Name of the Config Map.
     ///
     /// Default: name of the `TorProxy`
@@ -63,7 +63,7 @@ pub struct TorProxySpecConfigMap {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxySpecDeployment {
+pub(crate) struct TorProxySpecDeployment {
     /// Name of the Deployment.
     ///
     /// Default: name of the `TorProxy`
@@ -83,7 +83,7 @@ fn default_deployment_replicas() -> i32 {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxySpecHorizontalPodAutoscaler {
+pub(crate) struct TorProxySpecHorizontalPodAutoscaler {
     /// Name of the `HorizontalPodAutoscaler`.
     ///
     /// Default: name of the `TorProxy`
@@ -98,7 +98,7 @@ pub struct TorProxySpecHorizontalPodAutoscaler {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxySpecService {
+pub(crate) struct TorProxySpecService {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -116,7 +116,7 @@ pub struct TorProxySpecService {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxySpecServicePort {
+pub(crate) struct TorProxySpecServicePort {
     /// The name of this port within the service. This must be a `DNS_LABEL`. All ports within a `ServiceSpec` must have unique names. When considering the endpoints for a Service, this must match the 'name' field in the `EndpointPort`.
     pub name: String,
 
@@ -129,14 +129,14 @@ pub struct TorProxySpecServicePort {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum TorProxySpecServicePortProtocol {
+pub(crate) enum TorProxySpecServicePortProtocol {
     HttpTunnel,
     Socks,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorProxyStatus {
+pub(crate) struct TorProxyStatus {
     /// Number of available pods, from the `Deployment`'s `status.availableReplicas`.
     #[serde(default)]
     pub available_replicas: i32,
@@ -175,24 +175,21 @@ pub struct TorProxyStatus {
 }
 
 impl TorProxy {
-    #[must_use]
-    pub fn config_map(&self) -> &ConfigMapSettings {
+    pub(crate) fn config_map(&self) -> &ConfigMapSettings {
         self.spec
             .config_map
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn deployment(&self) -> &DeploymentSettings {
+    pub(crate) fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn config_map_name(&self) -> ResourceName<'_> {
+    pub(crate) fn config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .config_map
             .as_ref()
@@ -200,8 +197,7 @@ impl TorProxy {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn deployment_name(&self) -> ResourceName<'_> {
+    pub(crate) fn deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .deployment
             .as_ref()
@@ -209,16 +205,14 @@ impl TorProxy {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn deployment_replicas(&self) -> i32 {
+    pub(crate) fn deployment_replicas(&self) -> i32 {
         self.spec
             .deployment
             .as_ref()
             .map_or_else(default_deployment_replicas, |f| f.replicas)
     }
 
-    #[must_use]
-    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
+    pub(crate) fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
@@ -226,18 +220,15 @@ impl TorProxy {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn service_annotations(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn service_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.service.annotations.as_ref()
     }
 
-    #[must_use]
-    pub fn service_labels(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn service_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.service.labels.as_ref()
     }
 
-    #[must_use]
-    pub fn service_name(&self) -> ResourceName<'_> {
+    pub(crate) fn service_name(&self) -> ResourceName<'_> {
         self.spec
             .service
             .name
@@ -245,7 +236,9 @@ impl TorProxy {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    pub fn service_ports_http_tunnel(&self) -> impl Iterator<Item = &TorProxySpecServicePort> {
+    pub(crate) fn service_ports_http_tunnel(
+        &self,
+    ) -> impl Iterator<Item = &TorProxySpecServicePort> {
         self.spec
             .service
             .ports
@@ -253,7 +246,7 @@ impl TorProxy {
             .filter(|port| port.protocol == TorProxySpecServicePortProtocol::HttpTunnel)
     }
 
-    pub fn service_ports_socks(&self) -> impl Iterator<Item = &TorProxySpecServicePort> {
+    pub(crate) fn service_ports_socks(&self) -> impl Iterator<Item = &TorProxySpecServicePort> {
         self.spec
             .service
             .ports
@@ -261,8 +254,7 @@ impl TorProxy {
             .filter(|port| port.protocol == TorProxySpecServicePortProtocol::Socks)
     }
 
-    #[must_use]
-    pub fn torrc_template(&self) -> Option<&str> {
+    pub(crate) fn torrc_template(&self) -> Option<&str> {
         self.spec
             .torrc
             .as_ref()
@@ -270,8 +262,7 @@ impl TorProxy {
             .map(String::as_str)
     }
 
-    #[must_use]
-    pub fn torrc_template_engine(&self) -> TorrcTemplateEngine {
+    pub(crate) fn torrc_template_engine(&self) -> TorrcTemplateEngine {
         self.spec
             .torrc
             .as_ref()

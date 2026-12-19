@@ -10,18 +10,18 @@ mod ob_config;
 mod public_key;
 mod torrc;
 
-pub use config_yaml::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance};
-pub use control::{BootstrapPhase, Control, ControlError};
-pub use expanded_secret_key::ExpandedSecretKey;
-pub use hidden_service_files::{
+pub(crate) use config_yaml::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance};
+pub(crate) use control::{Control, ControlError};
+pub(crate) use expanded_secret_key::ExpandedSecretKey;
+pub(crate) use hidden_service_files::{
     HIDDEN_SERVICE_FILES, HOSTNAME_FILE, OB_CONFIG_FILE, PUBLIC_KEY_FILE, SECRET_KEY_FILE,
 };
-pub use hidden_service_public_key::HiddenServicePublicKey;
-pub use hidden_service_secret_key::HiddenServiceSecretKey;
-pub use hostname::Hostname;
-pub use ob_config::OBConfig;
-pub use public_key::PublicKey;
-pub use torrc::{Torrc, TorrcBuilder, TorrcTemplateError};
+pub(crate) use hidden_service_public_key::HiddenServicePublicKey;
+pub(crate) use hidden_service_secret_key::HiddenServiceSecretKey;
+pub(crate) use hostname::Hostname;
+pub(crate) use ob_config::OBConfig;
+pub(crate) use public_key::PublicKey;
+pub(crate) use torrc::{Torrc, TorrcTemplateError};
 
 #[derive(Debug)]
 pub enum Error {

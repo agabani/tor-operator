@@ -15,13 +15,17 @@ use crate::{
     telemetry::metrics::Metrics,
 };
 
-pub struct Config {
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field is the image of what it is named after"
+)]
+pub(crate) struct Config {
     pub onion_balance_image: ImageConfig,
     pub tor_image: ImageConfig,
     pub tor_operator_image: ImageConfig,
 }
 
-pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
+pub(crate) async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     metrics.kubernetes_api_usage_count::<OnionBalance>("watch");
     metrics.kubernetes_api_usage_count::<ConfigMap>("watch");
     metrics.kubernetes_api_usage_count::<Deployment>("watch");

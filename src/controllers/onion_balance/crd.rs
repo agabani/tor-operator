@@ -37,7 +37,7 @@ pub(crate) const MAX_ONION_SERVICES: u8 = 10;
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceSpec {
+pub(crate) struct OnionBalanceSpec {
     /// Config Map settings.
     pub config_map: Option<OnionBalanceSpecConfigMap>,
 
@@ -57,7 +57,7 @@ pub struct OnionBalanceSpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceSpecConfigMap {
+pub(crate) struct OnionBalanceSpecConfigMap {
     /// Name of the Config Map.
     ///
     /// Default: name of the `OnionBalance`
@@ -69,7 +69,7 @@ pub struct OnionBalanceSpecConfigMap {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceSpecDeployment {
+pub(crate) struct OnionBalanceSpecDeployment {
     /// Name of the Deployment.
     ///
     /// Default: name of the `OnionBalance`
@@ -81,21 +81,21 @@ pub struct OnionBalanceSpecDeployment {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceSpecOnionKey {
+pub(crate) struct OnionBalanceSpecOnionKey {
     /// Name of the `OnionKey`.
     pub name: String,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceSpecOnionService {
+pub(crate) struct OnionBalanceSpecOnionService {
     /// `OnionKey` reference of the `OnionService`.
     pub onion_key: OnionBalanceSpecOnionServiceOnionKey,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceSpecOnionServiceOnionKey {
+pub(crate) struct OnionBalanceSpecOnionServiceOnionKey {
     /// Hostname value of the `OnionKey`.
     ///
     /// Example: "abcdefg.onion"
@@ -104,7 +104,7 @@ pub struct OnionBalanceSpecOnionServiceOnionKey {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionBalanceStatus {
+pub(crate) struct OnionBalanceStatus {
     /// Conditions describing the state of the `OnionBalance`.
     ///
     /// `Ready` is always present. `Reconciling` and `Stalled` are present only
@@ -137,16 +137,14 @@ pub struct OnionBalanceStatus {
 }
 
 impl OnionBalance {
-    #[must_use]
-    pub fn config_map(&self) -> &ConfigMapSettings {
+    pub(crate) fn config_map(&self) -> &ConfigMapSettings {
         self.spec
             .config_map
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn config_map_name(&self) -> ResourceName<'_> {
+    pub(crate) fn config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .config_map
             .as_ref()
@@ -154,16 +152,14 @@ impl OnionBalance {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn deployment(&self) -> &DeploymentSettings {
+    pub(crate) fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn deployment_name(&self) -> ResourceName<'_> {
+    pub(crate) fn deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .deployment
             .as_ref()
@@ -171,13 +167,11 @@ impl OnionBalance {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_key_name(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_key_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.onion_key.name)
     }
 
-    #[must_use]
-    pub fn torrc_template(&self) -> Option<&str> {
+    pub(crate) fn torrc_template(&self) -> Option<&str> {
         self.spec
             .torrc
             .as_ref()
@@ -185,8 +179,7 @@ impl OnionBalance {
             .map(String::as_str)
     }
 
-    #[must_use]
-    pub fn torrc_template_engine(&self) -> TorrcTemplateEngine {
+    pub(crate) fn torrc_template_engine(&self) -> TorrcTemplateEngine {
         self.spec
             .torrc
             .as_ref()

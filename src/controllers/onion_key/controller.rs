@@ -14,7 +14,7 @@ use crate::{
     telemetry::metrics::Metrics,
 };
 
-pub async fn run_controller(client: Client, metrics: Metrics) {
+pub(crate) async fn run_controller(client: Client, metrics: Metrics) {
     metrics.kubernetes_api_usage_count::<OnionKey>("watch");
     metrics.kubernetes_api_usage_count::<Secret>("watch");
 

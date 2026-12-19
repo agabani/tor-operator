@@ -158,7 +158,6 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
     containers
 }
 
-#[must_use]
 pub(super) fn generate_deployment_volumes(
     object: &OnionBalance,
     onion_key: &OnionKey,

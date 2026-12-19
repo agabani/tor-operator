@@ -39,7 +39,7 @@ use crate::{
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpec {
+pub(crate) struct TorIngressSpec {
     /// `HorizontalPodAutoscaler` settings.
     pub horizontal_pod_autoscaler: Option<TorIngressSpecHorizontalPodAutoscaler>,
 
@@ -52,7 +52,7 @@ pub struct TorIngressSpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecHorizontalPodAutoscaler {
+pub(crate) struct TorIngressSpecHorizontalPodAutoscaler {
     /// Name of the `HorizontalPodAutoscaler`.
     ///
     /// Default: name of the `TorIngress`
@@ -68,7 +68,7 @@ pub struct TorIngressSpecHorizontalPodAutoscaler {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalance {
+pub(crate) struct TorIngressSpecOnionBalance {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -95,7 +95,7 @@ pub struct TorIngressSpecOnionBalance {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalanceConfigMap {
+pub(crate) struct TorIngressSpecOnionBalanceConfigMap {
     /// Name of the Config Map.
     ///
     /// Default: name of the `TorIngress`
@@ -107,7 +107,7 @@ pub struct TorIngressSpecOnionBalanceConfigMap {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalanceDeployment {
+pub(crate) struct TorIngressSpecOnionBalanceDeployment {
     /// Name of the Deployment.
     ///
     /// Default: name of the `TorIngress`
@@ -119,7 +119,7 @@ pub struct TorIngressSpecOnionBalanceDeployment {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionBalanceOnionKey {
+pub(crate) struct TorIngressSpecOnionBalanceOnionKey {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -132,7 +132,7 @@ pub struct TorIngressSpecOnionBalanceOnionKey {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionService {
+pub(crate) struct TorIngressSpecOnionService {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -171,7 +171,7 @@ fn default_onion_service_replicas() -> i32 {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServiceConfigMap {
+pub(crate) struct TorIngressSpecOnionServiceConfigMap {
     /// Name prefix of the Config Map.
     ///
     /// Default: name of the `TorIngress`
@@ -183,7 +183,7 @@ pub struct TorIngressSpecOnionServiceConfigMap {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServiceDeployment {
+pub(crate) struct TorIngressSpecOnionServiceDeployment {
     /// Name prefix of the Deployment.
     ///
     /// Default: name of the `TorIngress`
@@ -195,7 +195,7 @@ pub struct TorIngressSpecOnionServiceDeployment {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServiceOnionKey {
+pub(crate) struct TorIngressSpecOnionServiceOnionKey {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -213,7 +213,7 @@ pub struct TorIngressSpecOnionServiceOnionKey {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServiceOnionKeySecret {
+pub(crate) struct TorIngressSpecOnionServiceOnionKeySecret {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -228,7 +228,7 @@ pub struct TorIngressSpecOnionServiceOnionKeySecret {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressSpecOnionServicePort {
+pub(crate) struct TorIngressSpecOnionServicePort {
     /// The target any incoming traffic will be redirect to.
     pub target: String,
 
@@ -238,7 +238,7 @@ pub struct TorIngressSpecOnionServicePort {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct TorIngressStatus {
+pub(crate) struct TorIngressStatus {
     /// Number of `OnionServices` that are `Ready`.
     #[serde(default)]
     pub available_replicas: i32,
@@ -279,8 +279,7 @@ pub struct TorIngressStatus {
 }
 
 impl TorIngress {
-    #[must_use]
-    pub fn onion_balance_config_map(&self) -> &ConfigMapSettings {
+    pub(crate) fn onion_balance_config_map(&self) -> &ConfigMapSettings {
         self.spec
             .onion_balance
             .config_map
@@ -288,8 +287,7 @@ impl TorIngress {
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn onion_balance_deployment(&self) -> &DeploymentSettings {
+    pub(crate) fn onion_balance_deployment(&self) -> &DeploymentSettings {
         self.spec
             .onion_balance
             .deployment
@@ -297,8 +295,7 @@ impl TorIngress {
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn onion_service_config_map(&self) -> &ConfigMapSettings {
+    pub(crate) fn onion_service_config_map(&self) -> &ConfigMapSettings {
         self.spec
             .onion_service
             .config_map
@@ -306,8 +303,7 @@ impl TorIngress {
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn onion_service_deployment(&self) -> &DeploymentSettings {
+    pub(crate) fn onion_service_deployment(&self) -> &DeploymentSettings {
         self.spec
             .onion_service
             .deployment
@@ -315,8 +311,7 @@ impl TorIngress {
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
+    pub(crate) fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
@@ -324,13 +319,11 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_balance_annotations(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_balance_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.onion_balance.annotations.as_ref()
     }
 
-    #[must_use]
-    pub fn onion_balance_config_map_name(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_balance_config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .config_map
@@ -339,8 +332,7 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_balance_deployment_name(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_balance_deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .deployment
@@ -349,13 +341,11 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_balance_labels(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_balance_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.onion_balance.labels.as_ref()
     }
 
-    #[must_use]
-    pub fn onion_balance_name(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_balance_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .name
@@ -363,28 +353,23 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_balance_onion_key_name(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_balance_onion_key_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.onion_balance.onion_key.name)
     }
 
-    #[must_use]
-    pub fn onion_balance_torrc(&self) -> Option<&TorrcSettings> {
+    pub(crate) fn onion_balance_torrc(&self) -> Option<&TorrcSettings> {
         self.spec.onion_balance.torrc.as_ref()
     }
 
-    #[must_use]
-    pub fn onion_service_annotations(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_service_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.onion_service.annotations.as_ref()
     }
 
-    #[must_use]
-    pub fn onion_service_config_map_name(&self, instance: i32) -> ResourceNameBuf {
+    pub(crate) fn onion_service_config_map_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_config_map_name_prefix()).into()
     }
 
-    #[must_use]
-    pub fn onion_service_config_map_name_prefix(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_service_config_map_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .config_map
@@ -393,13 +378,11 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_service_deployment_name(&self, instance: i32) -> ResourceNameBuf {
+    pub(crate) fn onion_service_deployment_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_deployment_name_prefix()).into()
     }
 
-    #[must_use]
-    pub fn onion_service_deployment_name_prefix(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_service_deployment_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .deployment
@@ -408,18 +391,15 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_service_labels(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_service_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.onion_service.labels.as_ref()
     }
 
-    #[must_use]
-    pub fn onion_service_name(&self, instance: i32) -> ResourceNameBuf {
+    pub(crate) fn onion_service_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_name_prefix()).into()
     }
 
-    #[must_use]
-    pub fn onion_service_name_prefix(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_service_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .name_prefix
@@ -427,13 +407,11 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_name(&self, instance: i32) -> ResourceNameBuf {
+    pub(crate) fn onion_service_onion_key_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_onion_key_name_prefix()).into()
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_name_prefix(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_service_onion_key_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .onion_key
@@ -442,8 +420,7 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_secret_name_prefix(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_service_onion_key_secret_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .onion_key
@@ -453,8 +430,7 @@ impl TorIngress {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_annotations(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_service_onion_key_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
@@ -462,8 +438,7 @@ impl TorIngress {
             .and_then(|f| f.annotations.as_ref())
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_labels(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_service_onion_key_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
@@ -471,8 +446,9 @@ impl TorIngress {
             .and_then(|f| f.labels.as_ref())
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_secret_annotations(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_service_onion_key_secret_annotations(
+        &self,
+    ) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
@@ -481,8 +457,9 @@ impl TorIngress {
             .and_then(|f| f.annotations.as_ref())
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_secret_labels(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn onion_service_onion_key_secret_labels(
+        &self,
+    ) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
@@ -491,8 +468,7 @@ impl TorIngress {
             .and_then(|f| f.labels.as_ref())
     }
 
-    #[must_use]
-    pub fn onion_service_onion_key_secret_name(&self, instance: i32) -> ResourceNameBuf {
+    pub(crate) fn onion_service_onion_key_secret_name(&self, instance: i32) -> ResourceNameBuf {
         format!(
             "{}-{instance}",
             self.onion_service_onion_key_secret_name_prefix()
@@ -500,13 +476,11 @@ impl TorIngress {
         .into()
     }
 
-    #[must_use]
-    pub fn onion_service_replicas(&self) -> i32 {
+    pub(crate) fn onion_service_replicas(&self) -> i32 {
         self.spec.onion_service.replicas
     }
 
-    #[must_use]
-    pub fn onion_service_torrc(&self) -> Option<&TorrcSettings> {
+    pub(crate) fn onion_service_torrc(&self) -> Option<&TorrcSettings> {
         self.spec.onion_service.torrc.as_ref()
     }
 }

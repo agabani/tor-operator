@@ -1,5 +1,5 @@
-pub mod onion_balance;
-pub mod onion_key;
-pub mod onion_service;
-pub mod tor_ingress;
-pub mod tor_proxy;
+pub(crate) mod onion_balance;
+pub(crate) mod onion_key;
+pub(crate) mod onion_service;
+pub(crate) mod tor_ingress;
+pub(crate) mod tor_proxy;

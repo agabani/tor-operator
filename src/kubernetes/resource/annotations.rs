@@ -34,7 +34,6 @@ impl Annotations {
     }
 
     /// These annotations, plus the entries of `extra` whose keys they don't have.
-    #[must_use]
     pub(crate) fn merged_with(
         &self,
         extra: Option<&BTreeMap<String, String>>,

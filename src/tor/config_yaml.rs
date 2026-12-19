@@ -2,13 +2,13 @@ use crate::kubernetes::Annotation;
 
 #[derive(serde::Deserialize, serde:: Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ConfigYaml {
+pub(crate) struct ConfigYaml {
     pub services: Vec<ConfigYamlService>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ConfigYamlService {
+pub(crate) struct ConfigYamlService {
     pub instances: Vec<ConfigYamlServiceInstance>,
 
     pub key: String,
@@ -16,7 +16,7 @@ pub struct ConfigYamlService {
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ConfigYamlServiceInstance {
+pub(crate) struct ConfigYamlServiceInstance {
     pub address: String,
 
     pub name: String,

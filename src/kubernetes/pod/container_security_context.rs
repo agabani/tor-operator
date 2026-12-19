@@ -1,6 +1,5 @@
 use k8s_openapi::api::core::v1::{Container, SecurityContext};
 
-#[must_use]
 fn container_security_context(value: Option<SecurityContext>) -> SecurityContext {
     let mut value = value.unwrap_or_default();
 
