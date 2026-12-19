@@ -85,7 +85,7 @@ where
         self.request("list", None, self.api.list(&params)).await
     }
 
-    async fn patch<O>(&self, object: &O, resource: &R) -> Result<()>
+    async fn patch<O>(&self, object: &O, resource: &R) -> Result<R>
     where
         O: Object + KubernetesResource,
     {
@@ -99,8 +99,7 @@ where
                 &kube::api::Patch::Apply(&resource),
             ),
         )
-        .await?;
-        Ok(())
+        .await
     }
 
     async fn patch_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
@@ -183,21 +182,23 @@ where
                 .collect::<Result<Vec<_>>>()?;
 
             futures::future::try_join_all(resources.iter().map(async |resource| {
-                let change = match self.get_opt(resource.try_name()?).await? {
-                    None => "created",
-                    Some(live) if !live.belongs_to(object)? => {
-                        return Err(Error::NameConflict(live.name_any()));
-                    }
-                    Some(live)
-                        if resource.spec().is_subset(live.spec())
-                            && resource.meta().is_subset(live.meta()) =>
-                    {
-                        return Ok(());
-                    }
-                    Some(_) => "updated",
+                let Some(live) = self.get_opt(resource.try_name()?).await? else {
+                    self.patch(object, resource).await?;
+                    log_change(resource, "created");
+                    return Ok(());
                 };
-                self.patch(object, resource).await?;
-                log_change(resource, change);
+                if !live.belongs_to(object)? {
+                    return Err(Error::NameConflict(live.name_any()));
+                }
+                let meta_matches = resource.meta().is_subset(live.meta());
+                if meta_matches && resource.spec().is_subset(live.spec()) {
+                    return Ok(());
+                }
+
+                let patched = self.patch(object, resource).await?;
+                if !meta_matches || patched.spec() != live.spec() {
+                    log_change(resource, "updated");
+                }
                 Ok(())
             }))
             .await?;
@@ -352,6 +353,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_changed_label_returns_it_logged_as_updated() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let mut resource = config_map("web", "SocksPort 0");
+        resource.labels_mut().insert("team".into(), "web".into());
+        let stored = live(config_map("web", "SocksPort 0"));
+
+        // Act
+        let (actual, ()) = tokio::join!(logged(api.sync(&owner, vec![resource])), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &stored).await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+        });
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                r#"INFO apply{tor_operator.object.kind=ConfigMap}: updated tor_operator.object.kind=ConfigMap tor_operator.object.name="web""#
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn sync_changed_resource_returns_it_after_patching() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -455,6 +482,30 @@ mod tests {
 
         // Assert
         assert_eq!(torrc(&actual.unwrap()[0]), "SocksPort 0");
+    }
+
+    #[tokio::test]
+    async fn sync_patch_without_a_change_returns_nothing_logged() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = vec![config_map("web", "SocksPort 9050")];
+        let stored = live(config_map("web", "SocksPort 0"));
+        let mut patched = stored.clone();
+        patched["metadata"]["resourceVersion"] = json!("8");
+
+        // Act
+        let (actual, _) = tokio::join!(logged(api.sync(&owner, resources)), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &stored).await;
+            api_server
+                .ok(Method::PATCH, CONFIG_MAP_APPLY, &patched)
+                .await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patched]).await
+        });
+
+        // Assert
+        assert_eq!(actual, Vec::<String>::new());
     }
 
     #[tokio::test]
