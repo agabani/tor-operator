@@ -71,17 +71,16 @@ pub(crate) fn env_var(name: &str) -> Option<String> {
 #[must_use]
 pub fn exec(command: &mut Command) -> io::Error {
     #[cfg(unix)]
-    {
+    let error = {
         use std::os::unix::process::CommandExt as _;
         command.exec()
-    }
+    };
     #[cfg(not(unix))]
-    {
-        match command.status() {
-            Ok(status) => std::process::exit(status.code().unwrap_or(1)),
-            Err(error) => error,
-        }
-    }
+    let error = match command.status() {
+        Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+        Err(error) => error,
+    };
+    context(command.get_program().as_ref(), &error)
 }
 
 /// Creates `path`, and the directories above it, readable only by its owner.
@@ -242,6 +241,20 @@ pub(crate) mod tests {
             fs::metadata(&target).unwrap().permissions().mode() & 0o777,
         );
         assert_eq!(actual, ("a.onion".to_string(), true, 0o400));
+    }
+
+    #[test]
+    fn exec_missing_program_returns_error_naming_it() {
+        // Act
+        let actual = exec(&mut Command::new("tor-operator-missing-program"));
+
+        // Assert
+        assert!(
+            actual
+                .to_string()
+                .starts_with("tor-operator-missing-program: "),
+            "{actual}"
+        );
     }
 
     #[cfg(unix)]
