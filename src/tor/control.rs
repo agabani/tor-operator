@@ -299,7 +299,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
                         if line == "." {
                             break;
                         }
-                        data.push(line.strip_prefix('.').map_or(line.clone(), str::to_string));
+                        data.push(if let Some(rest) = line.strip_prefix('.') {
+                            rest.to_string()
+                        } else {
+                            line
+                        });
                     }
                     lines.push(format!("{text}{}", data.join("\n")));
                 }

@@ -32,10 +32,10 @@ pub(super) fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateEr
         .control_socket("/run/tor/control/socket")
         .cookie_authentication(true)
         .cookie_auth_file("/run/tor/control/cookie");
-    if !object.service_ports_http_tunnel().is_empty() {
+    if object.service_ports_http_tunnel().next().is_some() {
         torrc = torrc.http_tunnel_port("0.0.0.0:1080");
     }
-    torrc = if object.service_ports_socks().is_empty() {
+    torrc = if object.service_ports_socks().next().is_none() {
         torrc.default_socks_port("0")
     } else {
         torrc.socks_port("0.0.0.0:9050")
@@ -388,36 +388,29 @@ pub(super) fn generate_service(
             ..Default::default()
         },
         spec: Some(ServiceSpec {
-            ports: Some({
-                let mut vec = Vec::new();
-                vec.append(
-                    &mut object
-                        .service_ports_http_tunnel()
-                        .into_iter()
-                        .map(|service_port| ServicePort {
-                            name: Some(service_port.name.clone()),
-                            port: service_port.port,
-                            protocol: Some("TCP".to_string()),
-                            target_port: Some(IntOrString::String("http-tunnel".to_string())),
-                            ..Default::default()
-                        })
-                        .collect::<Vec<_>>(),
-                );
-                vec.append(
-                    &mut object
-                        .service_ports_socks()
-                        .into_iter()
-                        .map(|service_port| ServicePort {
-                            name: Some(service_port.name.clone()),
-                            port: service_port.port,
-                            protocol: Some("TCP".to_string()),
-                            target_port: Some(IntOrString::String("socks".to_string())),
-                            ..Default::default()
-                        })
-                        .collect::<Vec<_>>(),
-                );
-                vec
-            }),
+            ports: Some(
+                object
+                    .service_ports_http_tunnel()
+                    .map(|service_port| ServicePort {
+                        name: Some(service_port.name.clone()),
+                        port: service_port.port,
+                        protocol: Some("TCP".to_string()),
+                        target_port: Some(IntOrString::String("http-tunnel".to_string())),
+                        ..Default::default()
+                    })
+                    .chain(
+                        object
+                            .service_ports_socks()
+                            .map(|service_port| ServicePort {
+                                name: Some(service_port.name.clone()),
+                                port: service_port.port,
+                                protocol: Some("TCP".to_string()),
+                                target_port: Some(IntOrString::String("socks".to_string())),
+                                ..Default::default()
+                            }),
+                    )
+                    .collect(),
+            ),
             selector: Some(selector_labels.into()),
             type_: Some("ClusterIP".to_string()),
             ..Default::default()

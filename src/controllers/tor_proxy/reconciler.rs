@@ -49,8 +49,8 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
 
-    let port = if object.service_ports_http_tunnel().is_empty()
-        && object.service_ports_socks().is_empty()
+    let port = if object.service_ports_http_tunnel().next().is_none()
+        && object.service_ports_socks().next().is_none()
     {
         Err(PortError::NotFound)
     } else {

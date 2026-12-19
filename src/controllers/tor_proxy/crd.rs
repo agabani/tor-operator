@@ -286,24 +286,20 @@ impl TorProxy {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn service_ports_http_tunnel(&self) -> Vec<&TorProxySpecServicePort> {
+    pub fn service_ports_http_tunnel(&self) -> impl Iterator<Item = &TorProxySpecServicePort> {
         self.spec
             .service
             .ports
             .iter()
             .filter(|port| port.protocol == "HTTP_TUNNEL")
-            .collect()
     }
 
-    #[must_use]
-    pub fn service_ports_socks(&self) -> Vec<&TorProxySpecServicePort> {
+    pub fn service_ports_socks(&self) -> impl Iterator<Item = &TorProxySpecServicePort> {
         self.spec
             .service
             .ports
             .iter()
             .filter(|port| port.protocol == "SOCKS")
-            .collect()
     }
 
     #[must_use]

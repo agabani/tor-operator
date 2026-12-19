@@ -315,11 +315,13 @@ fn message(problems: &[Problem], winner: usize, current: &str) -> String {
     let mut message = problems[winner].message.clone();
 
     if !others.is_empty() {
-        message = format!("{message} Also: {}", others.join(" "));
+        message.push_str(" Also: ");
+        message.push_str(&others.join(" "));
     }
 
     if !current.is_empty() {
-        message = format!("{message} {current}");
+        message.push(' ');
+        message.push_str(current);
     }
 
     message

@@ -14,7 +14,9 @@ const NAMED_ONION_KEYS: usize = 3;
 ///
 /// The rows are evaluated in order and the first match wins: any stalled,
 /// any not ready, any pending.
-pub(super) fn onion_service_onion_keys_outcome(onion_keys: &[OnionKey]) -> Result<(), Problem> {
+pub(super) fn onion_service_onion_keys_outcome<'a>(
+    onion_keys: impl IntoIterator<Item = &'a OnionKey>,
+) -> Result<(), Problem> {
     let mut not_ready = vec![];
     let mut pending = vec![];
     let mut stalled = vec![];

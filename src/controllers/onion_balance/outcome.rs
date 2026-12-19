@@ -8,10 +8,10 @@ use crate::{
 
 /// What an owned `OnionBalance` means for the resource that owns it: the
 /// `OnionBalance` when it is ready, otherwise the problem.
-pub(crate) fn onion_balance_outcome(
+pub(crate) fn onion_balance_outcome<'a>(
     name: ResourceName<'_>,
-    onion_balance: Option<OnionBalance>,
-) -> Result<OnionBalance, Problem> {
+    onion_balance: Option<&'a OnionBalance>,
+) -> Result<&'a OnionBalance, Problem> {
     let Some(onion_balance) = onion_balance else {
         return Err(Problem::new(
             Reason::OnionBalancePending,
@@ -85,7 +85,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(onion_balance));
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
 
         // Assert
         assert_eq!(
@@ -129,7 +129,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(onion_balance));
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
 
         // Assert
         assert_eq!(
@@ -165,7 +165,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(onion_balance));
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
 
         // Assert
         assert_eq!(
@@ -201,7 +201,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(onion_balance));
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
 
         // Assert
         assert_eq!(
@@ -237,9 +237,9 @@ mod tests {
         };
 
         // Act
-        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(onion_balance.clone()));
+        let actual = onion_balance_outcome(ResourceName::new("shop"), Some(&onion_balance));
 
         // Assert
-        assert_eq!(actual, Ok(onion_balance));
+        assert_eq!(actual, Ok(&onion_balance));
     }
 }

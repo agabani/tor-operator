@@ -112,14 +112,18 @@ async fn reconcile_secret(
             Err(error) => return Ok(Err(error)),
         };
 
-    if let Some(SecretChange::Generated(secret, _) | SecretChange::Updated(secret)) = &change {
-        api.sync(object, [((), secret.clone())].into())
-            .await
-            .map_err(failed)?;
-    }
+    let (secret, cause) = match change {
+        Some(SecretChange::Generated(secret, cause)) => (secret, Some(cause)),
+        Some(SecretChange::Updated(secret)) => (secret, None),
+        None => return Ok(Ok(hostname)),
+    };
 
-    if let Some(SecretChange::Generated(_, cause)) = &change {
-        publish_event(recorder, object, &KeyEvent::new(object, cause).into()).await;
+    api.sync(object, [((), secret)].into())
+        .await
+        .map_err(failed)?;
+
+    if let Some(cause) = cause {
+        publish_event(recorder, object, &KeyEvent::new(object, &cause).into()).await;
     }
 
     Ok(Ok(hostname))

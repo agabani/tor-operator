@@ -221,15 +221,10 @@ async fn reconcile_onion_service_onion_keys(
         .map_err(failed)?;
     let (onion_keys, deprecated) = api.update(object, onion_keys).await.map_err(failed)?;
 
-    let ordered: Vec<_> = onion_keys
-        .iter()
-        .collect::<BTreeMap<_, _>>()
-        .into_values()
-        .cloned()
-        .collect();
+    let ordered = onion_keys.iter().collect::<BTreeMap<_, _>>();
 
     Ok((
-        onion_service_onion_keys_outcome(&ordered).map(|()| onion_keys),
+        onion_service_onion_keys_outcome(ordered.into_values()).map(|()| onion_keys),
         deprecated,
     ))
 }

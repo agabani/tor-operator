@@ -6,6 +6,7 @@ use kube::{
     Api, Client,
     api::{ApiResource, DynamicObject},
 };
+use serde::Deserialize;
 use tokio::time::Instant;
 
 use crate::{
@@ -42,13 +43,13 @@ pub async fn run(
     let client = Client::try_default().await?;
     let namespace = args
         .namespace
-        .clone()
-        .unwrap_or_else(|| client.default_namespace().to_string());
+        .as_deref()
+        .unwrap_or(client.default_namespace());
     let mut reason = None;
 
     let result = wait(
         &client,
-        &namespace,
+        namespace,
         &args.resources,
         Duration::from_secs(args.timeout),
         Duration::from_secs(5),
@@ -223,7 +224,7 @@ fn outcome(resource: &Resource, object: &DynamicObject) -> Result<String, Error>
         .and_then(serde_json::Value::as_i64);
     let conditions: Vec<Condition> = status
         .and_then(|status| status.get("conditions"))
-        .and_then(|conditions| serde_json::from_value(conditions.clone()).ok())
+        .and_then(|conditions| Vec::<Condition>::deserialize(conditions).ok())
         .unwrap_or_default();
 
     let not_ready = |detail: String| Error::NotReady {
