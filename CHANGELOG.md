@@ -65,6 +65,7 @@
 - A telemetry shutdown failure changing the exit code.
 - `--otel-exporter-otlp-compression` and `--otel-exporter-otlp-*-compression` options being ignored over HTTP, where only the environment variables worked.
 - `autoGenerate` OnionKeys fetching and listing their Secret again on every reconcile, even when it had not changed. (OnionKey, TorIngress)
+- Operator crashing when a resource names an existing ConfigMap or Secret that has no `data`.
 
 ## [1.1.0] - 2026-12-10
 

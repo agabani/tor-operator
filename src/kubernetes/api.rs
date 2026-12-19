@@ -336,6 +336,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_resource_without_data_returns_it_after_patching() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = HashMap::from([((), config_map("web", "SocksPort 0"))]);
+        let empty = live(ConfigMap {
+            data: None,
+            ..config_map("web", "")
+        });
+
+        // Act
+        let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
+            api_server.ok(Method::GET, CONFIG_MAP, &empty).await;
+            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert_eq!(torrc(&actual.unwrap()[&()]), "SocksPort 0");
+    }
+
+    #[tokio::test]
     async fn sync_unwanted_owned_resource_returns_without_it_after_deleting_it() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
