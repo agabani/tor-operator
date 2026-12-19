@@ -128,7 +128,6 @@ pub(crate) enum Reason {
 
 impl Reason {
     /// The value written to a condition's `reason` field.
-    #[must_use]
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::OnionBalancePending => "OnionBalancePending",
@@ -165,7 +164,6 @@ impl Reason {
     }
 
     /// The outcome this reason belongs to.
-    #[must_use]
     pub(crate) fn outcome(self) -> Outcome {
         match self {
             Self::OnionBalancePending
@@ -214,7 +212,6 @@ pub(crate) struct Problem {
 }
 
 impl Problem {
-    #[must_use]
     pub(crate) fn new(reason: Reason, message: impl Into<String>) -> Self {
         Self {
             reason,
@@ -222,7 +219,6 @@ impl Problem {
         }
     }
 
-    #[must_use]
     pub(crate) fn outcome(&self) -> Outcome {
         self.reason.outcome()
     }
@@ -250,7 +246,6 @@ impl From<&TorrcTemplateError> for Problem {
 /// Merge the result into the stored conditions with
 /// [`ConditionsExt::merge_from`](ConditionsExt::merge_from) so that
 /// `lastTransitionTime` only changes when a condition's status changes.
-#[must_use]
 pub(crate) fn conditions(
     problems: &[Problem],
     current: &str,

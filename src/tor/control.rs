@@ -21,7 +21,7 @@ const SAFECOOKIE_SERVER_TO_CONTROLLER: &[u8] =
 
 const DEADLINE: Duration = Duration::from_secs(4);
 
-pub struct Control<S> {
+pub(crate) struct Control<S> {
     deadline: Instant,
     stream: BufReader<S>,
 }
@@ -30,7 +30,7 @@ impl Control<TcpStream> {
     /// # Errors
     ///
     /// Returns an error if the control port cannot be connected to.
-    pub async fn connect_tcp(address: &str) -> Result<Self> {
+    pub(crate) async fn connect_tcp(address: &str) -> Result<Self> {
         let deadline = Instant::now() + DEADLINE;
 
         let stream = by_deadline(deadline, TcpStream::connect(address))
@@ -50,7 +50,7 @@ impl Control<tokio::net::UnixStream> {
     /// # Errors
     ///
     /// Returns an error if the control socket cannot be connected to.
-    pub async fn connect_unix(path: &Path) -> Result<Self> {
+    pub(crate) async fn connect_unix(path: &Path) -> Result<Self> {
         let deadline = Instant::now() + DEADLINE;
 
         let stream = by_deadline(deadline, tokio::net::UnixStream::connect(path))
@@ -71,7 +71,7 @@ impl Control<tokio::io::Empty> {
     /// # Errors
     ///
     /// Always returns an error: unix sockets are not supported on this platform.
-    pub fn connect_unix(path: &Path) -> impl Future<Output = Result<Self>> {
+    pub(crate) fn connect_unix(path: &Path) -> impl Future<Output = Result<Self>> {
         std::future::ready(Err(ControlError(format!(
             "could not connect to tor's control socket {}: unix sockets are not supported on this platform",
             path.display()
@@ -81,7 +81,7 @@ impl Control<tokio::io::Empty> {
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
     /// Every read and write must complete by `deadline`.
-    pub fn new(stream: S, deadline: Instant) -> Self {
+    pub(crate) fn new(stream: S, deadline: Instant) -> Self {
         Self {
             deadline,
             stream: BufReader::new(stream),
@@ -92,7 +92,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
     ///
     /// Returns an error if tor offers no supported authentication method or rejects the
     /// authentication.
-    pub async fn authenticate(&mut self) -> Result<()> {
+    pub(crate) async fn authenticate(&mut self) -> Result<()> {
         let mut client_nonce = [0_u8; 32];
         rand::rngs::SysRng
             .try_fill_bytes(&mut client_nonce)
@@ -104,21 +104,21 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
     /// # Errors
     ///
     /// Returns an error if tor does not answer or its bootstrap phase cannot be parsed.
-    pub async fn bootstrap_phase(&mut self) -> Result<BootstrapPhase> {
+    pub(crate) async fn bootstrap_phase(&mut self) -> Result<BootstrapPhase> {
         BootstrapPhase::parse(&self.get_info("status/bootstrap-phase").await?)
     }
 
     /// # Errors
     ///
     /// Returns an error if tor does not answer.
-    pub async fn enough_dir_info(&mut self) -> Result<bool> {
+    pub(crate) async fn enough_dir_info(&mut self) -> Result<bool> {
         Ok(self.get_info("status/enough-dir-info").await? == "1")
     }
 
     /// # Errors
     ///
     /// Returns an error if tor does not answer.
-    pub async fn version(&mut self) -> Result<String> {
+    pub(crate) async fn version(&mut self) -> Result<String> {
         self.get_info("version").await
     }
 
@@ -326,7 +326,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct BootstrapPhase {
+pub(crate) struct BootstrapPhase {
     pub progress: u8,
     pub summary: String,
     pub tag: String,

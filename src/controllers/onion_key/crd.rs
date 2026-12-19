@@ -50,7 +50,7 @@ use crate::{
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
-pub struct OnionKeySpec {
+pub(crate) struct OnionKeySpec {
     /// # Auto Generate
     ///
     /// Auto generate a random Onion Key. default: false.
@@ -84,7 +84,7 @@ pub struct OnionKeySpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionKeySpecSecret {
+pub(crate) struct OnionKeySpecSecret {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
@@ -100,7 +100,7 @@ pub struct OnionKeySpecSecret {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionKeyStatus {
+pub(crate) struct OnionKeyStatus {
     /// Auto generated `OnionKey`.
     pub auto_generated: bool,
 
@@ -131,30 +131,25 @@ pub struct OnionKeyStatus {
 }
 
 impl OnionKey {
-    #[must_use]
-    pub fn auto_generate(&self) -> bool {
+    pub(crate) fn auto_generate(&self) -> bool {
         self.spec.auto_generate
     }
 
-    #[must_use]
-    pub fn hostname(&self) -> Option<&Hostname> {
+    pub(crate) fn hostname(&self) -> Option<&Hostname> {
         self.status
             .as_ref()
             .and_then(|status| status.hostname.as_ref())
     }
 
-    #[must_use]
-    pub fn secret_annotations(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn secret_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.secret.annotations.as_ref()
     }
 
-    #[must_use]
-    pub fn secret_labels(&self) -> Option<&BTreeMap<String, String>> {
+    pub(crate) fn secret_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.secret.labels.as_ref()
     }
 
-    #[must_use]
-    pub fn secret_name(&self) -> ResourceName<'_> {
+    pub(crate) fn secret_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.secret.name)
     }
 }

@@ -35,7 +35,7 @@ use crate::{
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpec {
+pub(crate) struct OnionServiceSpec {
     /// Config Map settings.
     pub config_map: Option<OnionServiceSpecConfigMap>,
 
@@ -59,7 +59,7 @@ pub struct OnionServiceSpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpecConfigMap {
+pub(crate) struct OnionServiceSpecConfigMap {
     /// Name of the Config Map.
     ///
     /// Default: name of the `OnionService`
@@ -71,7 +71,7 @@ pub struct OnionServiceSpecConfigMap {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpecDeployment {
+pub(crate) struct OnionServiceSpecDeployment {
     /// Name of the Deployment.
     ///
     /// Default: name of the `OnionService`
@@ -83,14 +83,14 @@ pub struct OnionServiceSpecDeployment {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpecOnionBalance {
+pub(crate) struct OnionServiceSpecOnionBalance {
     /// `OnionKey` reference of the `OnionBalance`.
     pub onion_key: OnionServiceSpecOnionBalanceOnionKey,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpecOnionBalanceOnionKey {
+pub(crate) struct OnionServiceSpecOnionBalanceOnionKey {
     /// Hostname value of the `OnionKey`.
     ///
     /// Example: "abcdefg.onion"
@@ -99,14 +99,14 @@ pub struct OnionServiceSpecOnionBalanceOnionKey {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpecOnionKey {
+pub(crate) struct OnionServiceSpecOnionKey {
     /// Name of the `OnionKey`.
     pub name: String,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceSpecHiddenServicePort {
+pub(crate) struct OnionServiceSpecHiddenServicePort {
     /// The target any incoming traffic will be redirect to.
     ///
     /// Example: example.default.svc.cluster.local:80
@@ -120,7 +120,7 @@ pub struct OnionServiceSpecHiddenServicePort {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct OnionServiceStatus {
+pub(crate) struct OnionServiceStatus {
     /// Conditions describing the state of the `OnionService`.
     ///
     /// `Ready` is always present. `Reconciling` and `Stalled` are present only
@@ -150,24 +150,21 @@ pub struct OnionServiceStatus {
 }
 
 impl OnionService {
-    #[must_use]
-    pub fn config_map(&self) -> &ConfigMapSettings {
+    pub(crate) fn config_map(&self) -> &ConfigMapSettings {
         self.spec
             .config_map
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn deployment(&self) -> &DeploymentSettings {
+    pub(crate) fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
 
-    #[must_use]
-    pub fn config_map_name(&self) -> ResourceName<'_> {
+    pub(crate) fn config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .config_map
             .as_ref()
@@ -175,8 +172,7 @@ impl OnionService {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn deployment_name(&self) -> ResourceName<'_> {
+    pub(crate) fn deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .deployment
             .as_ref()
@@ -184,31 +180,26 @@ impl OnionService {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    #[must_use]
-    pub fn onion_balanced(&self) -> bool {
+    pub(crate) fn onion_balanced(&self) -> bool {
         self.spec.onion_balance.is_some()
     }
 
-    #[must_use]
-    pub fn onion_balance_onion_key_hostname(&self) -> Option<&Hostname> {
+    pub(crate) fn onion_balance_onion_key_hostname(&self) -> Option<&Hostname> {
         self.spec
             .onion_balance
             .as_ref()
             .map(|onion_balance| &onion_balance.onion_key.hostname)
     }
 
-    #[must_use]
-    pub fn onion_key_name(&self) -> ResourceName<'_> {
+    pub(crate) fn onion_key_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.onion_key.name)
     }
 
-    #[must_use]
-    pub fn ports(&self) -> &[OnionServiceSpecHiddenServicePort] {
+    pub(crate) fn ports(&self) -> &[OnionServiceSpecHiddenServicePort] {
         &self.spec.ports
     }
 
-    #[must_use]
-    pub fn torrc_template(&self) -> Option<&str> {
+    pub(crate) fn torrc_template(&self) -> Option<&str> {
         self.spec
             .torrc
             .as_ref()
@@ -216,8 +207,7 @@ impl OnionService {
             .map(String::as_str)
     }
 
-    #[must_use]
-    pub fn torrc_template_engine(&self) -> TorrcTemplateEngine {
+    pub(crate) fn torrc_template_engine(&self) -> TorrcTemplateEngine {
         self.spec
             .torrc
             .as_ref()

@@ -17,12 +17,12 @@ use crate::{
     telemetry::metrics::Metrics,
 };
 
-pub struct Config {
+pub(crate) struct Config {
     pub tor_image: ImageConfig,
     pub tor_operator_image: ImageConfig,
 }
 
-pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
+pub(crate) async fn run_controller(client: Client, config: Config, metrics: Metrics) {
     metrics.kubernetes_api_usage_count::<TorProxy>("watch");
     metrics.kubernetes_api_usage_count::<HorizontalPodAutoscaler>("watch");
     metrics.kubernetes_api_usage_count::<ConfigMap>("watch");

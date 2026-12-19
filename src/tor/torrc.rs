@@ -3,11 +3,10 @@ use crate::kubernetes::{Annotation, TorrcTemplateEngine};
 const TORRC_TEMPLATE_PLACEHOLDER: &str = "%{generated}";
 const TORRC_TEMPLATE_RESERVED_PREFIX: &str = "%{";
 
-pub struct Torrc(String);
+pub(crate) struct Torrc(String);
 
 impl Torrc {
-    #[must_use]
-    pub fn builder() -> TorrcBuilder {
+    pub(crate) fn builder() -> TorrcBuilder {
         TorrcBuilder(Vec::new())
     }
 }
@@ -22,13 +21,13 @@ impl std::fmt::Display for Torrc {
     }
 }
 
-pub struct TorrcBuilder(Vec<TorrcLine>);
+pub(crate) struct TorrcBuilder(Vec<TorrcLine>);
 
 impl TorrcBuilder {
     /// # Errors
     ///
     /// Returns an error if the template does not follow the rules of the engine.
-    pub fn render(
+    pub(crate) fn render(
         &self,
         engine: TorrcTemplateEngine,
         template: Option<&str>,
@@ -95,37 +94,32 @@ impl TorrcBuilder {
     }
 
     /// `/run/tor/control/socket`
-    #[must_use]
-    pub fn control_socket(mut self, path: &str) -> Self {
+    pub(crate) fn control_socket(mut self, path: &str) -> Self {
         self.0.push(format!("ControlSocket {path}").into());
         self
     }
 
-    #[must_use]
-    pub fn cookie_authentication(mut self, enabled: bool) -> Self {
+    pub(crate) fn cookie_authentication(mut self, enabled: bool) -> Self {
         self.0
             .push(format!("CookieAuthentication {}", i32::from(enabled)).into());
         self
     }
 
     /// `/run/tor/control/cookie`
-    #[must_use]
-    pub fn cookie_auth_file(mut self, path: &str) -> Self {
+    pub(crate) fn cookie_auth_file(mut self, path: &str) -> Self {
         self.0.push(format!("CookieAuthFile {path}").into());
         self
     }
 
     /// `~/.tor`
-    #[must_use]
-    pub fn data_dir(mut self, dir: &str) -> Self {
+    pub(crate) fn data_dir(mut self, dir: &str) -> Self {
         self.0.push(format!("DataDirectory {dir}").into());
         self
     }
 
     /// `SocksPort`, unless the template sets `SocksPort`: tor does not start with both
     /// `SocksPort 0` and another `SocksPort`.
-    #[must_use]
-    pub fn default_socks_port(mut self, addr: &str) -> Self {
+    pub(crate) fn default_socks_port(mut self, addr: &str) -> Self {
         self.0.push(TorrcLine {
             text: format!("SocksPort {addr}"),
             unless_template_sets: Some("SocksPort"),
@@ -134,21 +128,18 @@ impl TorrcBuilder {
     }
 
     /// `/var/lib/tor/hidden_service`
-    #[must_use]
-    pub fn hidden_service_dir(mut self, dir: &str) -> Self {
+    pub(crate) fn hidden_service_dir(mut self, dir: &str) -> Self {
         self.0.push(format!("HiddenServiceDir {dir}").into());
         self
     }
 
-    #[must_use]
-    pub fn hidden_service_onion_balance_instance(mut self, enabled: bool) -> Self {
+    pub(crate) fn hidden_service_onion_balance_instance(mut self, enabled: bool) -> Self {
         self.0
             .push(format!("HiddenServiceOnionbalanceInstance {}", i32::from(enabled)).into());
         self
     }
 
-    #[must_use]
-    pub fn hidden_service_port(mut self, virtport: i32, target: &str) -> Self {
+    pub(crate) fn hidden_service_port(mut self, virtport: i32, target: &str) -> Self {
         self.0
             .push(format!("HiddenServicePort {virtport} {target}").into());
         self
@@ -156,23 +147,21 @@ impl TorrcBuilder {
 
     /// 1080
     /// 0.0.0.0:1080
-    #[must_use]
-    pub fn http_tunnel_port(mut self, addr: &str) -> Self {
+    pub(crate) fn http_tunnel_port(mut self, addr: &str) -> Self {
         self.0.push(format!("HTTPTunnelPort {addr}").into());
         self
     }
 
     /// 9050
     /// 0.0.0.0:9050
-    #[must_use]
-    pub fn socks_port(mut self, addr: &str) -> Self {
+    pub(crate) fn socks_port(mut self, addr: &str) -> Self {
         self.0.push(format!("SocksPort {addr}").into());
         self
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TorrcTemplateError {
+pub(crate) enum TorrcTemplateError {
     TemplateNotFound(TorrcTemplateEngine),
     PlaceholderNotFound,
     PlaceholderDuplicated(usize),
