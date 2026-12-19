@@ -41,13 +41,6 @@ impl From<ResourceName<'_>> for String {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ResourceNameBuf(String);
 
-impl ResourceNameBuf {
-    #[must_use]
-    pub fn as_name(&self) -> ResourceName<'_> {
-        ResourceName(&self.0)
-    }
-}
-
 impl Borrow<str> for ResourceNameBuf {
     fn borrow(&self) -> &str {
         &self.0

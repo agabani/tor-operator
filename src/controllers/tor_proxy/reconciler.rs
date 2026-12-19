@@ -152,9 +152,7 @@ async fn reconcile_config_map(
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
     let config_map = generate_config_map(object, annotations, labels, torrc);
-    api.sync(object, [((), config_map)].into())
-        .await
-        .map_err(failed)?;
+    api.sync(object, vec![config_map]).await.map_err(failed)?;
     Ok(())
 }
 
@@ -168,11 +166,8 @@ async fn reconcile_deployment(
 ) -> Result<Option<Deployment>, Failure> {
     let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
     let deployment = generate_deployment(object, config, annotations, labels, selector_labels);
-    let mut deployments = api
-        .sync(object, [((), deployment)].into())
-        .await
-        .map_err(failed)?;
-    Ok(deployments.remove(&()))
+    let mut deployments = api.sync(object, vec![deployment]).await.map_err(failed)?;
+    Ok(deployments.pop())
 }
 
 async fn reconcile_horizontal_pod_autoscaler(
@@ -190,15 +185,9 @@ async fn reconcile_horizontal_pod_autoscaler(
     };
     let horizontal_pod_autoscaler =
         generate_horizontal_pod_autoscaler(object, annotations, labels).map_err(failed)?;
-    api.sync(
-        object,
-        horizontal_pod_autoscaler
-            .into_iter()
-            .map(|horizontal_pod_autoscaler| ((), horizontal_pod_autoscaler))
-            .collect(),
-    )
-    .await
-    .map_err(failed)?;
+    api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
+        .await
+        .map_err(failed)?;
     Ok(())
 }
 
@@ -211,9 +200,7 @@ async fn reconcile_service(
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("Service", object.service_name(), error);
     let service = generate_service(object, annotations, labels, selector_labels);
-    api.sync(object, [((), service)].into())
-        .await
-        .map_err(failed)?;
+    api.sync(object, vec![service]).await.map_err(failed)?;
     Ok(())
 }
 

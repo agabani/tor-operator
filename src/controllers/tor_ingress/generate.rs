@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use k8s_openapi::api::autoscaling::v2::{
     CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec,
 };
@@ -30,7 +28,7 @@ pub(super) fn generate_onion_balance(
     object: &TorIngress,
     annotations: &Annotations,
     labels: &Labels,
-    onion_service_onion_keys: &HashMap<i32, OnionKey>,
+    onion_service_onion_keys: &[OnionKey],
 ) -> Result<OnionBalance> {
     Ok(OnionBalance {
         metadata: ObjectMeta {
@@ -71,23 +69,18 @@ pub(super) fn generate_onion_balance(
             onion_key: OnionBalanceSpecOnionKey {
                 name: object.onion_balance_onion_key_name().into(),
             },
-            onion_services: (0..onion_service_onion_keys.len())
-                .map(|instance| -> Result<OnionBalanceSpecOnionService> {
+            onion_services: onion_service_onion_keys
+                .iter()
+                .map(|onion_key| {
+                    let hostname = onion_key
+                        .hostname()
+                        .ok_or(Error::MissingObjectKey(".status.hostname"))?
+                        .to_string();
                     Ok(OnionBalanceSpecOnionService {
-                        onion_key: OnionBalanceSpecOnionServiceOnionKey {
-                            hostname: onion_service_onion_keys
-                                .get(
-                                    &i32::try_from(instance).expect(
-                                        "instance index cannot realistically exceed i32::MAX",
-                                    ),
-                                )
-                                .and_then(OnionKey::hostname)
-                                .ok_or(Error::MissingObjectKey(".status.hostname"))?
-                                .to_string(),
-                        },
+                        onion_key: OnionBalanceSpecOnionServiceOnionKey { hostname },
                     })
                 })
-                .collect::<Result<Vec<_>>>()?,
+                .collect::<Result<_>>()?,
             torrc: object.onion_balance_torrc().cloned(),
         },
         status: None,
@@ -326,14 +319,10 @@ mod tests {
     }
 
     #[test]
-    fn generate_onion_balance_keys_returns_their_hostnames_in_instance_order() {
+    fn generate_onion_balance_keys_returns_their_hostnames() {
         // Arrange
         let object = tor_ingress();
-        let onion_keys = HashMap::from([
-            (2, onion_key(Some("c.onion"))),
-            (0, onion_key(Some("a.onion"))),
-            (1, onion_key(Some("b.onion"))),
-        ]);
+        let onion_keys = [onion_key(Some("a.onion")), onion_key(Some("b.onion"))];
 
         // Act
         let actual =
@@ -347,14 +336,14 @@ mod tests {
             .iter()
             .map(|onion_service| onion_service.onion_key.hostname.as_str())
             .collect();
-        assert_eq!(hostnames, ["a.onion", "b.onion", "c.onion"]);
+        assert_eq!(hostnames, ["a.onion", "b.onion"]);
     }
 
     #[test]
     fn generate_onion_balance_key_without_hostname_returns_missing_object_key() {
         // Arrange
         let object = tor_ingress();
-        let onion_keys = HashMap::from([(0, onion_key(Some("a.onion"))), (1, onion_key(None))]);
+        let onion_keys = [onion_key(Some("a.onion")), onion_key(None)];
 
         // Act
         let actual =

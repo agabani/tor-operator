@@ -104,9 +104,7 @@ async fn reconcile_secret(
         None => return Ok(Ok(hostname)),
     };
 
-    api.sync(object, [((), secret)].into())
-        .await
-        .map_err(failed)?;
+    api.sync(object, vec![secret]).await.map_err(failed)?;
 
     if let Some(cause) = cause {
         publish_event(recorder, object, &KeyEvent::new(object, &cause).into()).await;

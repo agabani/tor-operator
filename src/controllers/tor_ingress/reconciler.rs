@@ -1,7 +1,4 @@
-use std::{
-    collections::{BTreeMap, HashMap},
-    sync::Arc,
-};
+use std::sync::Arc;
 
 use k8s_openapi::{api::autoscaling::v2::HorizontalPodAutoscaler, jiff::Timestamp};
 use kube::{
@@ -175,22 +172,15 @@ async fn reconcile_onion_service_onion_keys(
     object: &TorIngress,
     annotations: &Annotations,
     labels: &Labels,
-) -> Result<(Result<HashMap<i32, OnionKey>, Problem>, Vec<OnionKey>), Failure> {
+) -> Result<(Result<Vec<OnionKey>, Problem>, Vec<OnionKey>), Failure> {
     let failed = |error| Failure::for_all("OnionKeys", error);
     let onion_keys = (0..object.onion_service_replicas())
-        .map(|instance| {
-            (
-                instance,
-                generate_onion_service_onion_key(object, annotations, labels, instance),
-            )
-        })
-        .collect::<HashMap<_, _>>();
+        .map(|instance| generate_onion_service_onion_key(object, annotations, labels, instance))
+        .collect();
     let (onion_keys, deprecated) = api.update(object, onion_keys).await.map_err(failed)?;
 
-    let ordered = onion_keys.iter().collect::<BTreeMap<_, _>>();
-
     Ok((
-        onion_service_onion_keys_outcome(ordered.into_values()).map(|()| onion_keys),
+        onion_service_onion_keys_outcome(&onion_keys).map(|()| onion_keys),
         deprecated,
     ))
 }
@@ -222,16 +212,10 @@ async fn reconcile_onion_services(
                 onion_balance_onion_key,
                 instance,
             )
-            .map(|svc| (instance, svc))
         })
-        .collect::<Result<HashMap<_, _>>>()
+        .collect::<Result<_>>()
         .map_err(failed)?;
-    let onion_services = api.sync(object, onion_services).await.map_err(failed)?;
-    Ok(onion_services
-        .into_iter()
-        .collect::<BTreeMap<_, _>>()
-        .into_values()
-        .collect())
+    api.sync(object, onion_services).await.map_err(failed)
 }
 
 async fn reconcile_onion_balance(
@@ -239,17 +223,17 @@ async fn reconcile_onion_balance(
     object: &TorIngress,
     annotations: &Annotations,
     labels: &Labels,
-    onion_service_onion_keys: &HashMap<i32, OnionKey>,
+    onion_service_onion_keys: &[OnionKey],
 ) -> Result<Option<OnionBalance>, Failure> {
     let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
     let onion_balance =
         generate_onion_balance(object, annotations, labels, onion_service_onion_keys)
             .map_err(failed)?;
     let mut onion_balances = api
-        .sync(object, [((), onion_balance)].into())
+        .sync(object, vec![onion_balance])
         .await
         .map_err(failed)?;
-    Ok(onion_balances.remove(&()))
+    Ok(onion_balances.pop())
 }
 
 async fn reconcile_horizontal_pod_autoscaler(
@@ -265,17 +249,11 @@ async fn reconcile_horizontal_pod_autoscaler(
             error,
         )
     };
-    let resources: HashMap<(), _> = if let Some(horizontal_pod_autoscaler) =
-        generate_horizontal_pod_autoscaler(object, annotations, labels).map_err(failed)?
-    {
-        let mut map = HashMap::with_capacity(1);
-        map.insert((), horizontal_pod_autoscaler);
-        map
-    } else {
-        HashMap::new()
-    };
-
-    api.sync(object, resources).await.map_err(failed)?;
+    let horizontal_pod_autoscaler =
+        generate_horizontal_pod_autoscaler(object, annotations, labels).map_err(failed)?;
+    api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
+        .await
+        .map_err(failed)?;
     Ok(())
 }
 
