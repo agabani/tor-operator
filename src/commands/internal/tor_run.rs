@@ -6,7 +6,7 @@ use super::container_setup::{
     copy_file, copy_files, env_var, private_dir, private_dir_if_missing, substitute_file,
 };
 use crate::{
-    kubernetes::pod_layout::{
+    kubernetes::pod::layout::{
         CONFIGS_MOUNT, CONTROL_DIR, TMP_DATA_DIR, TMP_HIDDEN_SERVICE_DIR, TMP_TORRC,
         TOR_TMP_DIR_ENV, TORRC_KEY,
     },
@@ -96,7 +96,7 @@ mod tests {
     use crate::{
         cli::{InternalCommands, TorCommands, parse_internal},
         commands::internal::container_setup::tests::TempDir,
-        kubernetes::pod_layout::TOR_OPERATOR_BINARY,
+        kubernetes::pod::layout::TOR_OPERATOR_BINARY,
     };
 
     fn parse(args: Vec<String>) -> TorRunArgs {

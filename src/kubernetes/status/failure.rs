@@ -1,8 +1,7 @@
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 
-use crate::Error;
-
-use super::{Problem, READY, Reason, ResourceName, error_message::error_message};
+use super::{Problem, READY, Reason, error_message::error_message};
+use crate::{Error, kubernetes::ResourceName};
 
 /// A request that failed, and so ends the reconcile.
 ///

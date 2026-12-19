@@ -1,14 +1,15 @@
 use k8s_openapi::api::core::v1::Container;
 
 use super::{
-    DeploymentSettings, ImageConfig,
-    pod_layout::{
+    ImageConfig,
+    layout::{
         TOR_CONTAINER, TOR_OPERATOR_BINARY, TOR_OPERATOR_CONTAINER, TOR_OPERATOR_MOUNT,
         TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME,
     },
     read_only_root_filesystem, secure_containers, tor_container_liveness_probe,
     tor_container_readiness_probe, tor_env, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
 };
+use crate::kubernetes::DeploymentSettings;
 
 /// Sets up the `tor` container, which runs `tor-operator internal tor run` with
 /// `args`, from [`crate::commands::internal::tor_run::container_args`], to set up tor's files and start tor.

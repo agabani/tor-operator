@@ -1,7 +1,7 @@
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 use kube::runtime::events::{Event, EventType};
 
-use super::{status::READY, truncate::truncate};
+use super::{READY, truncate::truncate};
 
 /// The longest Event note Kubernetes accepts, in bytes.
 const MAX_NOTE_BYTES: usize = 1024;

@@ -4,6 +4,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::kubernetes::KubernetesResource;
+
 const BASE_DELAY: Duration = Duration::from_secs(5);
 const MAX_DELAY: Duration = Duration::from_mins(5);
 const STALE_THRESHOLD: Duration = Duration::from_mins(10);
@@ -24,7 +26,7 @@ struct Failures {
 impl ErrorBackoff {
     pub(crate) fn next_delay<R>(&self, resource: &R) -> Duration
     where
-        R: super::KubernetesResource,
+        R: KubernetesResource,
     {
         let Ok(uid) = resource.try_uid() else {
             return BASE_DELAY;
@@ -51,7 +53,7 @@ impl ErrorBackoff {
 
     pub(crate) fn reset<R>(&self, resource: &R)
     where
-        R: super::KubernetesResource,
+        R: KubernetesResource,
     {
         if let Ok(uid) = resource.try_uid() {
             self.failures
@@ -63,7 +65,7 @@ impl ErrorBackoff {
 
     pub(crate) fn should_report<R>(&self, resource: &R) -> bool
     where
-        R: super::KubernetesResource,
+        R: KubernetesResource,
     {
         let Ok(uid) = resource.try_uid() else {
             return false;

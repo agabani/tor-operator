@@ -11,7 +11,7 @@ use super::{
     tor_check::{TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort},
     tor_wait,
 };
-use crate::kubernetes::pod_layout::{
+use crate::kubernetes::pod::layout::{
     CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, SECRETS_MOUNT, TMP_HIDDEN_SERVICE_DIR,
     TMP_ONIONBALANCE_CONFIG, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR_ENV,
 };
@@ -105,7 +105,7 @@ mod tests {
     use crate::{
         cli::{InternalCommands, OnionbalanceCommands, parse_internal},
         commands::internal::container_setup::tests::TempDir,
-        kubernetes::pod_layout::TOR_OPERATOR_BINARY,
+        kubernetes::pod::layout::TOR_OPERATOR_BINARY,
     };
 
     #[test]

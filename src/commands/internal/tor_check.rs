@@ -4,7 +4,7 @@ use clap::{Args, ValueEnum};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::{
-    kubernetes::pod_layout::TOR_CONTROL_PORT_ENV,
+    kubernetes::pod::layout::TOR_CONTROL_PORT_ENV,
     tor::{Control, ControlError},
 };
 

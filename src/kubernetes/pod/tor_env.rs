@@ -1,7 +1,7 @@
 use k8s_openapi::api::core::v1::{Container, EnvVar};
 
 use super::{
-    pod_layout::{CONTROL_PORT, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR, TOR_TMP_DIR_ENV},
+    layout::{CONTROL_PORT, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR, TOR_TMP_DIR_ENV},
     volume_mount,
 };
 
