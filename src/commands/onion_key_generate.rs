@@ -86,7 +86,7 @@ mod tests {
         // Assert
         let read = |name: &str| fs::read(dir.0.join(name)).unwrap();
         let secret_key = HiddenServiceSecretKey::try_from(&read(SECRET_KEY_FILE)).unwrap();
-        let public_key = PublicKey::from(&ExpandedSecretKey::try_from(&secret_key).unwrap());
+        let public_key = PublicKey::from(&ExpandedSecretKey::from(&secret_key));
         let actual = (read(PUBLIC_KEY_FILE), read(HOSTNAME_FILE));
         assert_eq!(
             actual,

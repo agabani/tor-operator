@@ -1,79 +1,45 @@
-use std::ops::Deref;
-
 use super::{
     Error, PublicKey, Result,
-    constants::{ED25519_V1_PUBLIC_TYPE_0_KEY, ED25519_V1_PUBLIC_TYPE_0_LENGTH, VERSION_LENGTH},
+    key_file::{self, Version},
 };
 
-pub struct HiddenServicePublicKey(Data);
+const VERSION: &Version = b"== ed25519v1-public: type0 ==\0\0\0";
 
-pub enum Data {
-    Ed25519V1Type0([u8; ED25519_V1_PUBLIC_TYPE_0_LENGTH]),
-}
+/// The key in tor's `hs_ed25519_public_key` file.
+pub struct HiddenServicePublicKey([u8; 32]);
 
-impl Deref for HiddenServicePublicKey {
-    type Target = Data;
-
-    fn deref(&self) -> &Self::Target {
+impl HiddenServicePublicKey {
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 }
 
 impl From<&PublicKey> for HiddenServicePublicKey {
-    fn from(public_key: &PublicKey) -> Self {
-        Self(Data::Ed25519V1Type0(public_key.to_bytes()))
+    fn from(value: &PublicKey) -> Self {
+        Self(*value.as_bytes())
     }
 }
 
 impl TryFrom<&[u8]> for HiddenServicePublicKey {
     type Error = Error;
 
-    fn try_from(bytes: &[u8]) -> Result<Self, Self::Error> {
-        if bytes.len() < VERSION_LENGTH {
-            return Err(Error::ParseError(format!(
-                "expected {} byte version, found {} bytes",
-                VERSION_LENGTH,
-                bytes.len()
-            )));
-        }
-
-        let (version, public) = bytes.split_at(VERSION_LENGTH);
-
-        let data = match version {
-            ED25519_V1_PUBLIC_TYPE_0_KEY => {
-                if public.len() != ED25519_V1_PUBLIC_TYPE_0_LENGTH {
-                    return Err(Error::ParseError(format!(
-                        "expected {} byte public key, found {} bytes",
-                        ED25519_V1_PUBLIC_TYPE_0_LENGTH,
-                        public.len()
-                    )));
-                }
-                Data::Ed25519V1Type0(
-                    public[0..ED25519_V1_PUBLIC_TYPE_0_LENGTH]
-                        .try_into()
-                        .expect("failed to convert"),
-                )
-            }
-            _ => return Err(Error::ParseError("unrecognized version".to_string())),
-        };
-
-        Ok(Self(data))
+    fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
+        key_file::parse(value, VERSION, "public key").map(Self)
     }
 }
 
 impl TryFrom<&Vec<u8>> for HiddenServicePublicKey {
     type Error = Error;
 
-    fn try_from(value: &Vec<u8>) -> std::result::Result<Self, Self::Error> {
+    fn try_from(value: &Vec<u8>) -> Result<Self, Self::Error> {
         value.as_slice().try_into()
     }
 }
 
 impl From<&HiddenServicePublicKey> for Vec<u8> {
     fn from(value: &HiddenServicePublicKey) -> Self {
-        match value.0 {
-            Data::Ed25519V1Type0(data) => [ED25519_V1_PUBLIC_TYPE_0_KEY, &data].concat(),
-        }
+        [VERSION.as_slice(), &value.0].concat()
     }
 }
 
@@ -87,7 +53,7 @@ mod tests {
         let values: [Vec<u8>; 3] = [
             vec![0; 3],
             vec![0; 64],
-            [ED25519_V1_PUBLIC_TYPE_0_KEY, &[0; 3]].concat(),
+            [VERSION.as_slice(), &[0; 3]].concat(),
         ];
 
         // Act

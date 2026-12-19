@@ -12,14 +12,8 @@ impl Torrc {
     }
 }
 
-impl Annotation<'_> for Torrc {
+impl Annotation for Torrc {
     const NAME: &'static str = "torrc";
-}
-
-impl<'a> From<&'a Torrc> for std::borrow::Cow<'a, str> {
-    fn from(value: &'a Torrc) -> Self {
-        std::borrow::Cow::Borrowed(&value.0)
-    }
 }
 
 impl std::fmt::Display for Torrc {
