@@ -102,13 +102,7 @@ COPY --chown=0:0 --chmod=644 Dockerfile /usr/src/tor/Dockerfile
 
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /tor-${TOR_VERSION}/install/bin/tor /usr/local/bin/tor
 
-FROM ubuntu:26.04
-
-RUN apt update && \
-    DEBIAN_FRONTEND=noninteractive \
-    apt install -y \
-    gettext \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/static
 
 COPY --from=rootfs / /
 
