@@ -6,6 +6,7 @@ description = "Tor Operator publishes your Kubernetes services at onion addresse
 documentation="https://agabani.github.io/tor-operator/docs/"
 license = "MIT"
 repository="https://github.com/agabani/tor-operator"
+rust-version = "1.98"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
