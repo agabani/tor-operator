@@ -36,8 +36,7 @@ impl Failure {
         }
     }
 
-    /// Every status write triggers another reconcile, so rewriting status on
-    /// each failed attempt would retry without backoff.
+    /// Whether `conditions` already show this failure for `generation`.
     pub(crate) fn is_reported(&self, conditions: &[Condition], generation: Option<i64>) -> bool {
         conditions.iter().any(|condition| {
             condition.type_ == READY
