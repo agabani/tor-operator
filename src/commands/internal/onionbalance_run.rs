@@ -121,10 +121,11 @@ mod tests {
             ]);
 
         // Act
-        let InternalCommands::Onionbalance(onionbalance) = parse_internal(command_line) else {
-            panic!("not an onionbalance command");
+        let InternalCommands::Onionbalance(OnionbalanceCommands::Run(actual)) =
+            parse_internal(command_line)
+        else {
+            panic!("not onionbalance run");
         };
-        let OnionbalanceCommands::Run(actual) = onionbalance.command;
 
         // Assert
         assert_eq!(

@@ -83,10 +83,7 @@ mod tests {
         let command_line = command
             .into_iter()
             .chain(["--tor-control-port".to_string(), CONTROL_PORT.to_string()]);
-        let InternalCommands::Tor(tor) = parse_internal(command_line) else {
-            panic!("not a tor command");
-        };
-        let TorCommands::Check(args) = tor.command else {
+        let InternalCommands::Tor(TorCommands::Check(args)) = parse_internal(command_line) else {
             panic!("not tor check");
         };
         args

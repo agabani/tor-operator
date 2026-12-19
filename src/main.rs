@@ -24,6 +24,8 @@ use tor_operator::{
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
 /// What is left to do after a command, once its telemetry is sent.
 enum Next {
     Exec(Box<Command>),
@@ -53,60 +55,47 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(
-    command: &CliCommands,
-    provider: &otel::Provider,
-) -> Result<Next, Box<dyn std::error::Error + Send + Sync + 'static>> {
+async fn run(command: &CliCommands, provider: &otel::Provider) -> Result<Next> {
     let exit_code = match command {
-        CliCommands::Controller(controller) => match &controller.command {
-            ControllerCommands::Run(args) => {
-                controller_run::run(args, provider.meter()).await?;
-                ExitCode::SUCCESS
-            }
-        },
-        CliCommands::Crd(crd) => match &crd.command {
-            CrdCommands::Generate(args) => {
-                crd_generate::run(args).await?;
-                ExitCode::SUCCESS
-            }
-        },
-        CliCommands::Internal(internal) => match &internal.command {
-            InternalCommands::Binary(binary) => match &binary.command {
-                BinaryCommands::Copy(args) => binary_copy::run(args).await,
-            },
-            InternalCommands::Http(http) => match &http.command {
-                HttpCommands::Wait(args) => http_wait::run(args).await,
-            },
-            InternalCommands::Markdown(markdown) => match &markdown.command {
-                MarkdownCommands::Generate(args) => {
-                    markdown_generate::run(args).await?;
-                    ExitCode::SUCCESS
-                }
-            },
-            InternalCommands::Onionbalance(onionbalance) => match &onionbalance.command {
-                OnionbalanceCommands::Run(args) => {
-                    let command = onionbalance_run::run(args).await?;
-                    return Ok(Next::Exec(command.into()));
-                }
-            },
-            InternalCommands::Resource(resource) => match &resource.command {
-                ResourceCommands::Wait(args) => resource_wait::run(args).await?,
-            },
-            InternalCommands::Tor(tor) => match &tor.command {
-                TorCommands::Check(args) => tor_check::run(args).await,
-                TorCommands::Run(args) => {
-                    let command = tor_run::run(args).await?;
-                    return Ok(Next::Exec(command.into()));
-                }
-                TorCommands::Wait(args) => tor_wait::run(args).await,
-            },
-        },
-        CliCommands::OnionKey(onion_key) => match &onion_key.command {
-            OnionKeyCommands::Generate(args) => {
-                onion_key_generate::run(args).await?;
-                ExitCode::SUCCESS
-            }
-        },
+        CliCommands::Controller(ControllerCommands::Run(args)) => {
+            controller_run::run(args, provider.meter()).await?;
+            ExitCode::SUCCESS
+        }
+        CliCommands::Crd(CrdCommands::Generate(args)) => {
+            crd_generate::run(args).await?;
+            ExitCode::SUCCESS
+        }
+        CliCommands::Internal(command) => return run_internal(command).await,
+        CliCommands::OnionKey(OnionKeyCommands::Generate(args)) => {
+            onion_key_generate::run(args).await?;
+            ExitCode::SUCCESS
+        }
+    };
+
+    Ok(Next::Exit(exit_code))
+}
+
+async fn run_internal(command: &InternalCommands) -> Result<Next> {
+    let exit_code = match command {
+        InternalCommands::Binary(BinaryCommands::Copy(args)) => binary_copy::run(args).await,
+        InternalCommands::Http(HttpCommands::Wait(args)) => http_wait::run(args).await,
+        InternalCommands::Markdown(MarkdownCommands::Generate(args)) => {
+            markdown_generate::run(args).await?;
+            ExitCode::SUCCESS
+        }
+        InternalCommands::Onionbalance(OnionbalanceCommands::Run(args)) => {
+            let command = onionbalance_run::run(args).await?;
+            return Ok(Next::Exec(command.into()));
+        }
+        InternalCommands::Resource(ResourceCommands::Wait(args)) => {
+            resource_wait::run(args).await?
+        }
+        InternalCommands::Tor(TorCommands::Check(args)) => tor_check::run(args).await,
+        InternalCommands::Tor(TorCommands::Run(args)) => {
+            let command = tor_run::run(args).await?;
+            return Ok(Next::Exec(command.into()));
+        }
+        InternalCommands::Tor(TorCommands::Wait(args)) => tor_wait::run(args).await,
     };
 
     Ok(Next::Exit(exit_code))
