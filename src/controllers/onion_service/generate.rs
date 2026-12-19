@@ -29,9 +29,7 @@ use crate::{
 };
 
 pub(super) fn generate_ob_config(object: &OnionService) -> Option<OBConfig> {
-    object
-        .onion_balance_onion_key_hostname()
-        .map(|hostname| OBConfig::builder().master_onion_address(hostname).build())
+    object.onion_balance_onion_key_hostname().map(OBConfig::new)
 }
 
 pub(super) fn generate_torrc(object: &OnionService) -> Result<Torrc, TorrcTemplateError> {

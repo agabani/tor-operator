@@ -22,14 +22,8 @@ pub struct ConfigYamlServiceInstance {
     pub name: String,
 }
 
-impl Annotation<'_> for ConfigYaml {
+impl Annotation for ConfigYaml {
     const NAME: &'static str = "config-yaml";
-}
-
-impl<'a> From<&'a ConfigYaml> for std::borrow::Cow<'a, str> {
-    fn from(value: &'a ConfigYaml) -> Self {
-        std::borrow::Cow::Owned(value.to_string())
-    }
 }
 
 impl std::fmt::Display for ConfigYaml {

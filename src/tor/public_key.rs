@@ -1,23 +1,21 @@
-use std::ops::Deref;
+use ed25519_dalek::VerifyingKey;
 
-use super::{
-    Error, ExpandedSecretKey, HiddenServicePublicKey, Result, hidden_service_public_key::Data,
-};
+use super::{Error, ExpandedSecretKey, HiddenServicePublicKey, Result};
 
+/// The public key of an onion service, which its hostname is made from.
 #[derive(PartialEq, Eq)]
-pub struct PublicKey(ed25519_dalek::VerifyingKey);
+pub struct PublicKey(VerifyingKey);
 
-impl Deref for PublicKey {
-    type Target = ed25519_dalek::VerifyingKey;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
+impl PublicKey {
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        self.0.as_bytes()
     }
 }
 
 impl From<&ExpandedSecretKey> for PublicKey {
     fn from(value: &ExpandedSecretKey) -> Self {
-        Self(ed25519_dalek::VerifyingKey::from(&**value))
+        Self(value.as_dalek().into())
     }
 }
 
@@ -25,10 +23,8 @@ impl TryFrom<&HiddenServicePublicKey> for PublicKey {
     type Error = Error;
 
     fn try_from(value: &HiddenServicePublicKey) -> Result<Self, Self::Error> {
-        match &**value {
-            Data::Ed25519V1Type0(data) => ed25519_dalek::VerifyingKey::from_bytes(data)
-                .map(Self)
-                .map_err(Error::SignatureError),
-        }
+        VerifyingKey::from_bytes(value.as_bytes())
+            .map(Self)
+            .map_err(Error::SignatureError)
     }
 }

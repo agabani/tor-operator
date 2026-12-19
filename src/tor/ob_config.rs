@@ -2,42 +2,22 @@ use crate::kubernetes::Annotation;
 
 use super::Hostname;
 
+/// The `ob_config` file, which tells tor which Onion Balance address it serves.
 pub struct OBConfig(String);
 
 impl OBConfig {
     #[must_use]
-    pub fn builder() -> OBConfigBuilder {
-        OBConfigBuilder(Vec::new())
+    pub fn new(master_onion_address: &Hostname) -> Self {
+        Self(format!("MasterOnionAddress {master_onion_address}"))
     }
 }
 
-impl Annotation<'_> for OBConfig {
+impl Annotation for OBConfig {
     const NAME: &'static str = "ob-config";
-}
-
-impl<'a> From<&'a OBConfig> for std::borrow::Cow<'a, str> {
-    fn from(value: &'a OBConfig) -> Self {
-        std::borrow::Cow::Borrowed(&value.0)
-    }
 }
 
 impl std::fmt::Display for OBConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
-    }
-}
-
-pub struct OBConfigBuilder(Vec<String>);
-
-impl OBConfigBuilder {
-    #[must_use]
-    pub fn build(&self) -> OBConfig {
-        OBConfig(self.0.join("\n"))
-    }
-
-    #[must_use]
-    pub fn master_onion_address(mut self, hostname: &Hostname) -> Self {
-        self.0.push(format!("MasterOnionAddress {hostname}"));
-        self
     }
 }

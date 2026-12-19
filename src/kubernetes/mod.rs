@@ -1,4 +1,3 @@
-mod annotation;
 mod annotations;
 mod api;
 #[cfg(test)]
@@ -40,8 +39,7 @@ mod vec_get_or_insert;
 mod volumes;
 mod workload_settings;
 
-pub(crate) use annotation::Annotation;
-pub(crate) use annotations::Annotations;
+pub(crate) use annotations::{Annotation, Annotations};
 pub(crate) use api::Api;
 #[cfg(test)]
 pub(crate) use api_server::{ApiServer, ready_condition};

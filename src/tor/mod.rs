@@ -1,11 +1,11 @@
 mod config_yaml;
-mod constants;
 mod control;
 mod expanded_secret_key;
 mod hidden_service_files;
 mod hidden_service_public_key;
 mod hidden_service_secret_key;
 mod hostname;
+mod key_file;
 mod ob_config;
 mod public_key;
 mod torrc;
@@ -19,7 +19,7 @@ pub use hidden_service_files::{
 pub use hidden_service_public_key::HiddenServicePublicKey;
 pub use hidden_service_secret_key::HiddenServiceSecretKey;
 pub use hostname::Hostname;
-pub use ob_config::{OBConfig, OBConfigBuilder};
+pub use ob_config::OBConfig;
 pub use public_key::PublicKey;
 pub use torrc::{Torrc, TorrcBuilder, TorrcTemplateError};
 
@@ -28,6 +28,8 @@ pub enum Error {
     ParseError(String),
     SignatureError(ed25519_dalek::SignatureError),
 }
+
+impl std::error::Error for Error {}
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -42,86 +44,73 @@ type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[cfg(test)]
 mod tests {
-    use crate::tor::{HiddenServicePublicKey, Hostname};
+    use super::*;
 
-    use super::{ExpandedSecretKey, HiddenServiceSecretKey, PublicKey};
+    /// Reads a file that tor generated.
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!("./tests/fixtures/hidden_service/{name}")).unwrap()
+    }
+
+    fn secret_key() -> ExpandedSecretKey {
+        let secret_key = HiddenServiceSecretKey::try_from(&fixture(SECRET_KEY_FILE)).unwrap();
+        ExpandedSecretKey::from(&secret_key)
+    }
 
     #[test]
-    fn auto_generated() {
-        // Hidden Service Secret Key
-        let data = std::fs::read("./tests/fixtures/hidden_service/hs_ed25519_secret_key").unwrap();
+    fn expanded_secret_key_generate_returns_a_new_key_each_time() {
+        // Act
+        let actual = [ExpandedSecretKey::generate(), ExpandedSecretKey::generate()];
 
-        let hidden_service_secret_key: HiddenServiceSecretKey = data.as_slice().try_into().unwrap();
+        // Assert
+        assert_ne!(actual[0].to_bytes(), actual[1].to_bytes());
+    }
 
-        // Expanded Secret Key
-        let secret: ExpandedSecretKey = (&hidden_service_secret_key).try_into().unwrap();
+    #[test]
+    fn hostname_from_public_key_returns_the_one_tor_generated() {
+        // Arrange
+        let public_key = PublicKey::from(&secret_key());
 
+        // Act
+        let actual = Hostname::from(&public_key);
+
+        // Assert
+        assert_eq!(actual, Hostname::try_from(&fixture(HOSTNAME_FILE)).unwrap());
+    }
+
+    #[test]
+    fn public_key_from_its_file_returns_the_same_file() {
+        // Arrange
+        let file = fixture(PUBLIC_KEY_FILE);
+        let public_key = HiddenServicePublicKey::try_from(&file).unwrap();
+
+        // Act
+        let actual = PublicKey::try_from(&public_key).unwrap();
+
+        // Assert
+        assert_eq!(Vec::from(&HiddenServicePublicKey::from(&actual)), file);
+    }
+
+    #[test]
+    fn public_key_from_secret_key_returns_the_one_tor_generated() {
+        // Act
+        let actual = PublicKey::from(&secret_key());
+
+        // Assert
         assert_eq!(
-            vec![
-                88, 236, 169, 104, 35, 16, 225, 104, 131, 154, 122, 30, 191, 39, 112, 17, 224, 172,
-                15, 86, 126, 204, 212, 127, 113, 239, 122, 27, 190, 146, 5, 118, 177, 88, 175, 88,
-                62, 23, 143, 214, 221, 112, 253, 240, 55, 105, 247, 18, 140, 111, 103, 97, 207,
-                188, 174, 62, 122, 124, 51, 184, 166, 59, 218, 13
-            ],
-            secret.to_bytes(),
-            "unable to create secret key from hs_ed25519_secret_key"
-        );
-
-        // Hidden Service Secret Key (Round Trip)
-        let hidden_service_secret_key_round_trip = HiddenServiceSecretKey::from(&secret);
-
-        assert_eq!(
-            data,
-            Vec::<u8>::from(&hidden_service_secret_key_round_trip),
-            "unable to create secret key from hs_ed25519_secret_key"
-        );
-
-        // Hidden Service Public Key
-        let data = std::fs::read("./tests/fixtures/hidden_service/hs_ed25519_public_key").unwrap();
-
-        let hidden_service_public_key = HiddenServicePublicKey::try_from(&data).unwrap();
-
-        // Public Key
-        let public: PublicKey = (&hidden_service_public_key).try_into().unwrap();
-
-        assert_eq!(
-            vec![
-                243, 245, 51, 158, 27, 175, 158, 33, 137, 180, 184, 102, 68, 94, 90, 238, 168, 137,
-                84, 120, 11, 125, 66, 179, 30, 37, 117, 186, 194, 111, 12, 255
-            ],
-            public.to_bytes(),
-            "unable to create public key from hs_ed25519_public_key"
-        );
-
-        assert_eq!(
-            public.to_bytes(),
-            PublicKey::from(&secret).to_bytes(),
-            "keys are different"
-        );
-
-        // Hidden Service Secret Key (Round Trip)
-        let hidden_service_public_key_round_trip = HiddenServicePublicKey::from(&public);
-
-        assert_eq!(
-            data,
-            Vec::<u8>::from(&hidden_service_public_key_round_trip),
-            "unable to create secret key from hs_ed25519_secret_key"
-        );
-
-        // Hostname
-        let data = std::fs::read("./tests/fixtures/hidden_service/hostname").unwrap();
-
-        let hostname: Hostname = data.as_slice().try_into().unwrap();
-
-        assert_eq!(
-            hostname,
-            Hostname::from(&public),
-            "host names are different"
+            Vec::from(&HiddenServicePublicKey::from(&actual)),
+            fixture(PUBLIC_KEY_FILE)
         );
     }
 
     #[test]
-    fn generate() {
-        let _ = ExpandedSecretKey::generate();
+    fn secret_key_from_its_file_returns_the_same_file() {
+        // Act
+        let actual = secret_key();
+
+        // Assert
+        assert_eq!(
+            Vec::from(&HiddenServiceSecretKey::from(&actual)),
+            fixture(SECRET_KEY_FILE)
+        );
     }
 }

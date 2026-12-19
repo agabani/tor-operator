@@ -4,7 +4,12 @@ use sha3::{Digest, Sha3_256};
 
 use crate::kubernetes::Annotation;
 
-use super::{Error, PublicKey, constants::ONION_DOMAIN_LENGTH};
+use super::{Error, PublicKey};
+
+const ONION_DOMAIN_LENGTH: usize = 56;
+
+/// The version of onion addresses, which is part of the address.
+const VERSION: u8 = 3;
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(transparent)]
@@ -17,7 +22,7 @@ impl Hostname {
     }
 }
 
-impl Annotation<'_> for Hostname {
+impl Annotation for Hostname {
     const NAME: &'static str = "hostname";
 }
 
@@ -29,15 +34,15 @@ impl std::fmt::Display for Hostname {
 
 impl From<&PublicKey> for Hostname {
     fn from(value: &PublicKey) -> Self {
-        let mut hasher = Sha3_256::new();
-        hasher.update(b".onion checksum");
-        hasher.update(value.as_ref());
-        hasher.update([0x03]);
-        let checksum: [u8; 2] = hasher.finalize()[..2]
-            .try_into()
-            .expect("slice of fixed size wasn't that size");
+        let public_key = value.as_bytes().as_slice();
 
-        let data = [value.as_ref(), &checksum, &[0x03]].concat();
+        let checksum = Sha3_256::new()
+            .chain_update(b".onion checksum")
+            .chain_update(public_key)
+            .chain_update([VERSION])
+            .finalize();
+
+        let data = [public_key, &checksum[..2], &[VERSION]].concat();
 
         let address = base32::encode(base32::Alphabet::Rfc4648 { padding: false }, &data)
             .to_ascii_lowercase();
@@ -53,23 +58,22 @@ impl TryFrom<&[u8]> for Hostname {
         let hostname = String::from_utf8_lossy(value);
         let hostname = hostname.trim();
 
-        match hostname.split_once('.') {
-            Some((domain, tld)) => match tld {
-                "onion" => {
-                    if domain.len() == ONION_DOMAIN_LENGTH {
-                        Ok(Self(hostname.into()))
-                    } else {
-                        Err(Error::ParseError(format!(
-                            "expected {} byte domain, found {} bytes",
-                            ONION_DOMAIN_LENGTH,
-                            domain.len()
-                        )))
-                    }
-                }
-                _ => Err(Error::ParseError(format!("unsupported TLD: {tld}"))),
-            },
-            None => Err(Error::ParseError("missing TLD".to_string())),
+        let Some((domain, tld)) = hostname.split_once('.') else {
+            return Err(Error::ParseError("missing TLD".to_string()));
+        };
+
+        if tld != "onion" {
+            return Err(Error::ParseError(format!("unsupported TLD: {tld}")));
         }
+
+        if domain.len() != ONION_DOMAIN_LENGTH {
+            return Err(Error::ParseError(format!(
+                "expected {ONION_DOMAIN_LENGTH} byte domain, found {} bytes",
+                domain.len()
+            )));
+        }
+
+        Ok(Self(hostname.into()))
     }
 }
 
@@ -78,12 +82,6 @@ impl TryFrom<&Vec<u8>> for Hostname {
 
     fn try_from(value: &Vec<u8>) -> Result<Self, Self::Error> {
         value.as_slice().try_into()
-    }
-}
-
-impl<'a> From<&'a Hostname> for std::borrow::Cow<'a, str> {
-    fn from(value: &'a Hostname) -> Self {
-        std::borrow::Cow::Borrowed(&value.0)
     }
 }
 

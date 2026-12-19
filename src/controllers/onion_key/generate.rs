@@ -125,9 +125,9 @@ fn stored_hostname(
 
 fn stored_secret_key(secret: &Secret) -> Result<ExpandedSecretKey, SecretError> {
     let secret_key = stored_file(secret, SECRET_KEY_FILE).ok_or(SecretError::SecretKeyMissing)?;
-    let secret_key =
-        HiddenServiceSecretKey::try_from(secret_key).map_err(SecretError::SecretKeyMalformed)?;
-    ExpandedSecretKey::try_from(&secret_key).map_err(SecretError::SecretKeyMalformed)
+    HiddenServiceSecretKey::try_from(secret_key)
+        .map(|secret_key| ExpandedSecretKey::from(&secret_key))
+        .map_err(SecretError::SecretKeyMalformed)
 }
 
 /// The Secret the operator generates for `object`, for checking what other kinds mount from it.
