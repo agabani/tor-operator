@@ -5,15 +5,13 @@ use k8s_openapi::api::{apps::v1::Deployment, core::v1::ConfigMap};
 use kube::{
     Client, ResourceExt,
     core::PartialObjectMeta,
-    runtime::{
-        Controller, events::Recorder, reflector::ObjectRef, watcher::Config as WatcherConfig,
-    },
+    runtime::{Controller, reflector::ObjectRef, watcher::Config as WatcherConfig},
 };
 
 use super::{crd::OnionBalance, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
-    kubernetes::{self, ErrorBackoff, ImageConfig, error_policy, owned_watcher_config},
+    kubernetes::{Context, ImageConfig, error_policy, owned_watcher_config},
     telemetry::metrics::Metrics,
 };
 
@@ -72,36 +70,6 @@ fn onion_balances_referencing(
         })
         .map(|onion_balance| ObjectRef::from_obj(onion_balance.as_ref()))
         .collect()
-}
-
-pub(super) struct Context {
-    pub(super) client: Client,
-    pub(super) config: Config,
-    pub(super) error_backoff: ErrorBackoff,
-    pub(super) metrics: Metrics,
-    pub(super) recorder: Recorder,
-}
-
-impl Context {
-    pub(super) fn new(client: Client, config: Config, metrics: Metrics) -> Self {
-        Self {
-            client: client.clone(),
-            config,
-            error_backoff: ErrorBackoff::default(),
-            metrics,
-            recorder: Recorder::new(client, "tor-operator".into()),
-        }
-    }
-}
-
-impl kubernetes::Context for Context {
-    fn error_backoff(&self) -> &ErrorBackoff {
-        &self.error_backoff
-    }
-
-    fn metrics(&self) -> &Metrics {
-        &self.metrics
-    }
 }
 
 #[cfg(test)]

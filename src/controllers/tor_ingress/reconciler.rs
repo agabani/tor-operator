@@ -10,7 +10,6 @@ use kube::{
 };
 
 use super::{
-    controller::Context,
     crd::{TorIngress, TorIngressStatus},
     generate::{
         generate_horizontal_pod_autoscaler, generate_onion_balance, generate_onion_service,
@@ -27,15 +26,11 @@ use crate::{
         onion_service::OnionService,
     },
     kubernetes::{
-        Annotations, Api, ConditionsExt, Failure, Labels, Object, Problem, ReadyEvent,
+        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, Problem, ReadyEvent,
         Resource as KubernetesResource, publish_event,
     },
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "applies every child in sequence; kept flat on purpose"
-)]
 #[tracing::instrument(skip_all)]
 pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Result<Action> {
     let _timer = ctx
@@ -57,27 +52,13 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         }
 
         // OnionBalance OnionKey
-        let onion_balance_onion_key = reconcile_onion_balance_onion_key(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
-            &object,
-        )
-        .await?;
+        let onion_balance_onion_key =
+            reconcile_onion_balance_onion_key(&ctx.api(namespace), &object).await?;
 
         // OnionService OnionKeys
         let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
-            reconcile_onion_service_onion_keys(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
-                &object,
-                &annotations,
-                &labels,
-            )
-            .await?;
+            reconcile_onion_service_onion_keys(&ctx.api(namespace), &object, &annotations, &labels)
+                .await?;
 
         let (onion_balance, onion_services) = if let Ok(onion_balance_onion_key) =
             &onion_balance_onion_key
@@ -85,10 +66,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         {
             // OnionService OnionKeys: deletion
             reconcile_deprecated_onion_service_onion_keys(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 deprecated_onion_service_onion_keys,
             )
@@ -96,10 +74,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
 
             // OnionServices
             let onion_services = reconcile_onion_services(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
@@ -109,10 +84,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
 
             // OnionBalance
             let onion_balance = reconcile_onion_balance(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
@@ -122,10 +94,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
 
             // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
@@ -134,14 +103,12 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
 
             (onion_balance, onion_services)
         } else {
-            let onion_services = Api::<OnionService>::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            )
-            .list(object.as_ref())
-            .await
-            .inspect_err(|error| tracing::warn!(%error, "failed to list the onion services"))
-            .map_or(Vec::new(), |onion_services| onion_services.items);
+            let onion_services = ctx
+                .api::<OnionService>(namespace)
+                .list(object.as_ref())
+                .await
+                .inspect_err(|error| tracing::warn!(%error, "failed to list the onion services"))
+                .map_or(Vec::new(), |onion_services| onion_services.items);
 
             (None, onion_services)
         };
@@ -174,16 +141,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
     });
 
     if !reported {
-        reconcile_tor_ingress(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
-            &ctx.recorder,
-            &object,
-            &state,
-        )
-        .await?;
+        reconcile_tor_ingress(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
     if let Err(failure) = state.applied {
@@ -381,12 +339,9 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::tor_ingress::{
-            controller::Config,
-            crd::{
-                TorIngressSpec, TorIngressSpecOnionBalance, TorIngressSpecOnionBalanceOnionKey,
-                TorIngressSpecOnionService, TorIngressSpecOnionServicePort,
-            },
+        controllers::tor_ingress::crd::{
+            TorIngressSpec, TorIngressSpecOnionBalance, TorIngressSpecOnionBalanceOnionKey,
+            TorIngressSpecOnionService, TorIngressSpecOnionServicePort,
         },
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
@@ -423,7 +378,7 @@ mod tests {
     fn context(client: kube::Client) -> Arc<Context> {
         Arc::new(Context::new(
             client,
-            Config {},
+            (),
             Metrics::new(&SdkMeterProvider::default()),
         ))
     }

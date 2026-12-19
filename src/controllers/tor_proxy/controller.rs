@@ -8,12 +8,12 @@ use k8s_openapi::api::{
 };
 use kube::{
     Client,
-    runtime::{Controller, events::Recorder, watcher::Config as WatcherConfig},
+    runtime::{Controller, watcher::Config as WatcherConfig},
 };
 
 use super::{crd::TorProxy, reconciler::reconciler};
 use crate::{
-    kubernetes::{self, ErrorBackoff, ImageConfig, error_policy, owned_watcher_config},
+    kubernetes::{Context, ImageConfig, error_policy, owned_watcher_config},
     telemetry::metrics::Metrics,
 };
 
@@ -59,34 +59,4 @@ pub async fn run_controller(client: Client, config: Config, metrics: Metrics) {
         )
         .for_each(|_| async {})
         .await;
-}
-
-pub(super) struct Context {
-    pub(super) client: Client,
-    pub(super) config: Config,
-    pub(super) error_backoff: ErrorBackoff,
-    pub(super) metrics: Metrics,
-    pub(super) recorder: Recorder,
-}
-
-impl Context {
-    pub(super) fn new(client: Client, config: Config, metrics: Metrics) -> Self {
-        Self {
-            client: client.clone(),
-            config,
-            error_backoff: ErrorBackoff::default(),
-            metrics,
-            recorder: Recorder::new(client, "tor-operator".into()),
-        }
-    }
-}
-
-impl kubernetes::Context for Context {
-    fn error_backoff(&self) -> &ErrorBackoff {
-        &self.error_backoff
-    }
-
-    fn metrics(&self) -> &Metrics {
-        &self.metrics
-    }
 }

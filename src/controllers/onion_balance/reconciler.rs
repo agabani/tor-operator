@@ -10,7 +10,7 @@ use kube::{
 };
 
 use super::{
-    controller::{Config, Context},
+    controller::Config,
     crd::{MAX_ONION_SERVICES, OnionBalance, OnionBalanceStatus},
     generate::{generate_config_map, generate_config_yaml, generate_deployment, generate_torrc},
     state::{Applied, State},
@@ -19,18 +19,17 @@ use crate::{
     Error, Result,
     controllers::onion_key::{OnionKey, onion_key_outcome},
     kubernetes::{
-        Annotations, Api, ConditionsExt, Failure, Labels, Object, Problem, ReadyEvent,
+        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, Problem, ReadyEvent,
         Resource as KubernetesResource, SelectorLabels, publish_event,
     },
     tor::{ConfigYaml, Torrc},
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "applies every child in sequence; kept flat on purpose"
-)]
 #[tracing::instrument(skip_all)]
-pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> Result<Action> {
+pub(super) async fn reconciler(
+    object: Arc<OnionBalance>,
+    ctx: Arc<Context<Config>>,
+) -> Result<Action> {
     let _timer = ctx
         .metrics
         .count_and_measure(OnionBalance::APP_KUBERNETES_IO_COMPONENT_VALUE);
@@ -53,14 +52,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
         }
 
         // OnionKey
-        let onion_key = reconcile_onion_key(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
-            &object,
-        )
-        .await?;
+        let onion_key = reconcile_onion_key(&ctx.api(namespace), &object).await?;
 
         let deployment = if let Ok(onion_key) = &onion_key
             && let Ok(torrc) = &torrc
@@ -72,10 +64,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
 
             // ConfigMap
             reconcile_config_map(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
@@ -86,10 +75,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
 
             // Deployment
             reconcile_deployment(
-                &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                    ctx.metrics.clone(),
-                ),
+                &ctx.api(namespace),
                 &ctx.config,
                 &object,
                 &annotations,
@@ -99,15 +85,12 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
             )
             .await?
         } else {
-            Api::<Deployment>::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            )
-            .get_opt(object.deployment_name())
-            .await
-            .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
-            .ok()
-            .flatten()
+            ctx.api::<Deployment>(namespace)
+                .get_opt(object.deployment_name())
+                .await
+                .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
+                .ok()
+                .flatten()
         };
 
         Ok(Applied {
@@ -139,16 +122,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
     });
 
     if !reported {
-        reconcile_onion_balance(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
-            &ctx.recorder,
-            &object,
-            &state,
-        )
-        .await?;
+        reconcile_onion_balance(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
     if let Err(failure) = state.applied {
@@ -319,7 +293,7 @@ mod tests {
         }
     }
 
-    fn context(client: kube::Client) -> Arc<Context> {
+    fn context(client: kube::Client) -> Arc<Context<Config>> {
         let image = || ImageConfig {
             pull_policy: "IfNotPresent".into(),
             uri: "example.com/image:latest".into(),

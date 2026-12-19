@@ -7,7 +7,6 @@ use kube::{
 };
 
 use super::{
-    controller::Context,
     crd::{OnionKey, OnionKeyStatus},
     error::SecretError,
     event::KeyEvent,
@@ -17,7 +16,7 @@ use super::{
 use crate::{
     Result,
     kubernetes::{
-        Annotations, Api, ConditionsExt, Failure, Labels, Object, ReadyEvent,
+        Annotations, Api, ConditionsExt, Context, Failure, Labels, Object, ReadyEvent,
         Resource as KubernetesResource, publish_event,
     },
     tor::Hostname,
@@ -38,10 +37,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     let applied: Result<_, Failure> = async {
         // Secret
         let hostname = reconcile_secret(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
+            &ctx.api(namespace),
             &ctx.recorder,
             &object,
             &annotations,
@@ -72,16 +68,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     });
 
     if !reported {
-        reconcile_onion_key(
-            &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
-                ctx.metrics.clone(),
-            ),
-            &ctx.recorder,
-            &object,
-            &state,
-        )
-        .await?;
+        reconcile_onion_key(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
     if let Err(failure) = state.hostname {
@@ -168,7 +155,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, controller::Config},
+        controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret},
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };
@@ -183,7 +170,7 @@ mod tests {
     fn context(client: kube::Client) -> Arc<Context> {
         Arc::new(Context::new(
             client,
-            Config {},
+            (),
             Metrics::new(&SdkMeterProvider::default()),
         ))
     }

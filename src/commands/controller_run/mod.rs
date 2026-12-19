@@ -160,8 +160,6 @@ pub async fn run(
         },
     };
 
-    let onion_key_config = onion_key::Config {};
-
     let onion_service_config = onion_service::Config {
         tor_image: ImageConfig {
             pull_policy: args.tor_image_pull_policy.into(),
@@ -172,8 +170,6 @@ pub async fn run(
             uri: args.tor_operator_image_uri(),
         },
     };
-
-    let tor_ingress_config = tor_ingress::Config {};
 
     let tor_proxy_config = tor_proxy::Config {
         tor_image: ImageConfig {
@@ -191,9 +187,9 @@ pub async fn run(
     tokio::select! {
         result = http_server::run(addr) => { result?; },
         () = onion_balance::run_controller(client.clone(), onion_balance_config, metrics.clone()) => {},
-        () = onion_key::run_controller(client.clone(), onion_key_config, metrics.clone()) => {},
-        () = onion_service::run_controller(client.clone(),onion_service_config, metrics.clone()) => {},
-        () = tor_ingress::run_controller(client.clone(), tor_ingress_config, metrics.clone()) => {},
+        () = onion_key::run_controller(client.clone(), metrics.clone()) => {},
+        () = onion_service::run_controller(client.clone(), onion_service_config, metrics.clone()) => {},
+        () = tor_ingress::run_controller(client.clone(), metrics.clone()) => {},
         () = tor_proxy::run_controller(client.clone(), tor_proxy_config, metrics.clone()) => {},
     }
 
