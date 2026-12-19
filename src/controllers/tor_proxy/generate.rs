@@ -149,6 +149,9 @@ pub(super) fn generate_deployment(
                 }),
                 spec: Some(PodSpec {
                     affinity: object.deployment().affinity.clone(),
+                    automount_service_account_token: Some(
+                        object.deployment().automount_service_account_token(),
+                    ),
                     containers: generate_deployment_containers(object, config),
                     image_pull_secrets: object.deployment().image_pull_secrets.clone(),
                     init_containers: Some(tor_operator_init_containers(

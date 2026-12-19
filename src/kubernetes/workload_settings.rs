@@ -41,6 +41,11 @@ pub struct DeploymentSettings {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
+    /// Whether the pods mount a token of their namespace's default service account, for your own containers to call the Kubernetes API.
+    ///
+    /// Default: false
+    pub automount_service_account_token: Option<bool>,
+
     /// Containers of the Deployment.
     pub containers: Option<Vec<Container>>,
 
@@ -79,9 +84,35 @@ impl Default for &DeploymentSettings {
 }
 
 impl DeploymentSettings {
+    /// Whether the pod mounts a service account token, which the operator's containers never use.
+    #[must_use]
+    pub fn automount_service_account_token(&self) -> bool {
+        self.automount_service_account_token.unwrap_or(false)
+    }
+
     /// The pod's security context, with the operator's defaults filled in.
     #[must_use]
     pub fn pod_security_context(&self) -> PodSecurityContext {
         pod_security_context(self.security_context.clone().unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automount_service_account_token_set_returns_it() {
+        // Arrange
+        let settings = DeploymentSettings {
+            automount_service_account_token: Some(true),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = settings.automount_service_account_token();
+
+        // Assert
+        assert!(actual);
     }
 }

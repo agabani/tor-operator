@@ -80,7 +80,7 @@ Adds your own containers to each pod: here a container that can control tor over
 
 ### Deployment
 
-Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
 
 ```yaml
 # torproxy.yaml

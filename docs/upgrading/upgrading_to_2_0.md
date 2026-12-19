@@ -11,6 +11,7 @@ Every 1.x resource is still valid in 2.0. Check which changes affect you, prepar
 | [A ControlPort in the torrc template](#a-controlport-in-the-torrc-template) | Templates with a `ControlPort` and no password                           | Yes, except OnionBalance |
 | [The onionbalance ControlPort](#the-onionbalance-controlport-1270016666)    | Containers that use `127.0.0.1:6666` in OnionBalance pods                | No                       |
 | [Pod Security](#pod-security)                                               | Your containers that set a `securityContext` or escalate privileges      | Yes                      |
+| [Service account token](#service-account-token)                             | Your containers that call the Kubernetes API from the operator's pods    | No                       |
 | [Objects that already exist](#objects-that-already-exist)                   | New resources with the name of an object that something else created     | No                       |
 | [More than 10 OnionServices](#more-than-10-onionservices)                   | TorIngresses and OnionBalances with more than 10 OnionServices           | Yes                      |
 | [Image pull policies](#image-pull-policies)                                 | Installs that set an empty image pull policy                             | Yes                      |
@@ -292,6 +293,14 @@ spec:
 ```
 
 A TorIngress sets it in `spec.onionBalance.deployment` or `spec.onionService.deployment`.
+
+## Service account token
+
+**Who is affected:** your own containers in OnionBalance, OnionService, TorIngress and TorProxy pods that call the Kubernetes API with the pod's service account token.
+
+In 2.0, these pods no longer mount the token of their namespace's default service account, because `tor` and `onionbalance` don't use it.
+
+**What to do, after upgrading:** set `spec.deployment.automountServiceAccountToken: true`, or on a TorIngress, in `spec.onionBalance.deployment` or `spec.onionService.deployment`. 1.1 doesn't have this setting.
 
 ## Objects that already exist
 

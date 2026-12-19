@@ -47,9 +47,15 @@ pub(crate) fn assert_pod_consistent(
     }
 }
 
-/// Panics, naming the setting, unless the pod meets the `restricted` Pod Security Standard, and
-/// every container has a read-only root.
+/// Panics, naming the setting, unless the pod meets the `restricted` Pod Security Standard and
+/// mounts no service account token, and every container has a read-only root.
 pub(crate) fn assert_pod_hardened(pod: &PodSpec) {
+    assert_eq!(
+        pod.automount_service_account_token,
+        Some(false),
+        "automountServiceAccountToken"
+    );
+
     let context = pod.security_context.clone().unwrap_or_default();
     assert_eq!(context.run_as_non_root, Some(true), "runAsNonRoot");
     assert_eq!(
