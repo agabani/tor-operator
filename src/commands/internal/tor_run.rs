@@ -103,10 +103,7 @@ mod tests {
         let command_line = std::iter::once(TOR_OPERATOR_BINARY.to_string())
             .chain(args)
             .chain(["--tor-tmp-dir".to_string(), "/tmp/tor".to_string()]);
-        let InternalCommands::Tor(tor) = parse_internal(command_line) else {
-            panic!("not a tor command");
-        };
-        let TorCommands::Run(args) = tor.command else {
+        let InternalCommands::Tor(TorCommands::Run(args)) = parse_internal(command_line) else {
             panic!("not tor run");
         };
         args

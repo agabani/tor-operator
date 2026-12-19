@@ -294,10 +294,10 @@ mod tests {
             std::iter::once("tor-operator".to_string()).chain(container.args.into_iter().flatten());
 
         // Act
-        let InternalCommands::Binary(binary) = parse_internal(command_line) else {
-            panic!("not a binary command");
+        let InternalCommands::Binary(BinaryCommands::Copy(actual)) = parse_internal(command_line)
+        else {
+            panic!("not binary copy");
         };
-        let BinaryCommands::Copy(actual) = binary.command;
 
         // Assert
         assert_eq!(

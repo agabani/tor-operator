@@ -1,4 +1,4 @@
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::commands::{
     controller_run::ControllerRunArgs,
@@ -179,23 +179,20 @@ pub fn parse() -> CliArgs {
 #[derive(Subcommand, Debug)]
 pub enum CliCommands {
     /// Controller
-    Controller(ControllerArgs),
+    #[command(subcommand)]
+    Controller(ControllerCommands),
 
     /// Custom Resource Definition
-    Crd(CrdArgs),
+    #[command(subcommand)]
+    Crd(CrdCommands),
 
     /// Internal commands, for the operator's own pods and the Helm chart: they can change in any release
-    #[command(hide = true)]
-    Internal(InternalArgs),
+    #[command(hide = true, subcommand)]
+    Internal(InternalCommands),
 
     /// Onion Key
-    OnionKey(OnionKeyArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct BinaryArgs {
     #[command(subcommand)]
-    pub command: BinaryCommands,
+    OnionKey(OnionKeyCommands),
 }
 
 #[derive(Subcommand, Debug)]
@@ -204,22 +201,10 @@ pub enum BinaryCommands {
     Copy(BinaryCopyArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct ControllerArgs {
-    #[command(subcommand)]
-    pub command: ControllerCommands,
-}
-
 #[derive(Subcommand, Debug)]
 pub enum ControllerCommands {
     /// Run the Tor Operator
     Run(ControllerRunArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct CrdArgs {
-    #[command(subcommand)]
-    pub command: CrdCommands,
 }
 
 #[derive(Subcommand, Debug)]
@@ -228,49 +213,37 @@ pub enum CrdCommands {
     Generate(CrdGenerateArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct HttpArgs {
-    #[command(subcommand)]
-    pub command: HttpCommands,
-}
-
 #[derive(Subcommand, Debug)]
 pub enum HttpCommands {
     /// Wait until a URL answers with a 2xx status through a proxy, trying every 5 seconds
     Wait(HttpWaitArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct InternalArgs {
-    #[command(subcommand)]
-    pub command: InternalCommands,
-}
-
 #[derive(Subcommand, Debug)]
 pub enum InternalCommands {
     /// Binary
-    Binary(BinaryArgs),
+    #[command(subcommand)]
+    Binary(BinaryCommands),
 
     /// HTTP
-    Http(HttpArgs),
+    #[command(subcommand)]
+    Http(HttpCommands),
 
     /// Markdown
-    Markdown(MarkdownArgs),
+    #[command(subcommand)]
+    Markdown(MarkdownCommands),
 
     /// Onion Balance
-    Onionbalance(OnionbalanceArgs),
+    #[command(subcommand)]
+    Onionbalance(OnionbalanceCommands),
 
     /// Resource
-    Resource(ResourceArgs),
+    #[command(subcommand)]
+    Resource(ResourceCommands),
 
     /// Tor
-    Tor(TorArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct MarkdownArgs {
     #[command(subcommand)]
-    pub command: MarkdownCommands,
+    Tor(TorCommands),
 }
 
 #[derive(Subcommand, Debug)]
@@ -279,22 +252,10 @@ pub enum MarkdownCommands {
     Generate(MarkdownGenerateArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct OnionbalanceArgs {
-    #[command(subcommand)]
-    pub command: OnionbalanceCommands,
-}
-
 #[derive(Subcommand, Debug)]
 pub enum OnionbalanceCommands {
     /// Prepare Onion Balance's files and wait for tor, then replace this process with Onion Balance
     Run(OnionbalanceRunArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct OnionKeyArgs {
-    #[command(subcommand)]
-    pub command: OnionKeyCommands,
 }
 
 #[derive(Subcommand, Debug)]
@@ -303,22 +264,10 @@ pub enum OnionKeyCommands {
     Generate(OnionKeyGenerateArgs),
 }
 
-#[derive(Args, Debug)]
-pub struct ResourceArgs {
-    #[command(subcommand)]
-    pub command: ResourceCommands,
-}
-
 #[derive(Subcommand, Debug)]
 pub enum ResourceCommands {
     /// Wait until resources are Ready, checking every 5 seconds
     Wait(ResourceWaitArgs),
-}
-
-#[derive(Args, Debug)]
-pub struct TorArgs {
-    #[command(subcommand)]
-    pub command: TorCommands,
 }
 
 #[derive(Subcommand, Debug)]
@@ -338,10 +287,10 @@ pub enum TorCommands {
 pub(crate) fn parse_internal<T: Into<std::ffi::OsString> + Clone>(
     argv: impl IntoIterator<Item = T>,
 ) -> InternalCommands {
-    let CliCommands::Internal(internal) = CliArgs::try_parse_from(argv).unwrap().command else {
+    let CliCommands::Internal(command) = CliArgs::try_parse_from(argv).unwrap().command else {
         panic!("not an internal command");
     };
-    internal.command
+    command
 }
 
 #[cfg(test)]
