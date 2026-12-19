@@ -14,7 +14,7 @@ web-key   example.onion   false            True    Ready    5m
 
 ### Generate a Key
 
-Generate a key once, into a directory of its own:
+Generate the key into a new directory:
 
 ```shell
 mkdir web-key
@@ -30,7 +30,7 @@ Then import the key, as in [Import a Key](#import-a-key).
 
 ### Import a Key
 
-Put the key's `hostname`, `hs_ed25519_public_key` and `hs_ed25519_secret_key` files in a directory of their own. Create a Secret from the directory, and an OnionKey that refers to it:
+Create a Secret from a directory with only the key's three files, and an OnionKey that refers to it:
 
 ```shell
 kubectl create secret generic web-key --from-file=web-key/

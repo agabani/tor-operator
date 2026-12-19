@@ -12,6 +12,8 @@ web    example.onion   3          3           True    Ready    5m
 
 ## Examples
 
+Each one needs an OnionKey with the name it refers to, as in [Minimal](#minimal).
+
 ### Minimal
 
 Publishes `example:80` at a test address, from an OnionKey with `autoGenerate: true`. For an address you share, use [your own key](onionkey.md#generate-a-key).
@@ -31,11 +33,6 @@ Publishes `example:80` at a test address, from an OnionKey with `autoGenerate: t
 Runs a fixed number of OnionServices, instead of the default 3.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_replica/onionkey.yaml}}
-```
-
-```yaml
 # toringress.yaml
 {{#include ../../example/templates/toringress_replica/toringress.yaml}}
 ```
@@ -45,11 +42,6 @@ Runs a fixed number of OnionServices, instead of the default 3.
 Scales the OnionServices with a HorizontalPodAutoscaler that the operator creates. Unless you set `metrics`, it keeps CPU use at 80% of the `tor` container's CPU request, so set one. The cluster needs a metrics server.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_hpa/onionkey.yaml}}
-```
-
-```yaml
 # toringress.yaml
 {{#include ../../example/templates/toringress_hpa/toringress.yaml}}
 ```
@@ -57,11 +49,6 @@ Scales the OnionServices with a HorizontalPodAutoscaler that the operator create
 ### HorizontalPodAutoscaler (External)
 
 Scales the OnionServices with a HorizontalPodAutoscaler that you manage.
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_hpa_external/onionkey.yaml}}
-```
 
 ```yaml
 # toringress.yaml
@@ -78,11 +65,6 @@ Scales the OnionServices with a HorizontalPodAutoscaler that you manage.
 Sets the resources of the operator's containers.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_resources/onionkey.yaml}}
-```
-
-```yaml
 # toringress.yaml
 {{#include ../../example/templates/toringress_resources/toringress.yaml}}
 ```
@@ -90,11 +72,6 @@ Sets the resources of the operator's containers.
 ### Containers
 
 Adds your own containers to each pod: here a container that can control tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share.
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_containers/onionkey.yaml}}
-```
 
 ```yaml
 # toringress.yaml
@@ -106,66 +83,33 @@ Adds your own containers to each pod: here a container that can control tor over
 Sets the pods' `securityContext` in the Deployments that the operator creates, for the OnionBalance and the OnionServices. Each `deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_deployment/onionkey.yaml}}
-```
-
-```yaml
 # toringress.yaml
 {{#include ../../example/templates/toringress_deployment/toringress.yaml}}
 ```
 
 ### Annotations, Labels and Names
 
-Sets your own annotations, labels and names on the resources that the operator creates.
+Sets your own annotations, labels and names on the resources that the operator creates. Each OnionService has its own resources, so those take a `namePrefix`.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_aln/onionkey.yaml}}
+spec:
+  onionBalance:
+    deployment:
+      annotations:
+        example.com/team: web
+      labels:
+        example.com/tier: edge
+      name: web-balancer
+  onionService:
+    deployment:
+      namePrefix: web-instance
 ```
 
-```yaml
-# toringress.yaml
-{{#include ../../example/templates/toringress_aln/toringress.yaml}}
-```
+[This example](https://github.com/agabani/tor-operator/blob/main/example/templates/toringress_aln/toringress.yaml) shows every place they can be set.
 
 ### Torrc
 
-Adds your own tor options before the generated ones. See [Torrc](../templating/torrc.md).
-
-```yaml
-# configmap.yaml
-{{#include ../../example/templates/toringress_torrc/configmap.yaml}}
-```
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_torrc/onionkey.yaml}}
-```
-
-```yaml
-# toringress.yaml
-{{#include ../../example/templates/toringress_torrc/toringress.yaml}}
-```
-
-### Torrc (Placeholder)
-
-Places your own tor options around the generated ones. See [Torrc](../templating/torrc.md).
-
-```yaml
-# configmap.yaml
-{{#include ../../example/templates/toringress_torrc_placeholder/configmap.yaml}}
-```
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/toringress_torrc_placeholder/onionkey.yaml}}
-```
-
-```yaml
-# toringress.yaml
-{{#include ../../example/templates/toringress_torrc_placeholder/toringress.yaml}}
-```
+Adds your own tor options to every pod: set `spec.onionBalance.torrc` and `spec.onionService.torrc`, as in [Torrc](../templating/torrc.md).
 
 ## Scaling
 
