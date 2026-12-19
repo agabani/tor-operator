@@ -36,7 +36,7 @@ enum Next {
 async fn main() -> ExitCode {
     let cli = parse();
 
-    let provider = match otel::Provider::new(&cli) {
+    let provider = match otel::Provider::new(&cli.otel) {
         Ok(provider) => provider,
         Err(error) => return failure(&error),
     };
