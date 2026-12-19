@@ -83,6 +83,14 @@ pub(crate) const TOR_OPERATOR_VOLUME: &str = "opt-tor-operator";
 /// The volume the `tor` container writes to, at its `TOR_TMP_DIR`.
 pub(crate) const TOR_TMP_VOLUME: &str = "tmp-tor";
 
+/// The `sizeLimit` of [`TOR_TMP_VOLUME`]: tor's data directory settles around 10 MB and briefly
+/// doubles when tor rewrites its caches.
+pub(crate) const TOR_TMP_SIZE_LIMIT: &str = "256Mi";
+
+/// The `sizeLimit` of the other `emptyDir` volumes, which hold the operator's binary or a few
+/// small files.
+pub(crate) const VOLUME_SIZE_LIMIT: &str = "64Mi";
+
 /// The environment variable that tells a container where tor's control port is.
 pub(crate) const TOR_CONTROL_PORT_ENV: &str = "TOR_CONTROL_PORT";
 

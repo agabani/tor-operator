@@ -10,7 +10,7 @@ use super::pod_layout::TOR_TMP_DIR_ENV;
 /// Panics, naming the mismatch, unless every volume the pod mounts exists, every
 /// key it projects from `config_maps` or `secrets` exists, and every absolute
 /// path a container is given is in one of its mounts and, in a projected
-/// volume, names a projected file. A container with a read-only root must have
+/// volume, names a projected file. Every `emptyDir` must have a `sizeLimit`. A container with a read-only root must have
 /// a writable volume at each path it writes to.
 pub(crate) fn assert_pod_consistent(
     pod: &PodSpec,
@@ -20,6 +20,14 @@ pub(crate) fn assert_pod_consistent(
     let volumes = pod.volumes.as_deref().unwrap_or_default();
     for volume in volumes {
         assert_volume_keys_exist(volume, config_maps, secrets);
+        assert!(
+            volume
+                .empty_dir
+                .as_ref()
+                .is_none_or(|f| f.size_limit.is_some()),
+            "volume {:?} is an emptyDir without a sizeLimit",
+            volume.name,
+        );
     }
 
     let containers = pod

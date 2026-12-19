@@ -21,7 +21,8 @@ use crate::{
             ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_TMP_VOLUME,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
             TMP_HIDDEN_SERVICE_DIR, TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT,
-            TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME, TORRC_KEY, tmp_path,
+            TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT,
+            tmp_path,
         },
         read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
         tor_operator_init_containers, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
@@ -233,16 +234,19 @@ pub(super) fn generate_deployment_volumes(
         object.config_map_name().into(),
         &[TORRC_KEY],
     );
-    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
-    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
-    empty_dir_volume(&mut volumes, ONIONBALANCE_TMP_VOLUME);
-    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME);
+    empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, RUN_TOR_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, ONIONBALANCE_TMP_VOLUME, VOLUME_SIZE_LIMIT);
+    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME, TOR_TMP_SIZE_LIMIT);
     volumes
 }
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount};
+    use k8s_openapi::{
+        api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount},
+        apimachinery::pkg::api::resource::Quantity,
+    };
 
     use super::*;
     use crate::{
@@ -565,7 +569,10 @@ SafeLogging 1
         assert_eq!(
             actual,
             Some(&Volume {
-                empty_dir: Some(EmptyDirVolumeSource::default()),
+                empty_dir: Some(EmptyDirVolumeSource {
+                    size_limit: Some(Quantity("64Mi".to_string())),
+                    ..Default::default()
+                }),
                 name: "run-tor".into(),
                 ..Default::default()
             })

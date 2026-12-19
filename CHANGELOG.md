@@ -38,6 +38,7 @@
 
 ### Changed
 
+- `emptyDir` volumes have a `sizeLimit`, 256Mi for tor's `TOR_TMP_DIR` and 64Mi for the others, unless a volume of the same name in `spec.deployment.volumes` sets its own, so a runaway tor evicts its pod instead of filling the node's disk. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `tor` and `onionbalance` containers start with the operator's binary instead of `/bin/bash`, so your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Tor and Onion Balance images are based on distroless images instead of Ubuntu, so they have no shell, and Onion Balance runs on Python 3.13 instead of 3.14. (Tor and Onion Balance images)
 - Status updates when a referenced OnionKey or Secret changes. (OnionBalance, OnionKey, OnionService)
