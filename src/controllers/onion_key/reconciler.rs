@@ -93,11 +93,10 @@ async fn reconcile_secret(
 
     let secret = api.get_opt(object.secret_name()).await.map_err(failed)?;
 
-    let (hostname, change) =
-        match generate_secret(object, secret.as_ref(), annotations, labels).map_err(failed)? {
-            Ok(result) => result,
-            Err(error) => return Ok(Err(error)),
-        };
+    let (hostname, change) = match generate_secret(object, secret.as_ref(), annotations, labels) {
+        Ok(result) => result,
+        Err(error) => return Ok(Err(error)),
+    };
 
     let (secret, cause) = match change {
         Some(SecretChange::Generated(secret, cause)) => (secret, Some(cause)),

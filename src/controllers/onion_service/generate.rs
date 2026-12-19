@@ -9,11 +9,10 @@ use k8s_openapi::{
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
 };
-use kube::{Resource, core::ObjectMeta};
+use kube::core::ObjectMeta;
 
 use super::{controller::Config, crd::OnionService};
 use crate::{
-    Error, Result,
     commands::internal::tor_run,
     controllers::onion_key::OnionKey,
     kubernetes::{
@@ -24,8 +23,7 @@ use crate::{
             TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT,
             TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        secret_volume, secure_containers, tor_container, tor_operator_init_containers,
-        volume_mount,
+        secret_volume, secure_containers, tor_container, volume_mount,
     },
     tor::{HIDDEN_SERVICE_FILES, OBConfig, Torrc, TorrcTemplateError},
 };
@@ -59,27 +57,12 @@ pub(super) fn generate_config_map(
     labels: &Labels,
     ob_config: Option<&OBConfig>,
     torrc: &Torrc,
-) -> Result<ConfigMap> {
-    Ok(ConfigMap {
+) -> ConfigMap {
+    ConfigMap {
         metadata: ObjectMeta {
             name: Some(object.config_map_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.config_map().annotations.as_ref())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.config_map().labels.as_ref())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.config_map().annotations.as_ref())),
+            labels: Some(labels.merged_with(object.config_map().labels.as_ref())),
             ..Default::default()
         },
         data: Some({
@@ -90,14 +73,14 @@ pub(super) fn generate_config_map(
             data
         }),
         ..Default::default()
-    })
+    }
 }
 
 /// How long the tor container keeps serving after its pod is told to stop.
-pub(super) const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
+const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
 
 /// How long tor gets to stop after its drain.
-pub(super) const TOR_CONTAINER_STOP_SECONDS: i64 = 30;
+const TOR_CONTAINER_STOP_SECONDS: i64 = 30;
 
 /// Keeps tor serving after the pod is told to stop, so requests in flight can
 /// finish while the `OnionBalance` publishes a descriptor without it.
@@ -117,27 +100,12 @@ pub(super) fn generate_deployment(
     labels: &Labels,
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
-) -> Result<Deployment> {
-    Ok(Deployment {
+) -> Deployment {
+    Deployment {
         metadata: ObjectMeta {
             name: Some(object.deployment_name().into()),
-            annotations: Some(
-                annotations
-                    .clone()
-                    .append_reverse(object.deployment().annotations.as_ref())
-                    .into(),
-            ),
-            labels: Some(
-                labels
-                    .clone()
-                    .append_reverse(object.deployment().labels.as_ref())
-                    .into(),
-            ),
-            owner_references: Some(vec![
-                object
-                    .controller_owner_ref(&())
-                    .ok_or(Error::MissingObjectKey("uid"))?,
-            ]),
+            annotations: Some(annotations.merged_with(object.deployment().annotations.as_ref())),
+            labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
@@ -150,47 +118,26 @@ pub(super) fn generate_deployment(
             template: PodTemplateSpec {
                 metadata: Some(ObjectMeta {
                     annotations: Some(
-                        annotations
-                            .clone()
-                            .append_reverse(object.deployment().annotations.as_ref())
-                            .into(),
+                        annotations.merged_with(object.deployment().annotations.as_ref()),
                     ),
-                    labels: Some(
-                        labels
-                            .clone()
-                            .append_reverse(object.deployment().labels.as_ref())
-                            .into(),
-                    ),
+                    labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
-                    affinity: object.deployment().affinity.clone(),
-                    automount_service_account_token: Some(
-                        object.deployment().automount_service_account_token(),
-                    ),
-                    containers: generate_deployment_containers(object, config),
-                    image_pull_secrets: object.deployment().image_pull_secrets.clone(),
-                    init_containers: Some(tor_operator_init_containers(
-                        object.deployment(),
-                        &config.tor_operator_image,
-                    )),
-                    node_selector: object.deployment().node_selector.clone(),
-                    security_context: Some(object.deployment().pod_security_context()),
                     termination_grace_period_seconds: object
-                        .deployment_termination_grace_period_seconds(),
-                    tolerations: object.deployment().tolerations.clone(),
-                    topology_spread_constraints: object
-                        .deployment()
-                        .topology_spread_constraints
-                        .clone(),
-                    volumes: Some(generate_deployment_volumes(object, onion_key)),
-                    ..Default::default()
+                        .onion_balanced()
+                        .then_some(TOR_CONTAINER_DRAIN_SECONDS + TOR_CONTAINER_STOP_SECONDS),
+                    ..object.deployment().pod_spec(
+                        generate_deployment_containers(object, config),
+                        &config.tor_operator_image,
+                        generate_deployment_volumes(object, onion_key),
+                    )
                 }),
             },
             ..Default::default()
         }),
         ..Default::default()
-    })
+    }
 }
 
 fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec<Container> {
@@ -558,8 +505,7 @@ HiddenServicePort 443 example:443",
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         let pod = actual.spec.unwrap().template.spec.unwrap();
@@ -595,8 +541,7 @@ HiddenServicePort 443 example:443",
             &Labels::default(),
             generate_ob_config(object).as_ref(),
             &generate_torrc(object).unwrap(),
-        )
-        .unwrap();
+        );
         let secret = generated_secret(onion_key);
 
         // Act
@@ -607,8 +552,7 @@ HiddenServicePort 443 example:443",
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_consistent(
@@ -644,8 +588,7 @@ HiddenServicePort 443 example:443",
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
@@ -682,8 +625,7 @@ HiddenServicePort 443 example:443",
             &Labels::default(),
             generate_ob_config(object).as_ref(),
             &generate_torrc(object).unwrap(),
-        )
-        .unwrap();
+        );
         let secret = generated_secret(onion_key);
 
         // Act
@@ -694,8 +636,7 @@ HiddenServicePort 443 example:443",
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
-        )
-        .unwrap();
+        );
 
         // Assert
         assert_pod_consistent(
@@ -703,5 +644,46 @@ HiddenServicePort 443 example:443",
             &[&config_map],
             &[&secret],
         );
+    }
+
+    #[test]
+    fn generate_deployment_onion_balanced_returns_time_to_drain_and_stop() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            namespace: Some("n".into()),
+            uid: Some("u".into()),
+            ..Default::default()
+        };
+        let object = &OnionService {
+            metadata: metadata.clone(),
+            spec: OnionServiceSpec {
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: Hostname::new("balance.onion".into()),
+                    },
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        );
+
+        // Assert
+        let pod = actual.spec.unwrap().template.spec.unwrap();
+        assert_eq!(pod.termination_grace_period_seconds, Some(150));
     }
 }

@@ -6,7 +6,6 @@ use kube::{CustomResource, CustomResourceExt};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::generate::{TOR_CONTAINER_DRAIN_SECONDS, TOR_CONTAINER_STOP_SECONDS};
 use crate::{
     kubernetes::{
         ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource,
@@ -197,13 +196,6 @@ impl OnionService {
             .map_or_else(|| self.default_name(), Into::into)
     }
 
-    /// Long enough for the tor container's drain, and then for tor to stop.
-    #[must_use]
-    pub fn deployment_termination_grace_period_seconds(&self) -> Option<i64> {
-        self.onion_balanced()
-            .then_some(TOR_CONTAINER_DRAIN_SECONDS + TOR_CONTAINER_STOP_SECONDS)
-    }
-
     #[must_use]
     pub fn onion_balanced(&self) -> bool {
         self.spec.onion_balance.is_some()
@@ -285,44 +277,4 @@ impl Subset for OnionServiceSpec {
 #[must_use]
 pub fn generate_custom_resource_definition() -> CustomResourceDefinition {
     OnionService::crd()
-}
-
-#[cfg(test)]
-mod tests {
-
-    use super::*;
-
-    #[test]
-    fn deployment_termination_grace_period_seconds_default_returns_none() {
-        // Arrange
-        let object = &OnionService::default();
-
-        // Act
-        let actual = object.deployment_termination_grace_period_seconds();
-
-        // Assert
-        assert_eq!(actual, None);
-    }
-
-    #[test]
-    fn deployment_termination_grace_period_seconds_onion_balanced_returns_drain_and_stop() {
-        // Arrange
-        let object = &OnionService {
-            spec: OnionServiceSpec {
-                onion_balance: Some(OnionServiceSpecOnionBalance {
-                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: Hostname::new("hostname.onion".into()),
-                    },
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let actual = object.deployment_termination_grace_period_seconds();
-
-        // Assert
-        assert_eq!(actual, Some(150));
-    }
 }

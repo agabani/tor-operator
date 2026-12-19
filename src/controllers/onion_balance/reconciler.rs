@@ -157,8 +157,7 @@ async fn reconcile_config_map(
     config_yaml: &ConfigYaml,
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
-    let config_map =
-        generate_config_map(object, annotations, labels, torrc, config_yaml).map_err(failed)?;
+    let config_map = generate_config_map(object, annotations, labels, torrc, config_yaml);
     api.sync(object, [((), config_map)].into())
         .await
         .map_err(failed)?;
@@ -182,8 +181,7 @@ async fn reconcile_deployment(
         labels,
         selector_labels,
         onion_key,
-    )
-    .map_err(failed)?;
+    );
     let mut deployments = api
         .sync(object, [((), deployment)].into())
         .await

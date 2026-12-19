@@ -151,7 +151,7 @@ async fn reconcile_config_map(
     torrc: &Torrc,
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
-    let config_map = generate_config_map(object, annotations, labels, torrc).map_err(failed)?;
+    let config_map = generate_config_map(object, annotations, labels, torrc);
     api.sync(object, [((), config_map)].into())
         .await
         .map_err(failed)?;
@@ -167,8 +167,7 @@ async fn reconcile_deployment(
     selector_labels: &SelectorLabels,
 ) -> Result<Option<Deployment>, Failure> {
     let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
-    let deployment = generate_deployment(object, config, annotations, labels, selector_labels)
-        .map_err(failed)?;
+    let deployment = generate_deployment(object, config, annotations, labels, selector_labels);
     let mut deployments = api
         .sync(object, [((), deployment)].into())
         .await
@@ -211,7 +210,7 @@ async fn reconcile_service(
     selector_labels: &SelectorLabels,
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("Service", object.service_name(), error);
-    let service = generate_service(object, annotations, labels, selector_labels).map_err(failed)?;
+    let service = generate_service(object, annotations, labels, selector_labels);
     api.sync(object, [((), service)].into())
         .await
         .map_err(failed)?;

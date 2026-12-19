@@ -3,14 +3,14 @@ use std::{borrow::Cow, collections::BTreeMap};
 use super::Annotation;
 
 #[derive(Default, Clone)]
-pub struct Annotations(BTreeMap<String, String>);
+pub(crate) struct Annotations(BTreeMap<String, String>);
 
 impl Annotations {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(BTreeMap::new())
     }
 
-    pub fn add<'a, A>(mut self, annotation: &'a A) -> Self
+    pub(crate) fn add<'a, A>(mut self, annotation: &'a A) -> Self
     where
         A: Annotation<'a>,
         &'a A: 'a + Into<Cow<'a, str>>,
@@ -20,7 +20,7 @@ impl Annotations {
         self
     }
 
-    pub fn add_opt<'a, A>(mut self, annotation: Option<&'a A>) -> Self
+    pub(crate) fn add_opt<'a, A>(mut self, annotation: Option<&'a A>) -> Self
     where
         A: Annotation<'a>,
         &'a A: 'a + Into<Cow<'a, str>>,
@@ -31,18 +31,37 @@ impl Annotations {
         self
     }
 
-    /// Adds the entries of `other` that this does not already have.
+    /// These annotations, plus the entries of `extra` whose keys they don't have.
     #[must_use]
-    pub fn append_reverse(mut self, other: Option<&BTreeMap<String, String>>) -> Self {
-        for (key, value) in other.into_iter().flatten() {
-            self.0.entry(key.clone()).or_insert_with(|| value.clone());
-        }
-        self
+    pub(crate) fn merged_with(
+        &self,
+        extra: Option<&BTreeMap<String, String>>,
+    ) -> BTreeMap<String, String> {
+        let mut merged = extra.cloned().unwrap_or_default();
+        merged.extend(self.0.clone());
+        merged
     }
 }
 
-impl From<Annotations> for BTreeMap<String, String> {
-    fn from(value: Annotations) -> Self {
-        value.0
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tor::Hostname;
+
+    #[test]
+    fn merged_with_same_key_returns_operators_value() {
+        // Arrange
+        let annotations = Annotations::new().add(&Hostname::new("web.onion".into()));
+        let expected = annotations.merged_with(None);
+        let extra = expected
+            .keys()
+            .map(|key| (key.clone(), "user".into()))
+            .collect();
+
+        // Act
+        let actual = annotations.merged_with(Some(&extra));
+
+        // Assert
+        assert_eq!(actual, expected);
     }
 }
