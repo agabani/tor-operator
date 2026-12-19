@@ -19,11 +19,11 @@ use crate::{
     kubernetes::{
         Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod::layout::{
-            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, RUN_TOR_MOUNT,
-            RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
+            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
+            RUN_TOR_MOUNT, RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
             TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        secure_containers, tor_container, vec_get_or_insert, volume_mount,
+        secure_containers, tor_container, tor_metrics_container, vec_get_or_insert, volume_mount,
     },
     tor::{Torrc, TorrcTemplateError},
 };
@@ -54,6 +54,9 @@ pub(super) fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateEr
     } else {
         torrc.socks_port(&format!("0.0.0.0:{SOCKS_PORT}"))
     };
+    if object.metrics_enabled() {
+        torrc = torrc.default_metrics_port(METRICS_ADDRESS);
+    }
     torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
@@ -147,6 +150,13 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
+
+    tor_metrics_container(
+        &mut containers,
+        &config.tor_operator_image,
+        object,
+        object.metrics_enabled(),
+    );
 
     secure_containers(&mut containers);
     containers
@@ -244,8 +254,8 @@ mod tests {
             TorProxySpecService, TorProxySpecServicePort, TorProxySpecServicePortProtocol,
         },
         kubernetes::{
-            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig, TorrcSettings,
-            TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
+            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig, MetricsSettings,
+            TorrcSettings, TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
         },
     };
 
@@ -260,6 +270,27 @@ mod tests {
                 uri: "tor-operator:tag".into(),
             },
         }
+    }
+
+    #[test]
+    fn generate_deployment_containers_metrics_returns_tor_metrics() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        assert_eq!(
+            actual.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["tor", "tor-metrics"]
+        );
     }
 
     #[test]
@@ -585,6 +616,33 @@ CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
 HTTPTunnelPort 0.0.0.0:1080
 SocksPort 0"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_metrics_returns_metrics_port() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+MetricsPort 127.0.0.1:9035
+MetricsPortPolicy accept 127.0.0.1"
         );
     }
 

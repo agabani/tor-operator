@@ -1,0 +1,23 @@
+apiVersion: tor.agabani.co.uk/v1
+kind: TorProxy
+metadata:
+  name: tor-proxy-example-metrics
+spec:
+  deployment:
+    containers:
+      - name: tor-metrics
+        env:
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-collector.observability:4317
+          - name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: grpc
+  metrics:
+    enabled: true
+  service:
+    ports:
+      - name: http-tunnel
+        port: 1080
+        protocol: HTTP_TUNNEL
+      - name: socks
+        port: 9050
+        protocol: SOCKS

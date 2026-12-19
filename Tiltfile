@@ -11,6 +11,7 @@ k8s_yaml('.kubernetes/metrics-server/metrics-server.yaml')
 # HyperDX
 # =============================================================================
 namespace_create('hyperdx')
+namespace_create('observability')
 
 k8s_yaml('.kubernetes/hyperdx/hyperdx.yaml')
 

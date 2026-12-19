@@ -35,6 +35,7 @@
 - [Health Checks](operations/health_checks.md)
 - [Logs](operations/logs.md)
 - [OpenTelemetry](operations/opentelemetry.md)
+- [Tor Metrics](operations/tor_metrics.md)
 
 # Upgrade
 

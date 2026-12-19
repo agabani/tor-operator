@@ -931,8 +931,8 @@ spec:
                     type: boolean
                   containers:
                     description: >-
-                      Your own containers. One named `tor` or `onionbalance` changes the operator's
-                      container of that name.
+                      Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes
+                      the operator's container of that name.
                     items:
                       description: A single application container that you want to run within a pod.
                       properties:
@@ -5168,6 +5168,18 @@ spec:
                       type: object
                     nullable: true
                     type: array
+                type: object
+              metrics:
+                description: Tor's own metrics.
+                nullable: true
+                properties:
+                  enabled:
+                    default: false
+                    description: |-
+                      Whether a `tor-metrics` container sends tor's metrics to an OpenTelemetry collector. More info: <https://agabani.github.io/tor-operator/docs/operations/tor_metrics.html>
+
+                      Default: false
+                    type: boolean
                 type: object
               onionKey:
                 description: The `OnionKey` of the address to publish.

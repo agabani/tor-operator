@@ -1,7 +1,9 @@
 use std::net::SocketAddr;
 
 use axum::{Router, routing::get};
-use tokio::{net::TcpListener, signal};
+use tokio::net::TcpListener;
+
+use crate::commands::shutdown_signal::shutdown_signal;
 
 /// # Errors
 ///
@@ -25,27 +27,3 @@ pub(super) async fn run(addr: SocketAddr) -> std::io::Result<()> {
 }
 
 async fn handler() {}
-
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        signal::ctrl_c()
-            .await
-            .expect("failed to install Ctrl+C handler");
-    };
-
-    #[cfg(unix)]
-    let terminate = async {
-        signal::unix::signal(signal::unix::SignalKind::terminate())
-            .expect("failed to install signal handler")
-            .recv()
-            .await;
-    };
-
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        () = ctrl_c => {},
-        () = terminate => {},
-    }
-}

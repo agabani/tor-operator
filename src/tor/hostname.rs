@@ -22,6 +22,12 @@ impl Hostname {
     }
 }
 
+/// Whether an onion address is anywhere in `text`, with or without its `.onion`.
+pub(crate) fn contains_onion_address(text: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphabetic() && !('2'..='7').contains(&c))
+        .any(|word| word.len() >= ONION_DOMAIN_LENGTH)
+}
+
 impl Annotation for Hostname {
     const NAME: &'static str = "hostname";
 }

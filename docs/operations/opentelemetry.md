@@ -1,5 +1,7 @@
 # OpenTelemetry
 
+This page is about the operator itself. For the tor that it runs in each pod, see [Tor Metrics](tor_metrics.md).
+
 The operator exports no telemetry until you choose exporters. To send logs, metrics and traces to an OpenTelemetry collector, set the [Helm values](../installation/helm.md#values):
 
 ```yaml

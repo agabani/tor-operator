@@ -55,7 +55,7 @@ pub struct DeploymentSettings {
     /// Default: false
     pub automount_service_account_token: Option<bool>,
 
-    /// Your own containers. One named `tor` or `onionbalance` changes the operator's container of that name.
+    /// Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes the operator's container of that name.
     pub containers: Option<Vec<Container>>,
 
     /// `ImagePullSecrets` is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this `PodSpec`. If specified, these secrets will be passed to individual puller implementations for them to use. More info: <https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod>
@@ -164,6 +164,17 @@ impl HorizontalPodAutoscalerSettings {
             },
         }
     }
+}
+
+/// Settings of tor's own metrics, shared by every resource that runs tor.
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MetricsSettings {
+    /// Whether a `tor-metrics` container sends tor's metrics to an OpenTelemetry collector. More info: <https://agabani.github.io/tor-operator/docs/operations/tor_metrics.html>
+    ///
+    /// Default: false
+    #[serde(default)]
+    pub enabled: bool,
 }
 
 /// Tor torrc settings.

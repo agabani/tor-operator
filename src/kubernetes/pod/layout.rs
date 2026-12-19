@@ -29,6 +29,9 @@ pub(crate) const CONTROL_SOCKET: &str = "/run/tor/control/socket";
 /// tor's control cookie, in [`CONTROL_DIR`].
 pub(crate) const COOKIE_AUTH_FILE: &str = "/run/tor/control/cookie";
 
+/// Where tor serves its metrics, which only containers of its own pod can reach.
+pub(crate) const METRICS_ADDRESS: &str = "127.0.0.1:9035";
+
 /// The `ConfigMap` key of the Onion Balance configuration.
 pub(crate) const CONFIG_YAML_KEY: &str = "config.yaml";
 
@@ -55,6 +58,9 @@ pub(crate) const ONIONBALANCE_CONTAINER: &str = "onionbalance";
 
 /// The container that runs tor, which a Deployment's own container of the same name configures.
 pub(crate) const TOR_CONTAINER: &str = "tor";
+
+/// The container that sends tor's metrics, which a Deployment's own container of the same name configures.
+pub(crate) const TOR_METRICS_CONTAINER: &str = "tor-metrics";
 
 /// The init container that copies the operator's binary into [`TOR_OPERATOR_VOLUME`].
 pub(crate) const TOR_OPERATOR_CONTAINER: &str = "tor-operator";
@@ -90,6 +96,9 @@ pub(crate) const TOR_TMP_SIZE_LIMIT: &str = "256Mi";
 /// The `sizeLimit` of the other `emptyDir` volumes, which hold the operator's binary or a few
 /// small files.
 pub(crate) const VOLUME_SIZE_LIMIT: &str = "64Mi";
+
+/// The environment variable that tells a container its pod's name.
+pub(crate) const POD_NAME_ENV: &str = "POD_NAME";
 
 /// The environment variable that tells a container where tor's control port is.
 pub(crate) const TOR_CONTROL_PORT_ENV: &str = "TOR_CONTROL_PORT";

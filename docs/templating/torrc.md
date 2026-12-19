@@ -79,6 +79,10 @@ To control tor from another container, see [Control Socket](control_socket.md).
 
 The generated `SocksPort 0` closes tor's default SOCKS port, which publishing a service does not need. If the template sets `SocksPort`, the operator leaves it out. To send traffic out through Tor, use a [TorProxy](../custom_resource_definitions/torproxy.md) instead.
 
+## Metrics port
+
+With [`spec.metrics`](../operations/tor_metrics.md) enabled, the operator also generates `MetricsPort 127.0.0.1:9035`. If the template sets `MetricsPort`, the operator leaves its own out, because tor opens only the first. Set `TOR_METRICS_ADDRESS` on the `tor-metrics` container to yours, and let `127.0.0.1` in with `MetricsPortPolicy`.
+
 ## Invalid templates
 
 `Prepend` accepts any template. `Placeholder` rejects a template that:

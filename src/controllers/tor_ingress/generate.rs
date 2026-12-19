@@ -77,6 +77,7 @@ pub(super) fn generate_onion_balance(
                     })
                 })
                 .collect::<Result<_>>()?,
+            metrics: object.onion_balance_metrics().cloned(),
             torrc: object.onion_balance_torrc().cloned(),
         },
         status: None,
@@ -176,6 +177,7 @@ pub(super) fn generate_onion_service(
                     virtport: f.virtport,
                 })
                 .collect(),
+            metrics: object.onion_service_metrics().cloned(),
             torrc: object.onion_service_torrc().cloned(),
         },
         status: None,
@@ -218,7 +220,7 @@ mod tests {
                 TorIngressSpecOnionServicePort,
             },
         },
-        kubernetes::{HorizontalPodAutoscalerSettings, Object},
+        kubernetes::{HorizontalPodAutoscalerSettings, MetricsSettings, Object},
         tor::Hostname,
     };
 
@@ -366,6 +368,20 @@ mod tests {
     }
 
     #[test]
+    fn generate_onion_balance_metrics_returns_them() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_balance.metrics = Some(MetricsSettings { enabled: true });
+
+        // Act
+        let actual =
+            generate_onion_balance(&object, &Annotations::new(), &labels(&object), &[]).unwrap();
+
+        // Assert
+        assert_eq!(actual.spec.metrics, object.spec.onion_balance.metrics);
+    }
+
+    #[test]
     fn generate_onion_service_instance_returns_numbered_names() {
         // Arrange
         let object = tor_ingress();
@@ -390,6 +406,26 @@ mod tests {
             ),
             (Some("shop-1"), Some("shop-1"), Some("shop-1"), "shop-1")
         );
+    }
+
+    #[test]
+    fn generate_onion_service_metrics_returns_them() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_service.metrics = Some(MetricsSettings { enabled: true });
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &Annotations::new(),
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            0,
+        )
+        .unwrap();
+
+        // Assert
+        assert_eq!(actual.spec.metrics, object.spec.onion_service.metrics);
     }
 
     #[test]

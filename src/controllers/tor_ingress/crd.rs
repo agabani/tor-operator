@@ -9,7 +9,7 @@ use crate::{
     controllers::onion_balance::MAX_ONION_SERVICES,
     kubernetes::{
         ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource,
-        Object, ResourceName, ResourceNameBuf, TorrcSettings,
+        MetricsSettings, Object, ResourceName, ResourceNameBuf, TorrcSettings,
     },
 };
 
@@ -76,6 +76,9 @@ pub(crate) struct TorIngressSpecOnionBalance {
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
 
+    /// Tor's own metrics.
+    pub metrics: Option<MetricsSettings>,
+
     /// Its name.
     ///
     /// Default: the name of the `TorIngress`
@@ -139,6 +142,9 @@ pub(crate) struct TorIngressSpecOnionService {
 
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,
+
+    /// Tor's own metrics.
+    pub metrics: Option<MetricsSettings>,
 
     /// The start of each name, before `-` and a number.
     ///
@@ -344,6 +350,10 @@ impl TorIngress {
         ResourceName::from(&self.spec.onion_balance.onion_key.name)
     }
 
+    pub(crate) fn onion_balance_metrics(&self) -> Option<&MetricsSettings> {
+        self.spec.onion_balance.metrics.as_ref()
+    }
+
     pub(crate) fn onion_balance_torrc(&self) -> Option<&TorrcSettings> {
         self.spec.onion_balance.torrc.as_ref()
     }
@@ -465,6 +475,10 @@ impl TorIngress {
 
     pub(crate) fn onion_service_replicas(&self) -> i32 {
         self.spec.onion_service.replicas
+    }
+
+    pub(crate) fn onion_service_metrics(&self) -> Option<&MetricsSettings> {
+        self.spec.onion_service.metrics.as_ref()
     }
 
     pub(crate) fn onion_service_torrc(&self) -> Option<&TorrcSettings> {

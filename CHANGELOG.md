@@ -32,6 +32,7 @@
 - `tor_operator.resource.condition` metric, to alert on resources that are not ready.
 - `tor_operator.watch.errors` metric, to alert when the operator misses changes.
 - `LOG_FORMAT`, for logs as JSON.
+- `spec.metrics`, to send tor's own metrics to an OpenTelemetry collector. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
 - `progressDeadlineSeconds` in `spec.deployment`.

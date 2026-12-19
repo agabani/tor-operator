@@ -59,6 +59,7 @@ impl std::fmt::Display for Error {
 pub struct Provider {
     logger: SdkLoggerProvider,
     meter: SdkMeterProvider,
+    metric_export_interval: Duration,
     tracer: SdkTracerProvider,
 }
 
@@ -72,6 +73,7 @@ impl Provider {
         Ok(Self {
             logger: logger_provider(args, resource.clone())?,
             meter: meter_provider(args, resource.clone())?,
+            metric_export_interval: Duration::from_millis(args.otel_metric_export_interval),
             tracer: tracer_provider(args, resource)?,
         })
     }
@@ -79,6 +81,11 @@ impl Provider {
     #[must_use]
     pub fn meter(&self) -> &SdkMeterProvider {
         &self.meter
+    }
+
+    #[must_use]
+    pub fn metric_export_interval(&self) -> Duration {
+        self.metric_export_interval
     }
 
     pub fn init_tracing_subscriber(&self, log_format: LogFormat) {

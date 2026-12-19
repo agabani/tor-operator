@@ -1503,8 +1503,8 @@ spec:
                         type: boolean
                       containers:
                         description: >-
-                          Your own containers. One named `tor` or `onionbalance` changes the operator's
-                          container of that name.
+                          Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes
+                          the operator's container of that name.
                         items:
                           description: A single application container that you want to run within a pod.
                           properties:
@@ -5747,6 +5747,18 @@ spec:
                     description: "Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>"
                     nullable: true
                     type: object
+                  metrics:
+                    description: Tor's own metrics.
+                    nullable: true
+                    properties:
+                      enabled:
+                        default: false
+                        description: |-
+                          Whether a `tor-metrics` container sends tor's metrics to an OpenTelemetry collector. More info: <https://agabani.github.io/tor-operator/docs/operations/tor_metrics.html>
+
+                          Default: false
+                        type: boolean
+                    type: object
                   name:
                     description: |-
                       Its name.
@@ -6689,8 +6701,8 @@ spec:
                         type: boolean
                       containers:
                         description: >-
-                          Your own containers. One named `tor` or `onionbalance` changes the operator's
-                          container of that name.
+                          Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes
+                          the operator's container of that name.
                         items:
                           description: A single application container that you want to run within a pod.
                           properties:
@@ -10932,6 +10944,18 @@ spec:
                       type: string
                     description: "Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>"
                     nullable: true
+                    type: object
+                  metrics:
+                    description: Tor's own metrics.
+                    nullable: true
+                    properties:
+                      enabled:
+                        default: false
+                        description: |-
+                          Whether a `tor-metrics` container sends tor's metrics to an OpenTelemetry collector. More info: <https://agabani.github.io/tor-operator/docs/operations/tor_metrics.html>
+
+                          Default: false
+                        type: boolean
                     type: object
                   namePrefix:
                     description: |-

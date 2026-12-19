@@ -18,12 +18,12 @@ use crate::{
     kubernetes::{
         Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod::layout::{
-            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, OB_CONFIG_KEY,
-            RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
-            TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT,
-            TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
+            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
+            OB_CONFIG_KEY, RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME,
+            TMP_DATA_DIR, TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
+            TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        secret_volume, secure_containers, tor_container, volume_mount,
+        secret_volume, secure_containers, tor_container, tor_metrics_container, volume_mount,
     },
     tor::{HIDDEN_SERVICE_FILES, OBConfig, Torrc, TorrcTemplateError},
 };
@@ -38,8 +38,11 @@ pub(super) fn generate_torrc(object: &OnionService) -> Result<Torrc, TorrcTempla
         .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
         .cookie_auth_file(COOKIE_AUTH_FILE)
-        .default_socks_port("0")
-        .hidden_service_dir(&tmp_path(TMP_HIDDEN_SERVICE_DIR));
+        .default_socks_port("0");
+    if object.metrics_enabled() {
+        torrc = torrc.default_metrics_port(METRICS_ADDRESS);
+    }
+    torrc = torrc.hidden_service_dir(&tmp_path(TMP_HIDDEN_SERVICE_DIR));
     if object.onion_balanced() {
         torrc = torrc.hidden_service_onion_balance_instance(true);
     }
@@ -162,6 +165,13 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
 
+    tor_metrics_container(
+        &mut containers,
+        &config.tor_operator_image,
+        object,
+        object.metrics_enabled(),
+    );
+
     secure_containers(&mut containers);
     containers
 }
@@ -204,7 +214,7 @@ mod tests {
             },
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, TorrcSettings, TorrcTemplateEngine,
+            DeploymentSettings, ImageConfig, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
             assert_pod_consistent, assert_pod_hardened,
         },
         tor::Hostname,
@@ -281,6 +291,27 @@ mod tests {
 
         // Assert
         assert_eq!(actual.lifecycle, None);
+    }
+
+    #[test]
+    fn generate_deployment_containers_metrics_returns_tor_metrics() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        assert_eq!(
+            actual.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["tor", "tor-metrics"]
+        );
     }
 
     #[test]
@@ -567,6 +598,34 @@ mod tests {
 
         // Assert
         assert_eq!(actual, "MasterOnionAddress hostname.onion");
+    }
+
+    #[test]
+    fn generate_torrc_metrics_returns_metrics_port() {
+        // Arrange
+        let object = OnionService {
+            spec: OnionServiceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+MetricsPort 127.0.0.1:9035
+MetricsPortPolicy accept 127.0.0.1
+HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service"
+        );
     }
 
     #[test]

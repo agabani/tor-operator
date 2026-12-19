@@ -1,0 +1,20 @@
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionBalance
+metadata:
+  name: onion-balance-example-metrics
+spec:
+  deployment:
+    containers:
+      - name: tor-metrics
+        env:
+          - name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-collector.observability:4317
+          - name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: grpc
+  metrics:
+    enabled: true
+  onionKey:
+    name: onion-balance-example-metrics
+  onionServices:
+    - onionKey:
+        hostname: 3evpjb3a5qxaubnzodlxlgn3ccp3achwwwtirgpznnl752oyg2oxekid.onion

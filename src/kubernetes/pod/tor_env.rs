@@ -23,20 +23,25 @@ pub(crate) fn tor_tmp_dir_mount(container: &mut Container, name: &str) {
     volume_mount(container, name, &path, false);
 }
 
-pub(crate) fn tor_env(mut value: Vec<EnvVar>) -> Vec<EnvVar> {
-    for (name, default) in DEFAULTS {
-        if value.iter().any(|env| env.name == name) {
+pub(crate) fn tor_env(env: Vec<EnvVar>) -> Vec<EnvVar> {
+    env_with_defaults(env, &DEFAULTS)
+}
+
+/// Adds the variables that `env` doesn't set.
+pub(super) fn env_with_defaults(mut env: Vec<EnvVar>, defaults: &[(&str, &str)]) -> Vec<EnvVar> {
+    for (name, value) in defaults {
+        if env.iter().any(|f| f.name == *name) {
             continue;
         }
 
-        value.push(EnvVar {
-            name: name.to_string(),
-            value: Some(default.to_string()),
+        env.push(EnvVar {
+            name: (*name).to_string(),
+            value: Some((*value).to_string()),
             value_from: None,
         });
     }
 
-    value
+    env
 }
 
 #[cfg(test)]

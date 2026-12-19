@@ -4,8 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    ConfigMapSettings, DeploymentSettings, KubernetesResource, Object, ResourceName, Subset,
-    TorrcSettings, TorrcTemplateEngine,
+    ConfigMapSettings, DeploymentSettings, KubernetesResource, MetricsSettings, Object,
+    ResourceName, Subset, TorrcSettings, TorrcTemplateEngine,
 };
 
 /// The most `OnionServices` an `OnionBalance` can balance: it publishes 2 introduction points for
@@ -37,6 +37,9 @@ pub(crate) struct OnionBalanceSpec {
 
     /// The Deployment that the operator creates.
     pub deployment: Option<OnionBalanceSpecDeployment>,
+
+    /// Tor's own metrics.
+    pub metrics: Option<MetricsSettings>,
 
     /// The `OnionKey` of the address to publish.
     pub onion_key: OnionBalanceSpecOnionKey,
@@ -151,6 +154,10 @@ impl OnionBalance {
 
     pub(crate) fn onion_key_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.onion_key.name)
+    }
+
+    pub(crate) fn metrics_enabled(&self) -> bool {
+        self.spec.metrics.as_ref().is_some_and(|f| f.enabled)
     }
 
     pub(crate) fn torrc_template(&self) -> Option<&str> {
