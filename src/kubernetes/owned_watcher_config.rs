@@ -2,7 +2,7 @@ use kube::runtime::watcher::Config;
 
 use super::constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE};
 
-pub fn owned_watcher_config() -> Config {
+pub(crate) fn owned_watcher_config() -> Config {
     Config::default().labels(&format!(
         "{APP_KUBERNETES_IO_MANAGED_BY_KEY}={APP_KUBERNETES_IO_MANAGED_BY_VALUE}"
     ))

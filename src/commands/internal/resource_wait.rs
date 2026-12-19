@@ -6,6 +6,7 @@ use kube::{
     Api, Client,
     api::{ApiResource, DynamicObject},
 };
+use serde::Deserialize;
 use tokio::time::Instant;
 
 use crate::{
@@ -42,13 +43,13 @@ pub async fn run(
     let client = Client::try_default().await?;
     let namespace = args
         .namespace
-        .clone()
-        .unwrap_or_else(|| client.default_namespace().to_string());
+        .as_deref()
+        .unwrap_or_else(|| client.default_namespace());
     let mut reason = None;
 
     let result = wait(
         &client,
-        &namespace,
+        namespace,
         &args.resources,
         Duration::from_secs(args.timeout),
         Duration::from_secs(5),
@@ -95,7 +96,7 @@ pub enum Error {
 
     /// No check passed before the timeout.
     TimedOut {
-        last: Option<Box<Error>>,
+        last: Option<Box<Self>>,
         timeout: Duration,
     },
 }
@@ -223,7 +224,7 @@ fn outcome(resource: &Resource, object: &DynamicObject) -> Result<String, Error>
         .and_then(serde_json::Value::as_i64);
     let conditions: Vec<Condition> = status
         .and_then(|status| status.get("conditions"))
-        .and_then(|conditions| serde_json::from_value(conditions.clone()).ok())
+        .and_then(|conditions| Vec::<Condition>::deserialize(conditions).ok())
         .unwrap_or_default();
 
     let not_ready = |detail: String| Error::NotReady {
@@ -323,9 +324,9 @@ mod tests {
         })
     }
 
-    fn object(generation: i64, status: serde_json::Value) -> DynamicObject {
+    fn object(generation: i64, status: Value) -> DynamicObject {
         DynamicObject {
-            data: serde_json::Value::Object([("status".to_string(), status)].into_iter().collect()),
+            data: Value::Object(std::iter::once(("status".to_string(), status)).collect()),
             metadata: ObjectMeta {
                 generation: Some(generation),
                 ..Default::default()

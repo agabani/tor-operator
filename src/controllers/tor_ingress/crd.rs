@@ -3,10 +3,7 @@ use std::collections::BTreeMap;
 use k8s_openapi::{
     api::{
         autoscaling::v2::{HorizontalPodAutoscalerBehavior, MetricSpec},
-        core::v1::{
-            Affinity, Container, LocalObjectReference, PodSecurityContext, ResourceRequirements,
-            Toleration, TopologySpreadConstraint, Volume,
-        },
+        core::v1::ResourceRequirements,
     },
     apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
     apimachinery::pkg::apis::meta::v1::Condition,
@@ -16,8 +13,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    Annotations, Labels, Object, Resource as KubernetesResource, ResourceName,
-    Torrc as KubernetesTorrc, pod_security_context,
+    ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource, ResourceName,
+    ResourceNameBuf, Torrc as KubernetesTorrc,
 };
 
 /// # `TorIngress`
@@ -27,7 +24,6 @@ use crate::kubernetes::{
 /// The user must provide the `OnionKey` for the `OnionBalance`.
 ///
 /// The Tor Operator will auto generate random `OnionKeys` for the `OnionServices`.
-#[allow(clippy::module_name_repetitions)]
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[kube(
     derive = "Default",
@@ -58,7 +54,6 @@ pub struct TorIngressSpec {
     pub onion_service: TorIngressSpecOnionService,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressHorizontalPodAutoscaler {
@@ -86,7 +81,6 @@ pub struct TorIngressHorizontalPodAutoscaler {
     pub min_replicas: Option<i32>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalance {
@@ -114,69 +108,30 @@ pub struct TorIngressSpecOnionBalance {
     pub torrc: Option<KubernetesTorrc>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceConfigMap {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name of the Config Map.
     ///
     /// Default: name of the `TorIngress`
     pub name: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeployment {
-    /// If specified, the pod's scheduling constraints
-    pub affinity: Option<Affinity>,
-
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Containers of the Deployment.
-    pub containers: Option<Vec<Container>>,
-
-    /// `ImagePullSecrets` is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this `PodSpec`. If specified, these secrets will be passed to individual puller implementations for them to use. More info: <https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod>
-    pub image_pull_secrets: Option<Vec<LocalObjectReference>>,
-
-    /// List of initialization containers belonging to the pod. Init containers are executed in order prior to containers being started. If any init container fails, the pod is considered to have failed and is handled according to its restartPolicy. The name for an init container or normal container must be unique among all containers. Init containers may not have Lifecycle actions, Readiness probes, Liveness probes, or Startup probes. The resourceRequirements of an init container are taken into account during scheduling by finding the highest request/limit for each resource type, and then using the max of of that value or the sum of the normal containers. Limits are applied to init containers in a similar fashion. Init containers cannot currently be added or removed. Cannot be updated. More info: <https://kubernetes.io/docs/concepts/workloads/pods/init-containers/>
-    pub init_containers: Option<Vec<Container>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name of the Deployment.
     ///
     /// Default: name of the `TorIngress`
     pub name: Option<String>,
 
-    /// `NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>
-    pub node_selector: Option<std::collections::BTreeMap<String, String>>,
-
-    /// The maximum time in seconds for a deployment to make progress before it is considered to be failed. The deployment controller will continue to process failed deployments and a condition with a `ProgressDeadlineExceeded` reason will be surfaced in the deployment status. Note that progress will not be estimated during the time a deployment is paused. Defaults to 600s.
-    pub progress_deadline_seconds: Option<i32>,
-
-    /// `SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field.
-    pub security_context: Option<PodSecurityContext>,
-
-    /// If specified, the pod's tolerations.
-    pub tolerations: Option<Vec<Toleration>>,
-
-    /// `TopologySpreadConstraints` describes how a group of pods ought to spread across topology domains. Scheduler will schedule pods in a way which abides by the constraints. All topologySpreadConstraints are `ANDed`.
-    pub topology_spread_constraints: Option<Vec<TopologySpreadConstraint>>,
-
-    /// List of volumes that can be mounted by containers belonging to the pod. More info: <https://kubernetes.io/docs/concepts/storage/volumes>
-    pub volumes: Option<Vec<Volume>>,
+    #[serde(flatten)]
+    pub settings: DeploymentSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeploymentContainers {
@@ -187,7 +142,6 @@ pub struct TorIngressSpecOnionBalanceDeploymentContainers {
     pub tor: Option<TorIngressSpecOnionBalanceDeploymentContainersTor>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeploymentContainersOnionBalance {
@@ -195,7 +149,6 @@ pub struct TorIngressSpecOnionBalanceDeploymentContainersOnionBalance {
     pub resources: Option<ResourceRequirements>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceDeploymentContainersTor {
@@ -203,8 +156,7 @@ pub struct TorIngressSpecOnionBalanceDeploymentContainersTor {
     pub resources: Option<ResourceRequirements>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionBalanceOnionKey {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -217,7 +169,6 @@ pub struct TorIngressSpecOnionBalanceOnionKey {
     pub name: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionService {
@@ -256,69 +207,30 @@ fn default_onion_service_replicas() -> i32 {
     3
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceConfigMap {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name prefix of the Config Map.
     ///
     /// Default: name of the `TorIngress`
     pub name_prefix: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: ConfigMapSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceDeployment {
-    /// If specified, the pod's scheduling constraints
-    pub affinity: Option<Affinity>,
-
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Containers of the Deployment.
-    pub containers: Option<Vec<Container>>,
-
-    /// `ImagePullSecrets` is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this `PodSpec`. If specified, these secrets will be passed to individual puller implementations for them to use. More info: <https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod>
-    pub image_pull_secrets: Option<Vec<LocalObjectReference>>,
-
-    /// List of initialization containers belonging to the pod. Init containers are executed in order prior to containers being started. If any init container fails, the pod is considered to have failed and is handled according to its restartPolicy. The name for an init container or normal container must be unique among all containers. Init containers may not have Lifecycle actions, Readiness probes, Liveness probes, or Startup probes. The resourceRequirements of an init container are taken into account during scheduling by finding the highest request/limit for each resource type, and then using the max of of that value or the sum of the normal containers. Limits are applied to init containers in a similar fashion. Init containers cannot currently be added or removed. Cannot be updated. More info: <https://kubernetes.io/docs/concepts/workloads/pods/init-containers/>
-    pub init_containers: Option<Vec<Container>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name prefix of the Deployment.
     ///
     /// Default: name of the `TorIngress`
     pub name_prefix: Option<String>,
 
-    /// `NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>
-    pub node_selector: Option<std::collections::BTreeMap<String, String>>,
-
-    /// The maximum time in seconds for a deployment to make progress before it is considered to be failed. The deployment controller will continue to process failed deployments and a condition with a `ProgressDeadlineExceeded` reason will be surfaced in the deployment status. Note that progress will not be estimated during the time a deployment is paused. Defaults to 600s.
-    pub progress_deadline_seconds: Option<i32>,
-
-    /// `SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field.
-    pub security_context: Option<PodSecurityContext>,
-
-    /// If specified, the pod's tolerations.
-    pub tolerations: Option<Vec<Toleration>>,
-
-    /// `TopologySpreadConstraints` describes how a group of pods ought to spread across topology domains. Scheduler will schedule pods in a way which abides by the constraints. All topologySpreadConstraints are `ANDed`.
-    pub topology_spread_constraints: Option<Vec<TopologySpreadConstraint>>,
-
-    /// List of volumes that can be mounted by containers belonging to the pod. More info: <https://kubernetes.io/docs/concepts/storage/volumes>
-    pub volumes: Option<Vec<Volume>>,
+    #[serde(flatten)]
+    pub settings: DeploymentSettings,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceDeploymentContainers {
@@ -326,7 +238,6 @@ pub struct TorIngressSpecOnionServiceDeploymentContainers {
     pub tor: Option<TorIngressSpecOnionServiceDeploymentContainersTor>,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceDeploymentContainersTor {
@@ -334,8 +245,7 @@ pub struct TorIngressSpecOnionServiceDeploymentContainersTor {
     pub resources: Option<ResourceRequirements>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceOnionKey {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -353,8 +263,7 @@ pub struct TorIngressSpecOnionServiceOnionKey {
     pub secret: Option<TorIngressSpecOnionServiceOnionKeySecret>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServiceOnionKeySecret {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -369,8 +278,7 @@ pub struct TorIngressSpecOnionServiceOnionKeySecret {
     pub name_prefix: Option<String>,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressSpecOnionServicePort {
     /// The target any incoming traffic will be redirect to.
@@ -380,7 +288,6 @@ pub struct TorIngressSpecOnionServicePort {
     pub virtport: i32,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressStatus {
@@ -425,33 +332,68 @@ pub struct TorIngressStatus {
 
 impl TorIngress {
     #[must_use]
-    fn default_name(&self) -> ResourceName {
-        self.try_name()
+    fn default_name(&self) -> ResourceName<'_> {
+        self.metadata
+            .name
+            .as_ref()
+            .map(Into::into)
             .expect(".metadata.name is always set on a live resource")
     }
 
     #[must_use]
-    pub fn horizontal_pod_autoscaler_annotations(&self) -> Option<Annotations> {
+    pub fn onion_balance_config_map(&self) -> &ConfigMapSettings {
+        self.spec
+            .onion_balance
+            .config_map
+            .as_ref()
+            .map_or_default(|f| &f.settings)
+    }
+
+    #[must_use]
+    pub fn onion_balance_deployment(&self) -> &DeploymentSettings {
+        self.spec
+            .onion_balance
+            .deployment
+            .as_ref()
+            .map_or_default(|f| &f.settings)
+    }
+
+    #[must_use]
+    pub fn onion_service_config_map(&self) -> &ConfigMapSettings {
+        self.spec
+            .onion_service
+            .config_map
+            .as_ref()
+            .map_or_default(|f| &f.settings)
+    }
+
+    #[must_use]
+    pub fn onion_service_deployment(&self) -> &DeploymentSettings {
+        self.spec
+            .onion_service
+            .deployment
+            .as_ref()
+            .map_or_default(|f| &f.settings)
+    }
+
+    #[must_use]
+    pub fn horizontal_pod_autoscaler_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
             .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
     }
 
     #[must_use]
-    pub fn horizontal_pod_autoscaler_labels(&self) -> Option<Labels> {
+    pub fn horizontal_pod_autoscaler_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
             .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
     }
 
     #[must_use]
-    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName {
+    pub fn horizontal_pod_autoscaler_name(&self) -> ResourceName<'_> {
         self.spec
             .horizontal_pod_autoscaler
             .as_ref()
@@ -460,34 +402,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_annotations(&self) -> Option<Annotations> {
-        self.spec.onion_balance.annotations.clone().map(Into::into)
+    pub fn onion_balance_annotations(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.onion_balance.annotations.as_ref()
     }
 
     #[must_use]
-    pub fn onion_balance_config_map_annotations(&self) -> Option<Annotations> {
-        self.spec
-            .onion_balance
-            .config_map
-            .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_balance_config_map_labels(&self) -> Option<Labels> {
-        self.spec
-            .onion_balance
-            .config_map
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_balance_config_map_name(&self) -> ResourceName {
+    pub fn onion_balance_config_map_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .config_map
@@ -497,69 +417,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_deployment_affinity(&self) -> Option<Affinity> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.affinity.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_annotations(&self) -> Option<Annotations> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_containers(&self) -> Option<Vec<Container>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.containers.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_image_pull_secrets(&self) -> Option<Vec<LocalObjectReference>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.image_pull_secrets.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_init_containers(&self) -> Option<Vec<Container>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.init_containers.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_labels(&self) -> Option<Labels> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_name(&self) -> ResourceName {
+    pub fn onion_balance_deployment_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .deployment
@@ -569,76 +427,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_deployment_node_selector(&self) -> Option<BTreeMap<String, String>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.node_selector.as_ref())
-            .cloned()
+    pub fn onion_balance_labels(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.onion_balance.labels.as_ref()
     }
 
     #[must_use]
-    pub fn onion_balance_deployment_progress_deadline_seconds(&self) -> Option<i32> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.progress_deadline_seconds)
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_security_context(&self) -> PodSecurityContext {
-        pod_security_context(
-            self.spec
-                .onion_balance
-                .deployment
-                .as_ref()
-                .and_then(|f| f.security_context.as_ref())
-                .cloned()
-                .unwrap_or_default(),
-        )
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_tolerations(&self) -> Option<Vec<Toleration>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.tolerations.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_topology_spread_constraints(
-        &self,
-    ) -> Option<Vec<TopologySpreadConstraint>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.topology_spread_constraints.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_deployment_volumes(&self) -> Option<Vec<Volume>> {
-        self.spec
-            .onion_balance
-            .deployment
-            .as_ref()
-            .and_then(|f| f.volumes.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_balance_labels(&self) -> Option<Labels> {
-        self.spec.onion_balance.labels.clone().map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_balance_name(&self) -> ResourceName {
+    pub fn onion_balance_name(&self) -> ResourceName<'_> {
         self.spec
             .onion_balance
             .name
@@ -647,49 +441,27 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_balance_onion_key_name(&self) -> ResourceName {
+    pub fn onion_balance_onion_key_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.onion_balance.onion_key.name)
     }
 
     #[must_use]
-    pub fn onion_balance_torrc(&self) -> Option<KubernetesTorrc> {
-        self.spec.onion_balance.torrc.clone()
+    pub fn onion_balance_torrc(&self) -> Option<&KubernetesTorrc> {
+        self.spec.onion_balance.torrc.as_ref()
     }
 
     #[must_use]
-    pub fn onion_service_annotations(&self) -> Option<Annotations> {
-        self.spec.onion_service.annotations.clone().map(Into::into)
+    pub fn onion_service_annotations(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.onion_service.annotations.as_ref()
     }
 
     #[must_use]
-    pub fn onion_service_config_map_annotations(&self) -> Option<Annotations> {
-        self.spec
-            .onion_service
-            .config_map
-            .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_service_config_map_labels(&self) -> Option<Labels> {
-        self.spec
-            .onion_service
-            .config_map
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_service_config_map_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_config_map_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_config_map_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_config_map_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_config_map_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .config_map
@@ -699,74 +471,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_deployment_affinity(&self) -> Option<Affinity> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.affinity.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_annotations(&self) -> Option<Annotations> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_containers(&self) -> Option<Vec<Container>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.containers.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_image_pull_secrets(&self) -> Option<Vec<LocalObjectReference>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.image_pull_secrets.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_init_containers(&self) -> Option<Vec<Container>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.init_containers.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_labels(&self) -> Option<Labels> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_deployment_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_deployment_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_deployment_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_deployment_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .deployment
@@ -776,81 +486,17 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_deployment_node_selector(&self) -> Option<BTreeMap<String, String>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.node_selector.as_ref())
-            .cloned()
+    pub fn onion_service_labels(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.onion_service.labels.as_ref()
     }
 
     #[must_use]
-    pub fn onion_service_deployment_progress_deadline_seconds(&self) -> Option<i32> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.progress_deadline_seconds)
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_security_context(&self) -> PodSecurityContext {
-        pod_security_context(
-            self.spec
-                .onion_service
-                .deployment
-                .as_ref()
-                .and_then(|f| f.security_context.as_ref())
-                .cloned()
-                .unwrap_or_default(),
-        )
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_tolerations(&self) -> Option<Vec<Toleration>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.tolerations.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_topology_spread_constraints(
-        &self,
-    ) -> Option<Vec<TopologySpreadConstraint>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.topology_spread_constraints.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_deployment_volumes(&self) -> Option<Vec<Volume>> {
-        self.spec
-            .onion_service
-            .deployment
-            .as_ref()
-            .and_then(|f| f.volumes.as_ref())
-            .cloned()
-    }
-
-    #[must_use]
-    pub fn onion_service_labels(&self) -> Option<Labels> {
-        self.spec.onion_service.labels.clone().map(Into::into)
-    }
-
-    #[must_use]
-    pub fn onion_service_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .name_prefix
@@ -859,12 +505,12 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_onion_key_name(&self, instance: i32) -> ResourceNameBuf {
         format!("{}-{instance}", self.onion_service_onion_key_name_prefix()).into()
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_onion_key_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .onion_key
@@ -874,7 +520,7 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_secret_name_prefix(&self) -> ResourceName {
+    pub fn onion_service_onion_key_secret_name_prefix(&self) -> ResourceName<'_> {
         self.spec
             .onion_service
             .onion_key
@@ -885,53 +531,45 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_annotations(&self) -> Option<Annotations> {
+    pub fn onion_service_onion_key_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
             .as_ref()
             .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_labels(&self) -> Option<Labels> {
+    pub fn onion_service_onion_key_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
             .as_ref()
             .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_secret_annotations(&self) -> Option<Annotations> {
+    pub fn onion_service_onion_key_secret_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
             .as_ref()
             .and_then(|f| f.secret.as_ref())
             .and_then(|f| f.annotations.as_ref())
-            .cloned()
-            .map(Into::into)
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_secret_labels(&self) -> Option<Labels> {
+    pub fn onion_service_onion_key_secret_labels(&self) -> Option<&BTreeMap<String, String>> {
         self.spec
             .onion_service
             .onion_key
             .as_ref()
             .and_then(|f| f.secret.as_ref())
             .and_then(|f| f.labels.as_ref())
-            .cloned()
-            .map(Into::into)
     }
 
     #[must_use]
-    pub fn onion_service_onion_key_secret_name(&self, instance: i32) -> ResourceName {
+    pub fn onion_service_onion_key_secret_name(&self, instance: i32) -> ResourceNameBuf {
         format!(
             "{}-{instance}",
             self.onion_service_onion_key_secret_name_prefix()
@@ -945,8 +583,8 @@ impl TorIngress {
     }
 
     #[must_use]
-    pub fn onion_service_torrc(&self) -> Option<KubernetesTorrc> {
-        self.spec.onion_service.torrc.clone()
+    pub fn onion_service_torrc(&self) -> Option<&KubernetesTorrc> {
+        self.spec.onion_service.torrc.as_ref()
     }
 
     #[must_use]

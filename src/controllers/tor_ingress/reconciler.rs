@@ -52,7 +52,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         // OnionBalance OnionKey
         let onion_balance_onion_key = reconcile_onion_balance_onion_key(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &object,
@@ -63,7 +63,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
             reconcile_onion_service_onion_keys(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -79,7 +79,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // OnionService OnionKeys: deletion
             reconcile_deprecated_onion_service_onion_keys(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -90,7 +90,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // OnionServices
             let onion_services = reconcile_onion_services(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -103,7 +103,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // OnionBalance
             let onion_balance = reconcile_onion_balance(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -116,7 +116,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -128,7 +128,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             (onion_balance, onion_services)
         } else {
             let onion_services = Api::<OnionService>::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             )
             .list(object.as_ref())
@@ -169,7 +169,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
     if !reported {
         reconcile_tor_ingress(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,
@@ -195,12 +195,12 @@ async fn reconcile_onion_balance_onion_key(
     object: &TorIngress,
 ) -> Result<Result<OnionKey, Problem>, Failure> {
     let onion_key = api
-        .get_opt(&object.onion_balance_onion_key_name())
+        .get_opt(object.onion_balance_onion_key_name())
         .await
-        .map_err(|error| Failure::new("OnionKey", &object.onion_balance_onion_key_name(), error))?;
+        .map_err(|error| Failure::new("OnionKey", object.onion_balance_onion_key_name(), error))?;
 
     Ok(onion_key_outcome(
-        &object.onion_balance_onion_key_name(),
+        object.onion_balance_onion_key_name(),
         onion_key,
     ))
 }
@@ -221,15 +221,10 @@ async fn reconcile_onion_service_onion_keys(
         .map_err(failed)?;
     let (onion_keys, deprecated) = api.update(object, onion_keys).await.map_err(failed)?;
 
-    let ordered: Vec<_> = onion_keys
-        .iter()
-        .collect::<BTreeMap<_, _>>()
-        .into_values()
-        .cloned()
-        .collect();
+    let ordered = onion_keys.iter().collect::<BTreeMap<_, _>>();
 
     Ok((
-        onion_service_onion_keys_outcome(&ordered).map(|()| onion_keys),
+        onion_service_onion_keys_outcome(ordered.into_values()).map(|()| onion_keys),
         deprecated,
     ))
 }
@@ -280,7 +275,7 @@ async fn reconcile_onion_balance(
     labels: &Labels,
     onion_service_onion_keys: &HashMap<i32, OnionKey>,
 ) -> Result<Option<OnionBalance>, Failure> {
-    let failed = |error| Failure::new("OnionBalance", &object.onion_balance_name(), error);
+    let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
     let onion_balance =
         generate_onion_balance(object, annotations, labels, onion_service_onion_keys)
             .map_err(failed)?;
@@ -300,7 +295,7 @@ async fn reconcile_horizontal_pod_autoscaler(
     let failed = |error| {
         Failure::new(
             "HorizontalPodAutoscaler",
-            &object.horizontal_pod_autoscaler_name(),
+            object.horizontal_pod_autoscaler_name(),
             error,
         )
     };
@@ -346,7 +341,7 @@ async fn reconcile_tor_ingress(
             ..
         }) = &state.applied
         {
-            onion_key.hostname().as_ref().map(ToString::to_string)
+            onion_key.hostname().map(ToString::to_string)
         } else {
             object
                 .status
@@ -434,7 +429,7 @@ mod tests {
         object: &Arc<TorIngress>,
     ) -> (Children, TorIngressStatus) {
         let (created, (children, status)) =
-            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+            tokio::join!(reconciler(Arc::clone(object), Arc::clone(ctx)), async {
                 let children =
                     create_children(api_server, object.spec.onion_service.replicas).await;
                 let status = api_server
@@ -608,7 +603,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(
                         Method::GET,
@@ -645,7 +640,7 @@ mod tests {
         let object = tor_ingress(1);
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(
                     Method::GET,
@@ -669,7 +664,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) = tokio::join!(
-            reconciler(object.clone(), ctx),
+            reconciler(Arc::clone(&object), ctx),
             async {
                 api_server
                     .ok(
@@ -761,7 +756,7 @@ mod tests {
 
         // Act
         let (actual, (children, status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server, 2).await;
                 let status = api_server
                     .patch_status(TOR_INGRESS_STATUS, object.as_ref())
@@ -855,7 +850,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .ok(
                         Method::GET,
@@ -915,7 +910,7 @@ mod tests {
 
         // Act
         let (actual, (onion_balance, status)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .ok(
                         Method::GET,
@@ -1017,7 +1012,7 @@ mod tests {
         pending_onion_key["metadata"]["generation"] = json!(2);
 
         // Act
-        let (actual, status) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .ok(
                     Method::GET,
@@ -1139,7 +1134,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, ONION_BALANCE_ONION_KEY, StatusCode::NOT_FOUND)
                     .await;

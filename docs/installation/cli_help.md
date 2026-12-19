@@ -114,6 +114,9 @@ Run the Tor Operator
 * `--onion-balance-image-pull-policy <ONION_BALANCE_IMAGE_PULL_POLICY>` — Onion Balance image pull policy
 
   Default value: `IfNotPresent`
+
+  Possible values: `Always`, `IfNotPresent`, `Never`
+
 * `--onion-balance-image-repository <ONION_BALANCE_IMAGE_REPOSITORY>` — Onion Balance image repository
 * `--onion-balance-image-tag <ONION_BALANCE_IMAGE_TAG>` — Onion Balance image tag
 * `--onion-balance-image-uri <ONION_BALANCE_IMAGE_URI>` — Onion Balance image uri
@@ -128,6 +131,9 @@ Run the Tor Operator
 * `--tor-image-pull-policy <TOR_IMAGE_PULL_POLICY>` — Tor image pull policy
 
   Default value: `IfNotPresent`
+
+  Possible values: `Always`, `IfNotPresent`, `Never`
+
 * `--tor-image-repository <TOR_IMAGE_REPOSITORY>` — Tor image repository
 * `--tor-image-tag <TOR_IMAGE_TAG>` — Tor image tag
 * `--tor-image-uri <TOR_IMAGE_URI>` — Tor image uri
@@ -136,6 +142,9 @@ Run the Tor Operator
 * `--tor-operator-image-pull-policy <TOR_OPERATOR_IMAGE_PULL_POLICY>` — Tor Operator image pull policy
 
   Default value: `IfNotPresent`
+
+  Possible values: `Always`, `IfNotPresent`, `Never`
+
 * `--tor-operator-image-repository <TOR_OPERATOR_IMAGE_REPOSITORY>` — Tor Operator image repository
 * `--tor-operator-image-tag <TOR_OPERATOR_IMAGE_TAG>` — Tor Operator image tag
 * `--tor-operator-image-uri <TOR_OPERATOR_IMAGE_URI>` — Tor Operator image uri

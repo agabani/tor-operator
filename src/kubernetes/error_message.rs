@@ -3,7 +3,7 @@ use crate::Error;
 use super::sanitize::sanitize;
 
 /// For an API error, the server's message: its `Display` appends a debug dump.
-pub fn error_message(error: &Error) -> String {
+pub(super) fn error_message(error: &Error) -> String {
     match error {
         Error::Kube(kube::Error::Api(status)) => sanitize(&status.message),
         error => sanitize(&error.to_string()),

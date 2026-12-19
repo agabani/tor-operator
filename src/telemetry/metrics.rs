@@ -19,7 +19,6 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    #[allow(clippy::missing_panics_doc)]
     #[must_use]
     pub fn new(provider: &opentelemetry_sdk::metrics::SdkMeterProvider) -> Self {
         let meter = provider.meter("tor-operator");

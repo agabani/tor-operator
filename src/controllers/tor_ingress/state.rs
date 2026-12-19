@@ -89,7 +89,7 @@ impl State {
         }
 
         if let Err(problem) =
-            onion_balance_outcome(&object.onion_balance_name(), applied.onion_balance.clone())
+            onion_balance_outcome(object.onion_balance_name(), applied.onion_balance.as_ref())
         {
             problems.push(problem);
         }

@@ -7,7 +7,7 @@ use kube::{
 ///
 /// Events are best effort: the status is already written, and a failed Event
 /// must not fail the reconcile.
-pub async fn publish_event<O>(recorder: &Recorder, object: &O, event: &Event)
+pub(crate) async fn publish_event<O>(recorder: &Recorder, object: &O, event: &Event)
 where
     O: Resource<DynamicType = ()>,
 {

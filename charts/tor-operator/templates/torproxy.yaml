@@ -74,7 +74,7 @@ spec:
                     description: |-
                       Name of the Config Map.
 
-                      Default: name of the `OnionService`
+                      Default: name of the `TorProxy`
                     nullable: true
                     type: string
                 type: object
@@ -3299,7 +3299,7 @@ spec:
                     description: |-
                       Name of the Deployment.
 
-                      Default: name of the `OnionService`
+                      Default: name of the `TorProxy`
                     nullable: true
                     type: string
                   nodeSelector:
@@ -5728,7 +5728,7 @@ spec:
                     description: |-
                       Name of the `HorizontalPodAutoscaler`.
 
-                      Default: name of the `TorIngress`
+                      Default: name of the `TorProxy`
                     nullable: true
                     type: string
                 required:
@@ -5753,7 +5753,7 @@ spec:
                     description: |-
                       Name of the Service.
 
-                      Default: name of the Service
+                      Default: name of the `TorProxy`
                     nullable: true
                     type: string
                   ports:
@@ -5772,6 +5772,9 @@ spec:
                           type: integer
                         protocol:
                           description: The IP protocol for this port. Supports "`HTTP_TUNNEL`", "SOCKS".
+                          enum:
+                          - HTTP_TUNNEL
+                          - SOCKS
                           type: string
                       required:
                       - name

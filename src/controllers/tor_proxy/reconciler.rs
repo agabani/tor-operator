@@ -49,8 +49,8 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
 
-    let port = if object.service_ports_http_tunnel().is_empty()
-        && object.service_ports_socks().is_empty()
+    let port = if object.service_ports_http_tunnel().next().is_none()
+        && object.service_ports_socks().next().is_none()
     {
         Err(PortError::NotFound)
     } else {
@@ -66,7 +66,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // ConfigMap
             reconcile_config_map(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -79,7 +79,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // Deployment
             let deployment = reconcile_deployment(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &ctx.config,
@@ -93,7 +93,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // HorizontalPodAutoscaler
             reconcile_horizontal_pod_autoscaler(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -105,7 +105,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
             // Service
             reconcile_service(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -131,10 +131,10 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
         }
     } else {
         Ok(Api::<Deployment>::new(
-            kube::Api::namespaced(ctx.client.clone(), &namespace),
+            kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
             ctx.metrics.clone(),
         )
-        .get_opt(&object.deployment_name())
+        .get_opt(object.deployment_name())
         .await
         .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
         .ok()
@@ -155,7 +155,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context>) -> Resu
     if !reported {
         reconcile_tor_proxy(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,
@@ -183,7 +183,7 @@ async fn reconcile_config_map(
     labels: &Labels,
     torrc: &Torrc,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("ConfigMap", &object.config_map_name(), error);
+    let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
     let config_map = generate_config_map(object, annotations, labels, torrc).map_err(failed)?;
     api.sync(object, [((), config_map)].into())
         .await
@@ -199,7 +199,7 @@ async fn reconcile_deployment(
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<Option<Deployment>, Failure> {
-    let failed = |error| Failure::new("Deployment", &object.deployment_name(), error);
+    let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
     let deployment = generate_deployment(object, config, annotations, labels, selector_labels)
         .map_err(failed)?;
     let mut deployments = api
@@ -218,7 +218,7 @@ async fn reconcile_horizontal_pod_autoscaler(
     let failed = |error| {
         Failure::new(
             "HorizontalPodAutoscaler",
-            &object.horizontal_pod_autoscaler_name(),
+            object.horizontal_pod_autoscaler_name(),
             error,
         )
     };
@@ -243,7 +243,7 @@ async fn reconcile_service(
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("Service", &object.service_name(), error);
+    let failed = |error| Failure::new("Service", object.service_name(), error);
     let service = generate_service(object, annotations, labels, selector_labels).map_err(failed)?;
     api.sync(object, [((), service)].into())
         .await
@@ -313,10 +313,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::tor_proxy::{
-            controller::ImageConfig,
-            crd::{TorProxySpec, TorProxySpecService, TorProxySpecServicePort},
+        controllers::tor_proxy::crd::{
+            TorProxySpec, TorProxySpecService, TorProxySpecServicePort,
+            TorProxySpecServicePortProtocol,
         },
+        kubernetes::ImageConfig,
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };
@@ -415,7 +416,7 @@ mod tests {
         vec![TorProxySpecServicePort {
             name: "socks".into(),
             port: 9050,
-            protocol: "SOCKS".into(),
+            protocol: TorProxySpecServicePortProtocol::Socks,
         }]
     }
 
@@ -430,7 +431,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
@@ -463,7 +464,7 @@ mod tests {
         let object = tor_proxy(socks());
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
                 .await;
@@ -483,7 +484,7 @@ mod tests {
 
         // Act
         let (actual, (config_map, status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(TOR_PROXY_STATUS, object.as_ref())
@@ -522,7 +523,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                     .await;
@@ -597,7 +598,7 @@ mod tests {
         let ctx = context(client);
         let object = tor_proxy(socks());
         let (created, (children, status)) =
-            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+            tokio::join!(reconciler(Arc::clone(&object), Arc::clone(&ctx)), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(TOR_PROXY_STATUS, object.as_ref())
@@ -644,7 +645,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
                     .await;

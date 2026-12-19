@@ -23,7 +23,10 @@ pub(super) enum PortError {
 }
 
 impl State {
-    #[allow(clippy::unused_self)]
+    #[expect(
+        clippy::unused_self,
+        reason = "same shape as the other controllers' `State::action`, which read the state"
+    )]
     pub(super) fn action(&self) -> Action {
         Action::requeue(Duration::from_hours(1))
     }
@@ -71,7 +74,7 @@ impl State {
             return conditions(&problems, &current, generation, now);
         }
 
-        match deployment_outcome(&deployment_name, deployment) {
+        match deployment_outcome(deployment_name, deployment) {
             Ok(ready_message) => conditions(&[], &ready_message, generation, now),
             Err(problem) => conditions(&[problem], "", generation, now),
         }

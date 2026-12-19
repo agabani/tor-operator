@@ -3,7 +3,7 @@ use super::truncate::truncate;
 const MAX_MESSAGE_BYTES: usize = 1024;
 
 /// Makes text from the API server safe to relay into status and Events.
-pub fn sanitize(message: &str) -> String {
+pub(super) fn sanitize(message: &str) -> String {
     let message = message
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })

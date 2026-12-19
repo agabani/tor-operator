@@ -9,9 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    kubernetes::{
-        Annotations, Labels, Object, Resource as KubernetesResource, ResourceName, Subset,
-    },
+    kubernetes::{Object, Resource as KubernetesResource, ResourceName, Subset},
     tor::Hostname,
 };
 
@@ -36,8 +34,9 @@ use crate::{
 ///
 /// A user can have the Tor Operator create a new random Tor Onion Key by using the
 /// auto generate feature controlled by `.autoGenerate`.
-#[allow(clippy::module_name_repetitions)]
-#[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(
+    CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq,
+)]
 #[kube(
     derive = "Default",
     derive = "PartialEq",
@@ -86,8 +85,7 @@ pub struct OnionKeySpec {
     pub secret: OnionKeySpecSecret,
 }
 
-#[allow(clippy::module_name_repetitions)]
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionKeySpecSecret {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
@@ -103,7 +101,6 @@ pub struct OnionKeySpecSecret {
     pub name: String,
 }
 
-#[allow(clippy::module_name_repetitions)]
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct OnionKeyStatus {
@@ -129,7 +126,7 @@ pub struct OnionKeyStatus {
     /// The key's hostname.
     ///
     /// Present only while `Ready` is `True`.
-    pub hostname: Option<String>,
+    pub hostname: Option<Hostname>,
 
     /// The `metadata.generation` this status was computed from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,26 +140,24 @@ impl OnionKey {
     }
 
     #[must_use]
-    pub fn hostname(&self) -> Option<Hostname> {
+    pub fn hostname(&self) -> Option<&Hostname> {
         self.status
             .as_ref()
             .and_then(|status| status.hostname.as_ref())
-            .cloned()
-            .map(Hostname::new)
     }
 
     #[must_use]
-    pub fn secret_annotations(&self) -> Option<Annotations> {
-        self.spec.secret.annotations.clone().map(Into::into)
+    pub fn secret_annotations(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.secret.annotations.as_ref()
     }
 
     #[must_use]
-    pub fn secret_labels(&self) -> Option<Labels> {
-        self.spec.secret.labels.clone().map(Into::into)
+    pub fn secret_labels(&self) -> Option<&BTreeMap<String, String>> {
+        self.spec.secret.labels.as_ref()
     }
 
     #[must_use]
-    pub fn secret_name(&self) -> ResourceName {
+    pub fn secret_name(&self) -> ResourceName<'_> {
         ResourceName::from(&self.spec.secret.name)
     }
 

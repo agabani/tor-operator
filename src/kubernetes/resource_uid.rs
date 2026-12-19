@@ -1,51 +1,30 @@
-use std::{
-    fmt::{Display, Formatter, Result},
-    ops::Deref,
-};
+use std::fmt::{Display, Formatter, Result};
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ResourceUid(String);
+/// The UID of a Kubernetes resource, borrowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ResourceUid<'a>(&'a str);
 
-impl ResourceUid {
-    pub fn new(value: String) -> Self {
+impl<'a> ResourceUid<'a> {
+    #[must_use]
+    pub fn as_str(self) -> &'a str {
+        self.0
+    }
+}
+
+impl Display for ResourceUid<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str(self.0)
+    }
+}
+
+impl<'a> From<&'a String> for ResourceUid<'a> {
+    fn from(value: &'a String) -> Self {
         Self(value)
     }
 }
 
-impl AsRef<str> for ResourceUid {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
-impl Deref for ResourceUid {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl Display for ResourceUid {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl From<&String> for ResourceUid {
-    fn from(value: &String) -> Self {
-        ResourceUid(value.clone())
-    }
-}
-
-impl From<String> for ResourceUid {
-    fn from(value: String) -> Self {
-        ResourceUid(value)
-    }
-}
-
-impl From<ResourceUid> for String {
-    fn from(value: ResourceUid) -> Self {
-        value.0
+impl From<ResourceUid<'_>> for String {
+    fn from(value: ResourceUid<'_>) -> Self {
+        value.0.to_string()
     }
 }

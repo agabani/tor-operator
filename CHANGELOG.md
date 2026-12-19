@@ -17,6 +17,7 @@
 - Generated torrc no longer has `ControlPort 127.0.0.1:6666`. (OnionBalance, TorIngress)
 - Containers default to `allowPrivilegeEscalation: false`, and pods to the `RuntimeDefault` seccomp profile, so pods meet the `restricted` Pod Security Standard. (operator, OnionBalance, OnionService, TorIngress, TorProxy)
 - A container's own `securityContext` is kept, with only unset fields filled in, instead of being replaced. (OnionBalance, OnionService, TorIngress, TorProxy)
+- `--*-image-pull-policy` options accept only `Always`, `IfNotPresent` or `Never`, so an empty value stops the operator from starting. (operator)
 
 ### Added
 
@@ -41,6 +42,7 @@
 - `status.hostname` is kept while the OnionKey is not ready. (OnionBalance, OnionService, TorIngress)
 - `status.hostname` is kept when the ports are removed. (TorProxy)
 - `status.replicas` is the observed number of replicas. (TorIngress, TorProxy)
+- `spec.service.ports[].protocol` must be `HTTP_TUNNEL` or `SOCKS`, so a port with another protocol is rejected instead of ignored. (TorProxy)
 - A `livenessProbe` or `readinessProbe` set on the `tor` container is kept instead of replaced. Without its own handler, the operator fills in its check and any timing left unset. (OnionBalance, OnionService, TorIngress, TorProxy)
 - Operator watches only the objects it creates, by their `app.kubernetes.io/managed-by` label.
 - Cluster role can create and patch `events.k8s.io` events.

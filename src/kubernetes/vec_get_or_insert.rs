@@ -1,4 +1,4 @@
-pub fn vec_get_or_insert<T, P>(vec: &mut Vec<T>, predicate: P) -> &mut T
+pub(crate) fn vec_get_or_insert<T, P>(vec: &mut Vec<T>, predicate: P) -> &mut T
 where
     P: Fn(&T) -> bool,
     T: Default,

@@ -5,6 +5,6 @@ mod outcome;
 mod reconciler;
 mod state;
 
-pub use controller::{Config, ImageConfig, run_controller};
+pub use controller::{Config, run_controller};
 pub use crd::*;
 pub(crate) use outcome::onion_services_outcome;

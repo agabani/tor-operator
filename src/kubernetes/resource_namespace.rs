@@ -1,51 +1,16 @@
-use std::{
-    fmt::{Display, Formatter, Result},
-    ops::Deref,
-};
+/// The namespace of a Kubernetes resource, borrowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ResourceNamespace<'a>(&'a str);
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ResourceNamespace(String);
+impl<'a> ResourceNamespace<'a> {
+    #[must_use]
+    pub fn as_str(self) -> &'a str {
+        self.0
+    }
+}
 
-impl ResourceNamespace {
-    pub fn new(value: String) -> Self {
+impl<'a> From<&'a String> for ResourceNamespace<'a> {
+    fn from(value: &'a String) -> Self {
         Self(value)
-    }
-}
-
-impl AsRef<str> for ResourceNamespace {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
-impl Deref for ResourceNamespace {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl Display for ResourceNamespace {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl From<&String> for ResourceNamespace {
-    fn from(value: &String) -> Self {
-        ResourceNamespace(value.clone())
-    }
-}
-
-impl From<String> for ResourceNamespace {
-    fn from(value: String) -> Self {
-        ResourceNamespace(value)
-    }
-}
-
-impl From<ResourceNamespace> for String {
-    fn from(value: ResourceNamespace) -> Self {
-        value.0
     }
 }

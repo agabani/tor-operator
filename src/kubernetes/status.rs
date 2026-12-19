@@ -27,13 +27,13 @@ use k8s_openapi::{
     jiff::Timestamp,
 };
 
-pub const READY: &str = "Ready";
-pub const RECONCILING: &str = "Reconciling";
-pub const STALLED: &str = "Stalled";
+pub(crate) const READY: &str = "Ready";
+pub(super) const RECONCILING: &str = "Reconciling";
+pub(crate) const STALLED: &str = "Stalled";
 
 /// The result of a reconcile, ordered from least to most severe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Outcome {
+pub(crate) enum Outcome {
     /// Everything the spec asks for exists, is up to date and is available.
     Ready,
     /// A normal change is under way and is expected to finish by itself.
@@ -49,7 +49,7 @@ pub enum Outcome {
 /// Each reason belongs to exactly one [`Outcome`] (see [`Reason::outcome`]),
 /// so the reason alone tells you the outcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reason {
+pub(crate) enum Reason {
     // Progressing
     /// The `OnionBalance` has not caught up with its latest change yet.
     OnionBalancePending,
@@ -118,7 +118,7 @@ impl Reason {
     ///
     /// Keep this in step with the enum. A test checks the order and catches a
     /// variant inserted anywhere except at the very end.
-    pub const ALL: &[Reason] = &[
+    pub(crate) const ALL: &[Self] = &[
         Self::OnionBalancePending,
         Self::OnionKeyPending,
         Self::OnionServicesPending,
@@ -151,7 +151,7 @@ impl Reason {
 
     /// The value written to a condition's `reason` field.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::OnionBalancePending => "OnionBalancePending",
             Self::OnionKeyPending => "OnionKeyPending",
@@ -186,7 +186,7 @@ impl Reason {
 
     /// The outcome this reason belongs to.
     #[must_use]
-    pub fn outcome(self) -> Outcome {
+    pub(crate) fn outcome(self) -> Outcome {
         match self {
             Self::OnionBalancePending
             | Self::OnionKeyPending
@@ -226,14 +226,14 @@ impl Reason {
 ///
 /// Messages are full sentences that name the objects involved.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Problem {
+pub(crate) struct Problem {
     pub reason: Reason,
     pub message: String,
 }
 
 impl Problem {
     #[must_use]
-    pub fn new(reason: Reason, message: impl Into<String>) -> Self {
+    pub(crate) fn new(reason: Reason, message: impl Into<String>) -> Self {
         Self {
             reason,
             message: message.into(),
@@ -241,7 +241,7 @@ impl Problem {
     }
 
     #[must_use]
-    pub fn outcome(&self) -> Outcome {
+    pub(crate) fn outcome(&self) -> Outcome {
         self.reason.outcome()
     }
 }
@@ -260,7 +260,7 @@ impl Problem {
 /// [`ConditionsExt::merge_from`](super::ConditionsExt::merge_from) so that
 /// `lastTransitionTime` only changes when a condition's status changes.
 #[must_use]
-pub fn conditions(
+pub(crate) fn conditions(
     problems: &[Problem],
     current: &str,
     generation: Option<i64>,
@@ -315,11 +315,13 @@ fn message(problems: &[Problem], winner: usize, current: &str) -> String {
     let mut message = problems[winner].message.clone();
 
     if !others.is_empty() {
-        message = format!("{message} Also: {}", others.join(" "));
+        message.push_str(" Also: ");
+        message.push_str(&others.join(" "));
     }
 
     if !current.is_empty() {
-        message = format!("{message} {current}");
+        message.push(' ');
+        message.push_str(current);
     }
 
     message

@@ -1,25 +1,16 @@
-use std::{collections::BTreeMap, ops::Deref};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Default, Clone)]
 pub struct Labels(BTreeMap<String, String>);
 
 impl Labels {
-    pub fn append_reverse(mut self, other: Option<Self>) -> Self {
-        if let Some(other) = other {
-            let mut other = other.0;
-            other.append(&mut self.0);
-            Self(other)
-        } else {
-            self
+    /// Adds the entries of `other` that this does not already have.
+    #[must_use]
+    pub fn append_reverse(mut self, other: Option<&BTreeMap<String, String>>) -> Self {
+        for (key, value) in other.into_iter().flatten() {
+            self.0.entry(key.clone()).or_insert_with(|| value.clone());
         }
-    }
-}
-
-impl Deref for Labels {
-    type Target = BTreeMap<String, String>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
+        self
     }
 }
 
@@ -32,11 +23,5 @@ impl From<BTreeMap<String, String>> for Labels {
 impl From<Labels> for BTreeMap<String, String> {
     fn from(value: Labels) -> Self {
         value.0
-    }
-}
-
-impl From<&Labels> for BTreeMap<String, String> {
-    fn from(value: &Labels) -> Self {
-        value.0.clone()
     }
 }

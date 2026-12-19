@@ -9,7 +9,7 @@ use crate::{
 /// What a referenced `OnionKey` means for the resource that uses it: the key
 /// when it is ready, otherwise the problem.
 pub(crate) fn onion_key_outcome(
-    name: &ResourceName,
+    name: ResourceName<'_>,
     onion_key: Option<OnionKey>,
 ) -> Result<OnionKey, Problem> {
     let Some(onion_key) = onion_key else {
@@ -58,7 +58,7 @@ mod tests {
     #[test]
     fn onion_key_outcome_missing_returns_onion_key_not_found() {
         // Act
-        let actual = onion_key_outcome(&ResourceName::from("web-key".to_string()), None);
+        let actual = onion_key_outcome(ResourceName::new("web-key"), None);
 
         // Assert
         assert_eq!(
@@ -90,7 +90,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_key_outcome(&ResourceName::from("web-key".to_string()), Some(onion_key));
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
 
         // Assert
         assert_eq!(
@@ -145,7 +145,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_key_outcome(&ResourceName::from("web-key".to_string()), Some(onion_key));
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
 
         // Assert
         assert_eq!(
@@ -198,7 +198,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_key_outcome(&ResourceName::from("web-key".to_string()), Some(onion_key));
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
 
         // Assert
         assert_eq!(
@@ -241,7 +241,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_key_outcome(&ResourceName::from("web-key".to_string()), Some(onion_key));
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
 
         // Assert
         assert_eq!(
@@ -284,10 +284,7 @@ mod tests {
         };
 
         // Act
-        let actual = onion_key_outcome(
-            &ResourceName::from("web-key".to_string()),
-            Some(onion_key.clone()),
-        );
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key.clone()));
 
         // Assert
         assert_eq!(actual, Ok(onion_key));

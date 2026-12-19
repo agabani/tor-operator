@@ -3,12 +3,12 @@ use k8s_openapi::api::core::v1::{ExecAction, Probe};
 const TOR_OPERATOR: &str = "/opt/tor-operator/tor-operator";
 
 /// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
-pub fn tor_container_liveness_probe(value: Option<Probe>) -> Probe {
+pub(crate) fn tor_container_liveness_probe(value: Option<Probe>) -> Probe {
     tor_check_probe(value, "responsive", 6)
 }
 
 /// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
-pub fn tor_container_readiness_probe(value: Option<Probe>) -> Probe {
+pub(crate) fn tor_container_readiness_probe(value: Option<Probe>) -> Probe {
     tor_check_probe(value, "bootstrapped", 3)
 }
 

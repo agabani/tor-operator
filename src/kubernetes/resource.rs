@@ -9,30 +9,27 @@ pub trait Resource: kube::ResourceExt<DynamicType = ()> {
 
     fn spec(&self) -> &Self::Spec;
 
-    fn try_name(&self) -> Result<ResourceName> {
+    fn try_name(&self) -> Result<ResourceName<'_>> {
         self.meta()
             .name
             .as_ref()
             .ok_or_else(|| Error::MissingObjectKey(".metadata.name"))
-            .map(String::to_string)
             .map(Into::into)
     }
 
-    fn try_namespace(&self) -> Result<ResourceNamespace> {
+    fn try_namespace(&self) -> Result<ResourceNamespace<'_>> {
         self.meta()
             .namespace
             .as_ref()
             .ok_or_else(|| Error::MissingObjectKey(".metadata.namespace"))
-            .map(String::to_string)
             .map(Into::into)
     }
 
-    fn try_uid(&self) -> Result<ResourceUid> {
+    fn try_uid(&self) -> Result<ResourceUid<'_>> {
         self.meta()
             .uid
             .as_ref()
             .ok_or_else(|| Error::MissingObjectKey(".metadata.uid"))
-            .map(String::to_string)
             .map(Into::into)
     }
 

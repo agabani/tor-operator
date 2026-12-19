@@ -3,10 +3,7 @@ use std::collections::BTreeMap;
 use k8s_openapi::{
     api::{
         apps::v1::{Deployment, DeploymentSpec},
-        core::v1::{
-            ConfigMap, ConfigMapVolumeSource, Container, EmptyDirVolumeSource, KeyToPath, PodSpec,
-            PodTemplateSpec, SecretVolumeSource, Volume,
-        },
+        core::v1::{ConfigMap, Container, PodSpec, PodTemplateSpec, Volume},
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
 };
@@ -17,8 +14,9 @@ use crate::{
     Error, Result,
     controllers::onion_key::OnionKey,
     kubernetes::{
-        Annotations, Labels, SelectorLabels, container_security_context,
-        tor_container_liveness_probe, tor_container_readiness_probe, tor_env, vec_get_or_insert,
+        Annotations, HIDDEN_SERVICE_FILES, HIDDEN_SERVICE_SETUP, Labels, SelectorLabels,
+        config_map_volume, empty_dir_volume, secret_volume, secure_containers, tor_container,
+        tor_env, tor_operator_init_containers, vec_get_or_insert, volume_mount,
     },
     tor::{ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, Torrc, TorrcTemplateError},
 };
@@ -63,13 +61,13 @@ pub(super) fn generate_config_map(
             annotations: Some(
                 annotations
                     .clone()
-                    .append_reverse(object.config_map_annotations())
+                    .append_reverse(object.config_map().annotations.as_ref())
                     .into(),
             ),
             labels: Some(
                 labels
                     .clone()
-                    .append_reverse(object.config_map_labels())
+                    .append_reverse(object.config_map().labels.as_ref())
                     .into(),
             ),
             owner_references: Some(vec![
@@ -101,13 +99,13 @@ pub(super) fn generate_deployment(
             annotations: Some(
                 annotations
                     .clone()
-                    .append_reverse(object.deployment_annotations())
+                    .append_reverse(object.deployment().annotations.as_ref())
                     .into(),
             ),
             labels: Some(
                 labels
                     .clone()
-                    .append_reverse(object.deployment_labels())
+                    .append_reverse(object.deployment().labels.as_ref())
                     .into(),
             ),
             owner_references: Some(vec![
@@ -118,7 +116,7 @@ pub(super) fn generate_deployment(
             ..Default::default()
         },
         spec: Some(DeploymentSpec {
-            progress_deadline_seconds: object.deployment_progress_deadline_seconds(),
+            progress_deadline_seconds: object.deployment().progress_deadline_seconds,
             replicas: Some(1),
             selector: LabelSelector {
                 match_labels: Some(selector_labels.into()),
@@ -129,26 +127,32 @@ pub(super) fn generate_deployment(
                     annotations: Some(
                         annotations
                             .clone()
-                            .append_reverse(object.deployment_annotations())
+                            .append_reverse(object.deployment().annotations.as_ref())
                             .into(),
                     ),
                     labels: Some(
                         labels
                             .clone()
-                            .append_reverse(object.deployment_labels())
+                            .append_reverse(object.deployment().labels.as_ref())
                             .into(),
                     ),
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
-                    affinity: object.deployment_affinity(),
+                    affinity: object.deployment().affinity.clone(),
                     containers: generate_deployment_containers(object, config),
-                    image_pull_secrets: object.deployment_image_pull_secrets(),
-                    init_containers: Some(generate_deployment_init_containers(object, config)),
-                    node_selector: object.deployment_node_selector(),
-                    security_context: Some(object.deployment_security_context()),
-                    tolerations: object.deployment_tolerations(),
-                    topology_spread_constraints: object.deployment_topology_spread_constraints(),
+                    image_pull_secrets: object.deployment().image_pull_secrets.clone(),
+                    init_containers: Some(tor_operator_init_containers(
+                        object.deployment(),
+                        &config.tor_operator_image,
+                    )),
+                    node_selector: object.deployment().node_selector.clone(),
+                    security_context: Some(object.deployment().pod_security_context()),
+                    tolerations: object.deployment().tolerations.clone(),
+                    topology_spread_constraints: object
+                        .deployment()
+                        .topology_spread_constraints
+                        .clone(),
                     volumes: Some(generate_deployment_volumes(object, onion_key)),
                     ..Default::default()
                 }),
@@ -160,7 +164,7 @@ pub(super) fn generate_deployment(
 }
 
 fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec<Container> {
-    let mut containers = object.deployment_containers();
+    let mut containers = object.deployment().containers.clone().unwrap_or_default();
 
     {
         let container = vec_get_or_insert(&mut containers, |f| f.name == "onionbalance");
@@ -186,242 +190,67 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.onion_balance_image.uri.clone());
         container.image_pull_policy = Some(config.onion_balance_image.pull_policy.clone());
-
-        let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "etc-secrets");
-            volume_mount.name = "etc-secrets".to_string();
-            volume_mount.mount_path = "/etc/secrets".into();
-            volume_mount.read_only = Some(true);
-        }
-
-        {
-            let volume_mount =
-                vec_get_or_insert(volume_mounts, |f| f.name == "etc-configs-onionbalance");
-            volume_mount.name = "etc-configs-onionbalance".to_string();
-            volume_mount.mount_path = "/etc/configs".into();
-            volume_mount.read_only = Some(true);
-        }
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "opt-tor-operator");
-            volume_mount.name = "opt-tor-operator".to_string();
-            volume_mount.mount_path = "/opt/tor-operator".into();
-            volume_mount.read_only = Some(true);
-        }
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "run-tor");
-            volume_mount.name = "run-tor".to_string();
-            volume_mount.mount_path = "/run/tor".into();
-            volume_mount.read_only = Some(true);
-        }
+        volume_mount(container, "etc-secrets", "/etc/secrets", true);
+        volume_mount(container, "etc-configs-onionbalance", "/etc/configs", true);
+        volume_mount(container, "opt-tor-operator", "/opt/tor-operator", true);
+        volume_mount(container, "run-tor", "/run/tor", true);
     }
 
     {
-        let container = vec_get_or_insert(&mut containers, |f| f.name == "tor");
-        container.name = "tor".to_string();
-        container.args = Some(vec![
-            "-c".into(),
-            [
-                "mkdir -p -m 700 $TOR_TMP_DIR",
-                // hidden_service
-                "mkdir -p $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                "chmod 700 $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                "cp -L /etc/secrets/* $TOR_TMP_DIR/var/lib/tor/hidden_service",
-                // torrc
-                "mkdir -p $TOR_TMP_DIR/usr/local/etc/tor",
-                "envsubst < /etc/configs/torrc > $TOR_TMP_DIR/usr/local/etc/tor/torrc",
-                // data directory
-                "mkdir -p $TOR_TMP_DIR/home/.tor",
-                "chmod 700 $TOR_TMP_DIR/home/.tor",
-                // control socket
-                "mkdir -p /run/tor/control",
-                "chmod 700 /run/tor/control",
-                // executable
-                "tor -f $TOR_TMP_DIR/usr/local/etc/tor/torrc",
-            ]
-            .join(" && "),
-        ]);
-        container.command = Some(vec!["/bin/bash".into()]);
-        container.env = Some(tor_env(container.env.take().unwrap_or_default()));
-        container.image = Some(config.tor_image.uri.clone());
-        container.image_pull_policy = Some(config.tor_image.pull_policy.clone());
-        container.liveness_probe = Some(tor_container_liveness_probe(
-            container.liveness_probe.take(),
-        ));
-        container.readiness_probe = Some(tor_container_readiness_probe(
-            container.readiness_probe.take(),
-        ));
-
-        let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "etc-secrets");
-            volume_mount.name = "etc-secrets".to_string();
-            volume_mount.mount_path = "/etc/secrets".into();
-            volume_mount.read_only = Some(true);
-        }
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "etc-configs-tor");
-            volume_mount.name = "etc-configs-tor".to_string();
-            volume_mount.mount_path = "/etc/configs".into();
-            volume_mount.read_only = Some(true);
-        }
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "opt-tor-operator");
-            volume_mount.name = "opt-tor-operator".to_string();
-            volume_mount.mount_path = "/opt/tor-operator".into();
-            volume_mount.read_only = Some(true);
-        }
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "run-tor");
-            volume_mount.name = "run-tor".to_string();
-            volume_mount.mount_path = "/run/tor".into();
-            volume_mount.read_only = Some(false);
-        }
+        let container = tor_container(&mut containers, &config.tor_image, &HIDDEN_SERVICE_SETUP);
+        volume_mount(container, "etc-secrets", "/etc/secrets", true);
+        volume_mount(container, "etc-configs-tor", "/etc/configs", true);
+        volume_mount(container, "opt-tor-operator", "/opt/tor-operator", true);
+        volume_mount(container, "run-tor", "/run/tor", false);
     }
 
-    for container in &mut containers {
-        container.security_context = Some(container_security_context(
-            container.security_context.take(),
-        ));
-    }
-
-    containers
-}
-
-fn generate_deployment_init_containers(object: &OnionBalance, config: &Config) -> Vec<Container> {
-    let mut containers = object.deployment_init_containers();
-
-    {
-        let container = vec_get_or_insert(&mut containers, |f| f.name == "tor-operator");
-        container.name = "tor-operator".to_string();
-        container.args = Some(vec![
-            "internal".into(),
-            "binary".into(),
-            "copy".into(),
-            "/opt/tor-operator/tor-operator".into(),
-        ]);
-        container.command = Some(vec!["tor-operator".into()]);
-        container.image = Some(config.tor_operator_image.uri.clone());
-        container.image_pull_policy = Some(config.tor_operator_image.pull_policy.clone());
-
-        let volume_mounts = container.volume_mounts.get_or_insert_with(Default::default);
-
-        {
-            let volume_mount = vec_get_or_insert(volume_mounts, |f| f.name == "opt-tor-operator");
-            volume_mount.name = "opt-tor-operator".to_string();
-            volume_mount.mount_path = "/opt/tor-operator".into();
-            volume_mount.read_only = Some(false);
-        }
-    }
-
-    for container in &mut containers {
-        container.security_context = Some(container_security_context(
-            container.security_context.take(),
-        ));
-    }
-
+    secure_containers(&mut containers);
     containers
 }
 
 #[must_use]
-pub fn generate_deployment_volumes(object: &OnionBalance, onion_key: &OnionKey) -> Vec<Volume> {
-    let mut volumes = object.deployment_volumes();
-
-    {
-        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "etc-secrets");
-        volume.name = "etc-secrets".to_string();
-        volume.secret = Some(SecretVolumeSource {
-            default_mode: Some(0o400),
-            items: Some(vec![
-                KeyToPath {
-                    key: "hostname".into(),
-                    mode: Some(0o400),
-                    path: "hostname".into(),
-                },
-                KeyToPath {
-                    key: "hs_ed25519_public_key".into(),
-                    mode: Some(0o400),
-                    path: "hs_ed25519_public_key".into(),
-                },
-                KeyToPath {
-                    key: "hs_ed25519_secret_key".into(),
-                    mode: Some(0o400),
-                    path: "hs_ed25519_secret_key".into(),
-                },
-            ]),
-            optional: Some(false),
-            secret_name: Some(onion_key.secret_name().into()),
-        });
-    }
-
-    {
-        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "etc-configs-onionbalance");
-        volume.name = "etc-configs-onionbalance".to_string();
-        volume.config_map = Some(ConfigMapVolumeSource {
-            default_mode: Some(0o400),
-            items: Some(vec![KeyToPath {
-                key: "config.yaml".into(),
-                mode: Some(0o400),
-                path: "config.yaml".into(),
-            }]),
-            name: object.config_map_name().into(),
-            optional: Some(false),
-        });
-    }
-
-    {
-        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "etc-configs-tor");
-        volume.name = "etc-configs-tor".to_string();
-        volume.config_map = Some(ConfigMapVolumeSource {
-            default_mode: Some(0o400),
-            items: Some(vec![KeyToPath {
-                key: "torrc".into(),
-                mode: Some(0o400),
-                path: "torrc".into(),
-            }]),
-            name: object.config_map_name().into(),
-            optional: Some(false),
-        });
-    }
-
-    {
-        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "opt-tor-operator");
-        volume.name = "opt-tor-operator".to_string();
-        volume.empty_dir = Some(EmptyDirVolumeSource::default());
-    }
-
-    {
-        let volume = vec_get_or_insert(&mut volumes, |f| f.name == "run-tor");
-        volume.name = "run-tor".to_string();
-        volume.empty_dir = Some(EmptyDirVolumeSource::default());
-    }
-
+pub(super) fn generate_deployment_volumes(
+    object: &OnionBalance,
+    onion_key: &OnionKey,
+) -> Vec<Volume> {
+    let mut volumes = object.deployment().volumes.clone().unwrap_or_default();
+    secret_volume(
+        &mut volumes,
+        "etc-secrets",
+        onion_key.secret_name().into(),
+        &HIDDEN_SERVICE_FILES,
+    );
+    config_map_volume(
+        &mut volumes,
+        "etc-configs-onionbalance",
+        object.config_map_name().into(),
+        &["config.yaml"],
+    );
+    config_map_volume(
+        &mut volumes,
+        "etc-configs-tor",
+        object.config_map_name().into(),
+        &["torrc"],
+    );
+    empty_dir_volume(&mut volumes, "opt-tor-operator");
+    empty_dir_volume(&mut volumes, "run-tor");
     volumes
 }
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{
-        api::core::v1::{
-            Capabilities, ExecAction, Probe, ResourceRequirements, SecurityContext, VolumeMount,
-        },
-        apimachinery::pkg::api::resource::Quantity,
-    };
+    use k8s_openapi::api::core::v1::{EmptyDirVolumeSource, ExecAction, Probe, VolumeMount};
 
     use super::*;
     use crate::{
         controllers::onion_balance::{
-            ImageConfig, OnionBalanceSpec, OnionBalanceSpecDeployment,
-            OnionBalanceSpecOnionService, OnionBalanceSpecOnionServiceOnionKey,
+            OnionBalanceSpec, OnionBalanceSpecDeployment, OnionBalanceSpecOnionService,
+            OnionBalanceSpecOnionServiceOnionKey,
         },
-        kubernetes::{Torrc as KubernetesTorrc, TorrcTemplateEngine},
+        kubernetes::{
+            DeploymentSettings, ImageConfig, Torrc as KubernetesTorrc, TorrcTemplateEngine,
+            tor_container_liveness_probe, tor_container_readiness_probe,
+        },
     };
 
     #[test]
@@ -560,37 +389,6 @@ SafeLogging 1
         }
     }
 
-    fn tor_operator_init_container(resources: Option<ResourceRequirements>) -> Container {
-        Container {
-            args: Some(vec![
-                "internal".into(),
-                "binary".into(),
-                "copy".into(),
-                "/opt/tor-operator/tor-operator".into(),
-            ]),
-            command: Some(vec!["tor-operator".into()]),
-            image: Some("tor-operator:tag".into()),
-            image_pull_policy: Some("tor-operator-pull-policy".into()),
-            name: "tor-operator".into(),
-            resources,
-            security_context: Some(SecurityContext {
-                allow_privilege_escalation: Some(false),
-                capabilities: Some(Capabilities {
-                    drop: Some(vec!["ALL".into()]),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }),
-            volume_mounts: Some(vec![VolumeMount {
-                mount_path: "/opt/tor-operator".into(),
-                name: "opt-tor-operator".into(),
-                read_only: Some(false),
-                ..Default::default()
-            }]),
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn generate_deployment_containers_customer_readiness_probe_returns_kept() {
         // Arrange
@@ -603,11 +401,14 @@ SafeLogging 1
         let object = &OnionBalance {
             spec: OnionBalanceSpec {
                 deployment: Some(OnionBalanceSpecDeployment {
-                    containers: Some(vec![Container {
-                        name: "tor".into(),
-                        readiness_probe: Some(probe.clone()),
+                    settings: DeploymentSettings {
+                        containers: Some(vec![Container {
+                            name: "tor".into(),
+                            readiness_probe: Some(probe.clone()),
+                            ..Default::default()
+                        }]),
                         ..Default::default()
-                    }]),
+                    },
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -686,51 +487,6 @@ SafeLogging 1
                 Some(tor_container_readiness_probe(None))
             )
         );
-    }
-
-    #[test]
-    fn generate_deployment_init_containers_customer_tor_operator_returns_merged() {
-        // Arrange
-        let resources = ResourceRequirements {
-            limits: Some(BTreeMap::from([(
-                "memory".to_string(),
-                Quantity("1Mi".to_string()),
-            )])),
-            ..Default::default()
-        };
-        let object = &OnionBalance {
-            spec: OnionBalanceSpec {
-                deployment: Some(OnionBalanceSpecDeployment {
-                    init_containers: Some(vec![Container {
-                        image: Some("customer:tag".into()),
-                        name: "tor-operator".into(),
-                        resources: Some(resources.clone()),
-                        ..Default::default()
-                    }]),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let actual = generate_deployment_init_containers(object, &config());
-
-        // Assert
-        assert_eq!(actual, vec![tor_operator_init_container(Some(resources))]);
-    }
-
-    #[test]
-    fn generate_deployment_init_containers_default_returns_tor_operator() {
-        // Arrange
-        let object = &OnionBalance::default();
-
-        // Act
-        let actual = generate_deployment_init_containers(object, &config());
-
-        // Assert
-        assert_eq!(actual, vec![tor_operator_init_container(None)]);
     }
 
     #[test]

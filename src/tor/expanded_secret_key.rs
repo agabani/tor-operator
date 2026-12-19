@@ -45,15 +45,17 @@ impl TryFrom<&HiddenServiceSecretKey> for ExpandedSecretKey {
 
     fn try_from(value: &HiddenServiceSecretKey) -> Result<Self, Self::Error> {
         match &**value {
-            Data::Ed25519V1Type0(data) => Ok(ExpandedSecretKey(
-                ed25519_dalek::hazmat::ExpandedSecretKey {
-                    hash_prefix: data[32..64].try_into().expect("incorrect hash prefix slice length"),
-                    #[allow(deprecated)] // bytes from hs_ed25519_secret_key must be loaded into expanded secret key without modification
-                    scalar: curve25519_dalek::Scalar::from_bits(
-                        data[0..32].try_into().expect("incorrect scalar slice length"),
-                    ),
-                },
-            )),
+            Data::Ed25519V1Type0(data) => Ok(Self(ed25519_dalek::hazmat::ExpandedSecretKey {
+                hash_prefix: data[32..64]
+                    .try_into()
+                    .expect("incorrect hash prefix slice length"),
+                // bytes from hs_ed25519_secret_key must be loaded into expanded secret key without modification
+                scalar: curve25519_dalek::Scalar::from_bits(
+                    data[0..32]
+                        .try_into()
+                        .expect("incorrect scalar slice length"),
+                ),
+            })),
         }
     }
 }

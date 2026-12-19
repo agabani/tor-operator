@@ -48,7 +48,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
         // OnionKey
         let onion_key = reconcile_onion_key(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &object,
@@ -60,13 +60,13 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
         {
             let annotations = Annotations::new()
                 .add(&config_yaml)
-                .add_opt(onion_key.hostname().as_ref())
+                .add_opt(onion_key.hostname())
                 .add(torrc);
 
             // ConfigMap
             reconcile_config_map(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &object,
@@ -80,7 +80,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
             // Deployment
             reconcile_deployment(
                 &Api::new(
-                    kube::Api::namespaced(ctx.client.clone(), &namespace),
+                    kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                     ctx.metrics.clone(),
                 ),
                 &ctx.config,
@@ -93,10 +93,10 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
             .await?
         } else {
             Api::<Deployment>::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             )
-            .get_opt(&object.deployment_name())
+            .get_opt(object.deployment_name())
             .await
             .inspect_err(|error| tracing::warn!(%error, "failed to read the deployment"))
             .ok()
@@ -134,7 +134,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
     if !reported {
         reconcile_onion_balance(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,
@@ -160,11 +160,11 @@ async fn reconcile_onion_key(
     object: &OnionBalance,
 ) -> Result<Result<OnionKey, Problem>, Failure> {
     let onion_key = api
-        .get_opt(&object.onion_key_name())
+        .get_opt(object.onion_key_name())
         .await
-        .map_err(|error| Failure::new("OnionKey", &object.onion_key_name(), error))?;
+        .map_err(|error| Failure::new("OnionKey", object.onion_key_name(), error))?;
 
-    Ok(onion_key_outcome(&object.onion_key_name(), onion_key))
+    Ok(onion_key_outcome(object.onion_key_name(), onion_key))
 }
 
 async fn reconcile_config_map(
@@ -175,7 +175,7 @@ async fn reconcile_config_map(
     torrc: &Torrc,
     config_yaml: &ConfigYaml,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("ConfigMap", &object.config_map_name(), error);
+    let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
     let config_map =
         generate_config_map(object, annotations, labels, torrc, config_yaml).map_err(failed)?;
     api.sync(object, [((), config_map)].into())
@@ -193,7 +193,7 @@ async fn reconcile_deployment(
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
 ) -> Result<Option<Deployment>, Failure> {
-    let failed = |error| Failure::new("Deployment", &object.deployment_name(), error);
+    let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
     let deployment = generate_deployment(
         object,
         config,
@@ -225,7 +225,7 @@ async fn reconcile_onion_balance(
             ..
         }) = &state.applied
         {
-            onion_key.hostname().as_ref().map(ToString::to_string)
+            onion_key.hostname().map(ToString::to_string)
         } else {
             object
                 .status
@@ -258,13 +258,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::onion_balance::{
-            controller::ImageConfig,
-            crd::{
-                OnionBalanceSpec, OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
-                OnionBalanceSpecOnionServiceOnionKey,
-            },
+        controllers::onion_balance::crd::{
+            OnionBalanceSpec, OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
+            OnionBalanceSpecOnionServiceOnionKey,
         },
+        kubernetes::ImageConfig,
         kubernetes::{ApiServer, ready_condition},
         telemetry::metrics::Metrics,
     };
@@ -387,7 +385,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, ONION_KEY, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
@@ -420,7 +418,7 @@ mod tests {
         let object = onion_balance();
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(Method::GET, ONION_KEY, StatusCode::INTERNAL_SERVER_ERROR)
                 .await;
@@ -440,7 +438,7 @@ mod tests {
 
         // Act
         let (actual, (config_map, deployment, status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(ONION_BALANCE_STATUS, object.as_ref())
@@ -525,7 +523,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
@@ -564,7 +562,7 @@ mod tests {
         let ctx = context(client);
         let object = onion_balance();
         let (created, (children, status)) =
-            tokio::join!(reconciler(object.clone(), ctx.clone()), async {
+            tokio::join!(reconciler(Arc::clone(&object), Arc::clone(&ctx)), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
                     .patch_status(ONION_BALANCE_STATUS, object.as_ref())
@@ -609,7 +607,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, ONION_KEY, StatusCode::NOT_FOUND)
                     .await;

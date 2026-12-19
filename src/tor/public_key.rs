@@ -4,7 +4,7 @@ use super::{
     Error, ExpandedSecretKey, HiddenServicePublicKey, Result, hidden_service_public_key::Data,
 };
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Eq)]
 pub struct PublicKey(ed25519_dalek::VerifyingKey);
 
 impl Deref for PublicKey {

@@ -20,7 +20,10 @@ pub(super) enum SecretChange {
 }
 
 /// only returns a secret if a change needs to be made...
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "checks each part of the Secret in turn; kept flat on purpose"
+)]
 pub(super) fn generate_secret(
     object: &OnionKey,
     secret: Option<&Secret>,

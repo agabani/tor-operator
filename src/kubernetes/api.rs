@@ -4,15 +4,15 @@ use kube::core::ObjectList;
 
 use crate::{Error, Result, telemetry::metrics::Metrics};
 
-use super::{Object, Resource, ResourceName, subset::Subset};
+use super::{Object, Resource, ResourceName, ResourceNameBuf, subset::Subset};
 
-pub struct Api<K> {
+pub(crate) struct Api<K> {
     api: kube::Api<K>,
     metrics: Metrics,
 }
 
 impl<R> Api<R> {
-    pub fn new(api: kube::Api<R>, metrics: Metrics) -> Self {
+    pub(crate) fn new(api: kube::Api<R>, metrics: Metrics) -> Self {
         Self { api, metrics }
     }
 }
@@ -22,7 +22,7 @@ where
     R: Resource + Clone + std::fmt::Debug + serde::de::DeserializeOwned + serde::Serialize,
 {
     #[tracing::instrument(skip_all)]
-    pub async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
+    pub(crate) async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
     where
         O: Object,
     {
@@ -36,7 +36,7 @@ where
     }
 
     #[tracing::instrument(skip_all)]
-    pub async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
+    pub(crate) async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
     where
         O: Object + Resource,
     {
@@ -62,7 +62,7 @@ where
     {
         self.metrics.kubernetes_api_usage_count::<R>("delete");
         self.api
-            .delete(&resource.try_name()?, &object.delete_params())
+            .delete(resource.try_name()?.as_str(), &object.delete_params())
             .await?;
         Ok(())
     }
@@ -73,9 +73,9 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), name)
         )
     )]
-    pub async fn get_opt(&self, name: &ResourceName) -> Result<Option<R>> {
+    pub(crate) async fn get_opt(&self, name: ResourceName<'_>) -> Result<Option<R>> {
         self.metrics.kubernetes_api_usage_count::<R>("get");
-        Ok(self.api.get_opt(name).await?)
+        Ok(self.api.get_opt(name.as_str()).await?)
     }
 
     #[tracing::instrument(
@@ -84,7 +84,7 @@ where
             resource.r#ref = %format!("{}.{}.{}/{}", R::kind(&()), R::version(&()), R::group(&()), object.name_any())
         )
     )]
-    pub async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
+    pub(crate) async fn list<O>(&self, object: &O) -> Result<ObjectList<R>>
     where
         O: Object + Resource,
     {
@@ -105,7 +105,7 @@ where
         self.metrics.kubernetes_api_usage_count::<R>("patch");
         self.api
             .patch(
-                &resource.try_name()?,
+                resource.try_name()?.as_str(),
                 &object.patch_params(),
                 &kube::api::Patch::Apply(&resource),
             )
@@ -126,7 +126,7 @@ where
         self.metrics.kubernetes_api_usage_count::<R>("patch");
         self.api
             .patch_status(
-                &object.try_name()?,
+                object.try_name()?.as_str(),
                 &object.patch_status_params(),
                 &object.patch_status(status),
             )
@@ -141,7 +141,11 @@ where
     R::Spec: Subset,
 {
     #[tracing::instrument(skip_all)]
-    pub async fn sync<O, I>(&self, object: &O, resources: HashMap<I, R>) -> Result<HashMap<I, R>>
+    pub(crate) async fn sync<O, I>(
+        &self,
+        object: &O,
+        resources: HashMap<I, R>,
+    ) -> Result<HashMap<I, R>>
     where
         I: PartialEq + Eq + std::hash::Hash,
         O: Object + Resource,
@@ -152,7 +156,7 @@ where
     }
 
     #[tracing::instrument(skip_all)]
-    pub async fn update<O, I>(
+    pub(crate) async fn update<O, I>(
         &self,
         object: &O,
         resources: HashMap<I, R>,
@@ -164,17 +168,16 @@ where
         let mut resources = resources
             .into_iter()
             .map(|(identifier, resource)| {
-                resource.try_name().and_then(|resource_name| {
-                    resource
-                        .try_with_owner(object)
-                        .map(|resource| (resource_name, (identifier, resource)))
-                })
+                let resource_name = ResourceNameBuf::from(resource.try_name()?);
+                resource
+                    .try_with_owner(object)
+                    .map(|resource| (resource_name, (identifier, resource)))
             })
-            .collect::<Result<HashMap<ResourceName, (I, R)>>>()?;
+            .collect::<Result<HashMap<ResourceNameBuf, (I, R)>>>()?;
 
         futures::future::try_join_all(resources.iter().map(
             move |(resource_name, (_, resource))| async {
-                match self.get_opt(resource_name).await? {
+                match self.get_opt(resource_name.as_name()).await? {
                     Some(api_resource)
                         if resource.spec().is_subset(api_resource.spec())
                             && resource.meta().is_subset(api_resource.meta()) =>
@@ -191,7 +194,7 @@ where
         let mut deprecated = Vec::new();
 
         for api_resource in self.list(object).await? {
-            if let Some((identifier, _)) = resources.remove(&api_resource.try_name()?) {
+            if let Some((identifier, _)) = resources.remove(api_resource.try_name()?.as_str()) {
                 patched.insert(identifier, api_resource);
             } else {
                 deprecated.push(api_resource);
@@ -220,6 +223,7 @@ mod tests {
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::ApiServer,
+        tor::Hostname,
     };
 
     const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
@@ -412,7 +416,7 @@ mod tests {
         let api = api::<OnionKey>(client);
         let status = OnionKeyStatus {
             auto_generated: true,
-            hostname: Some("example.onion".into()),
+            hostname: Some(Hostname::new("example.onion".into())),
             observed_generation: Some(1),
             ..Default::default()
         };

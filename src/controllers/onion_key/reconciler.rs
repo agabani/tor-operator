@@ -39,7 +39,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
         // Secret
         let hostname = reconcile_secret(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,
@@ -74,7 +74,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     if !reported {
         reconcile_onion_key(
             &Api::new(
-                kube::Api::namespaced(ctx.client.clone(), &namespace),
+                kube::Api::namespaced(ctx.client.clone(), namespace.as_str()),
                 ctx.metrics.clone(),
             ),
             &ctx.recorder,
@@ -102,9 +102,9 @@ async fn reconcile_secret(
     annotations: &Annotations,
     labels: &Labels,
 ) -> Result<Result<Hostname, SecretError>, Failure> {
-    let failed = |error| Failure::new("Secret", &object.secret_name(), error);
+    let failed = |error| Failure::new("Secret", object.secret_name(), error);
 
-    let secret = api.get_opt(&object.secret_name()).await.map_err(failed)?;
+    let secret = api.get_opt(object.secret_name()).await.map_err(failed)?;
 
     let (hostname, change) =
         match generate_secret(object, secret.as_ref(), annotations, labels).map_err(failed)? {
@@ -112,14 +112,18 @@ async fn reconcile_secret(
             Err(error) => return Ok(Err(error)),
         };
 
-    if let Some(SecretChange::Generated(secret, _) | SecretChange::Updated(secret)) = &change {
-        api.sync(object, [((), secret.clone())].into())
-            .await
-            .map_err(failed)?;
-    }
+    let (secret, cause) = match change {
+        Some(SecretChange::Generated(secret, cause)) => (secret, Some(cause)),
+        Some(SecretChange::Updated(secret)) => (secret, None),
+        None => return Ok(Ok(hostname)),
+    };
 
-    if let Some(SecretChange::Generated(_, cause)) = &change {
-        publish_event(recorder, object, &KeyEvent::new(object, cause).into()).await;
+    api.sync(object, [((), secret)].into())
+        .await
+        .map_err(failed)?;
+
+    if let Some(cause) = cause {
+        publish_event(recorder, object, &KeyEvent::new(object, &cause).into()).await;
     }
 
     Ok(Ok(hostname))
@@ -137,7 +141,7 @@ async fn reconcile_onion_key(
         auto_generated: object.auto_generate(),
         conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
         hostname: match &state.hostname {
-            Ok(Ok(hostname)) => Some(hostname.to_string()),
+            Ok(Ok(hostname)) => Some(hostname.clone()),
             Ok(Err(_)) | Err(_) => None,
         },
         observed_generation: object.meta().generation,
@@ -243,7 +247,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, SECRET, &secret).await;
                 let status = api_server
                     .patch_status(ONION_KEY_STATUS, object.as_ref())
@@ -270,7 +274,7 @@ mod tests {
 
         // Act
         let (actual, (secret, key_event, status, ready_event)) =
-            tokio::join!(reconciler(onion_key(true), ctx.clone()), async {
+            tokio::join!(reconciler(onion_key(true), Arc::clone(&ctx)), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
@@ -309,7 +313,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
                     .await;
@@ -342,7 +346,7 @@ mod tests {
         let object = onion_key(true);
 
         // Act
-        let (actual, ()) = tokio::join!(reconciler(object.clone(), ctx), async {
+        let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
                 .error(Method::GET, SECRET, StatusCode::INTERNAL_SERVER_ERROR)
                 .await;
@@ -363,7 +367,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, SECRET, &secret).await;
                 let status = api_server
                     .patch_status(ONION_KEY_STATUS, object.as_ref())
@@ -390,7 +394,7 @@ mod tests {
 
         // Act
         let (actual, (status, ready_event)) =
-            tokio::join!(reconciler(object.clone(), ctx), async {
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;

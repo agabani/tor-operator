@@ -23,10 +23,10 @@ use crate::{
 };
 
 pub struct Provider {
-    logger: opentelemetry_sdk::logs::SdkLoggerProvider,
-    meter: opentelemetry_sdk::metrics::SdkMeterProvider,
+    logger: SdkLoggerProvider,
+    meter: SdkMeterProvider,
     service_name: String,
-    tracer: opentelemetry_sdk::trace::SdkTracerProvider,
+    tracer: SdkTracerProvider,
 }
 
 impl Provider {
@@ -43,7 +43,7 @@ impl Provider {
     }
 
     #[must_use]
-    pub fn meter(&self) -> &opentelemetry_sdk::metrics::SdkMeterProvider {
+    pub fn meter(&self) -> &SdkMeterProvider {
         &self.meter
     }
 
@@ -132,21 +132,21 @@ enum Signal {
 impl Signal {
     fn endpoint_path(self) -> &'static str {
         match self {
-            Signal::Logs => "/v1/logs",
-            Signal::Metrics => "/v1/metrics",
-            Signal::Traces => "/v1/traces",
+            Self::Logs => "/v1/logs",
+            Self::Metrics => "/v1/metrics",
+            Self::Traces => "/v1/traces",
         }
     }
 
     fn missing_endpoint(self) -> &'static str {
         match self {
-            Signal::Logs => {
+            Self::Logs => {
                 "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
             }
-            Signal::Metrics => {
+            Self::Metrics => {
                 "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
             }
-            Signal::Traces => {
+            Self::Traces => {
                 "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT must be set"
             }
         }
@@ -154,13 +154,13 @@ impl Signal {
 
     fn missing_protocol(self) -> &'static str {
         match self {
-            Signal::Logs => {
+            Self::Logs => {
                 "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
             }
-            Signal::Metrics => {
+            Self::Metrics => {
                 "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
             }
-            Signal::Traces => {
+            Self::Traces => {
                 "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL or OTEL_EXPORTER_OTLP_PROTOCOL must be set"
             }
         }
@@ -168,21 +168,21 @@ impl Signal {
 
     fn options(self, cli: &CliArgs) -> OtlpOptions<'_> {
         match self {
-            Signal::Logs => OtlpOptions {
+            Self::Logs => OtlpOptions {
                 compression: cli.otel_exporter_otlp_logs_compression,
                 endpoint: cli.otel_exporter_otlp_logs_endpoint.as_deref(),
                 headers: cli.otel_exporter_otlp_logs_headers.as_deref(),
                 protocol: cli.otel_exporter_otlp_logs_protocol,
                 timeout: cli.otel_exporter_otlp_logs_timeout,
             },
-            Signal::Metrics => OtlpOptions {
+            Self::Metrics => OtlpOptions {
                 compression: cli.otel_exporter_otlp_metrics_compression,
                 endpoint: cli.otel_exporter_otlp_metrics_endpoint.as_deref(),
                 headers: cli.otel_exporter_otlp_metrics_headers.as_deref(),
                 protocol: cli.otel_exporter_otlp_metrics_protocol,
                 timeout: cli.otel_exporter_otlp_metrics_timeout,
             },
-            Signal::Traces => OtlpOptions {
+            Self::Traces => OtlpOptions {
                 compression: cli.otel_exporter_otlp_traces_compression,
                 endpoint: cli.otel_exporter_otlp_traces_endpoint.as_deref(),
                 headers: cli.otel_exporter_otlp_traces_headers.as_deref(),
@@ -430,8 +430,7 @@ mod test {
 
     fn cli(args: &[&str]) -> CliArgs {
         CliArgs::try_parse_from(
-            ["tor-operator"]
-                .iter()
+            std::iter::once(&"tor-operator")
                 .chain(args)
                 .chain(&["crd", "generate"]),
         )

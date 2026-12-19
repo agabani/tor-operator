@@ -1,10 +1,13 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
 
 use crate::kubernetes::Annotation;
 
 use super::{Error, PublicKey, constants::ONION_DOMAIN_LENGTH};
 
-#[derive(Debug, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(transparent)]
 pub struct Hostname(String);
 
 impl Hostname {
@@ -81,12 +84,6 @@ impl TryFrom<&Vec<u8>> for Hostname {
 impl<'a> From<&'a Hostname> for std::borrow::Cow<'a, str> {
     fn from(value: &'a Hostname) -> Self {
         std::borrow::Cow::Borrowed(&value.0)
-    }
-}
-
-impl From<Hostname> for String {
-    fn from(value: Hostname) -> Self {
-        value.0
     }
 }
 

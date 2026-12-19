@@ -5,7 +5,7 @@ const DEFAULTS: [(&str, &str); 2] = [
     ("TOR_CONTROL_PORT", "unix:/run/tor/control/socket"),
 ];
 
-pub fn tor_env(mut value: Vec<EnvVar>) -> Vec<EnvVar> {
+pub(crate) fn tor_env(mut value: Vec<EnvVar>) -> Vec<EnvVar> {
     for (name, default) in DEFAULTS {
         if value.iter().any(|env| env.name == name) {
             continue;
