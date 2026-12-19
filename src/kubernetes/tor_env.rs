@@ -1,11 +1,27 @@
-use k8s_openapi::api::core::v1::EnvVar;
+use k8s_openapi::api::core::v1::{Container, EnvVar};
 
-use super::pod_layout::{CONTROL_PORT, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR, TOR_TMP_DIR_ENV};
+use super::{
+    pod_layout::{CONTROL_PORT, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR, TOR_TMP_DIR_ENV},
+    volume_mount,
+};
 
 const DEFAULTS: [(&str, &str); 2] = [
     (TOR_TMP_DIR_ENV, TOR_TMP_DIR),
     (TOR_CONTROL_PORT_ENV, CONTROL_PORT),
 ];
+
+/// Mounts the volume `name`, writable, at the container's `TOR_TMP_DIR`, or at [`TOR_TMP_DIR`] if
+/// the container takes its value from elsewhere, such as a Secret.
+pub(crate) fn tor_tmp_dir_mount(container: &mut Container, name: &str) {
+    let path = container
+        .env
+        .iter()
+        .flatten()
+        .find(|env| env.name == TOR_TMP_DIR_ENV)
+        .and_then(|env| env.value.clone())
+        .unwrap_or_else(|| TOR_TMP_DIR.to_string());
+    volume_mount(container, name, &path, false);
+}
 
 pub(crate) fn tor_env(mut value: Vec<EnvVar>) -> Vec<EnvVar> {
     for (name, default) in DEFAULTS {
@@ -28,9 +44,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     use clap::CommandFactory as _;
-    use k8s_openapi::api::core::v1::EnvVar;
+    use k8s_openapi::api::core::v1::{Container, EnvVar, EnvVarSource};
 
-    use super::{DEFAULTS, tor_env};
+    use super::{DEFAULTS, tor_env, tor_tmp_dir_mount};
     use crate::cli::CliArgs;
 
     #[test]
@@ -114,5 +130,89 @@ mod tests {
 
         // Assert
         assert_eq!(value, actual);
+    }
+
+    #[test]
+    fn tor_tmp_dir_mount_none_returns_tor_tmp_dir() {
+        // Arrange
+        let mut container = Container {
+            env: None,
+            ..Default::default()
+        };
+
+        // Act
+        tor_tmp_dir_mount(&mut container, "tmp-tor");
+
+        // Assert
+        let actual = container
+            .volume_mounts
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| (f.name, f.mount_path, f.read_only))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            vec![("tmp-tor".to_string(), "/tmp/tor".to_string(), Some(false))]
+        );
+    }
+
+    #[test]
+    fn tor_tmp_dir_mount_value_from_returns_tor_tmp_dir() {
+        // Arrange
+        let mut container = Container {
+            env: Some(vec![EnvVar {
+                name: "TOR_TMP_DIR".to_string(),
+                value: None,
+                value_from: Some(EnvVarSource::default()),
+            }]),
+            ..Default::default()
+        };
+
+        // Act
+        tor_tmp_dir_mount(&mut container, "tmp-tor");
+
+        // Assert
+        let actual = container
+            .volume_mounts
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| (f.name, f.mount_path, f.read_only))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            vec![("tmp-tor".to_string(), "/tmp/tor".to_string(), Some(false))]
+        );
+    }
+
+    #[test]
+    fn tor_tmp_dir_mount_value_returns_value() {
+        // Arrange
+        let mut container = Container {
+            env: Some(vec![EnvVar {
+                name: "TOR_TMP_DIR".to_string(),
+                value: Some("/var/tmp/tor".to_string()),
+                value_from: None,
+            }]),
+            ..Default::default()
+        };
+
+        // Act
+        tor_tmp_dir_mount(&mut container, "tmp-tor");
+
+        // Assert
+        let actual = container
+            .volume_mounts
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| (f.name, f.mount_path, f.read_only))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            vec![(
+                "tmp-tor".to_string(),
+                "/var/tmp/tor".to_string(),
+                Some(false)
+            )]
+        );
     }
 }

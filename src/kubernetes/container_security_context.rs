@@ -17,6 +17,16 @@ fn container_security_context(value: Option<SecurityContext>) -> SecurityContext
     value
 }
 
+/// Makes the container's root filesystem read-only, unless its `securityContext` says otherwise,
+/// for a container that writes only to the volumes the operator mounts.
+pub(crate) fn read_only_root_filesystem(container: &mut Container) {
+    container
+        .security_context
+        .get_or_insert_with(Default::default)
+        .read_only_root_filesystem
+        .get_or_insert(true);
+}
+
 /// Fills in the unset security settings of each container.
 pub(crate) fn secure_containers(containers: &mut [Container]) {
     for container in containers {
@@ -101,5 +111,41 @@ mod tests {
             },
             actual
         );
+    }
+
+    #[test]
+    fn read_only_root_filesystem_customer_false_returns_kept() {
+        // Arrange
+        let mut container = Container {
+            security_context: Some(SecurityContext {
+                read_only_root_filesystem: Some(false),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        // Act
+        read_only_root_filesystem(&mut container);
+
+        // Assert
+        let actual = container
+            .security_context
+            .and_then(|f| f.read_only_root_filesystem);
+        assert_eq!(actual, Some(false));
+    }
+
+    #[test]
+    fn read_only_root_filesystem_none_returns_true() {
+        // Arrange
+        let mut container = Container::default();
+
+        // Act
+        read_only_root_filesystem(&mut container);
+
+        // Assert
+        let actual = container
+            .security_context
+            .and_then(|f| f.read_only_root_filesystem);
+        assert_eq!(actual, Some(true));
     }
 }

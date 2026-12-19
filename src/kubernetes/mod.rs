@@ -46,7 +46,7 @@ pub(crate) use api::Api;
 #[cfg(test)]
 pub(crate) use api_server::{ApiServer, ready_condition};
 pub(crate) use conditions_ext::ConditionsExt;
-pub(crate) use container_security_context::secure_containers;
+pub(crate) use container_security_context::{read_only_root_filesystem, secure_containers};
 pub(crate) use context::Context;
 pub(crate) use deployment_outcome::deployment_outcome;
 pub(crate) use error_backoff::ErrorBackoff;
@@ -72,7 +72,7 @@ pub(crate) use subset::Subset;
 pub(crate) use tor::{Torrc, TorrcTemplateEngine};
 pub(crate) use tor_container::{tor_container, tor_operator_init_containers};
 pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
-pub(crate) use tor_env::tor_env;
+pub(crate) use tor_env::{tor_env, tor_tmp_dir_mount};
 pub(crate) use vec_get_or_insert::vec_get_or_insert;
 pub(crate) use volumes::{config_map_volume, empty_dir_volume, secret_volume, volume_mount};
 pub(crate) use workload_settings::{ConfigMapSettings, DeploymentSettings};

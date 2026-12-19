@@ -18,13 +18,13 @@ use crate::{
         Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod_layout::{
             CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE,
-            ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, RUN_TOR_MOUNT, RUN_TOR_VOLUME,
-            SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR, TMP_HIDDEN_SERVICE_DIR,
-            TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
-            TORRC_KEY, tmp_path,
+            ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_TMP_VOLUME,
+            RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
+            TMP_HIDDEN_SERVICE_DIR, TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT,
+            TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME, TORRC_KEY, tmp_path,
         },
-        secret_volume, secure_containers, tor_container, tor_env, tor_operator_init_containers,
-        vec_get_or_insert, volume_mount,
+        read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
+        tor_operator_init_containers, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
     },
     tor::{
         ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, HIDDEN_SERVICE_FILES,
@@ -189,6 +189,8 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         volume_mount(container, ONIONBALANCE_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, true);
+        tor_tmp_dir_mount(container, ONIONBALANCE_TMP_VOLUME);
+        read_only_root_filesystem(container);
     }
 
     {
@@ -233,6 +235,8 @@ pub(super) fn generate_deployment_volumes(
     );
     empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME);
     empty_dir_volume(&mut volumes, RUN_TOR_VOLUME);
+    empty_dir_volume(&mut volumes, ONIONBALANCE_TMP_VOLUME);
+    empty_dir_volume(&mut volumes, TOR_TMP_VOLUME);
     volumes
 }
 
