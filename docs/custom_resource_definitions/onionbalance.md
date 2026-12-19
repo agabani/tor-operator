@@ -12,6 +12,8 @@ web    example.onion   3               True    Ready    5m
 
 ## Examples
 
+Each one needs an OnionKey with the name it refers to, as in [Minimal](#minimal).
+
 ### Minimal
 
 Most users want a [TorIngress](toringress.md), which sets this up for you. To set it up yourself, the OnionBalance and each OnionService name each other by onion address:
@@ -37,11 +39,6 @@ This one balances one OnionService under a test address, from an OnionKey with `
 Sets the resources of the operator's containers.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/onionbalance_resources/onionkey.yaml}}
-```
-
-```yaml
 # onionbalance.yaml
 {{#include ../../example/templates/onionbalance_resources/onionbalance.yaml}}
 ```
@@ -49,11 +46,6 @@ Sets the resources of the operator's containers.
 ### Containers
 
 Adds your own containers to each pod: here a container that can control tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share.
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/onionbalance_containers/onionkey.yaml}}
-```
 
 ```yaml
 # onionbalance.yaml
@@ -65,11 +57,6 @@ Adds your own containers to each pod: here a container that can control tor over
 Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/onionbalance_deployment/onionkey.yaml}}
-```
-
-```yaml
 # onionbalance.yaml
 {{#include ../../example/templates/onionbalance_deployment/onionbalance.yaml}}
 ```
@@ -79,52 +66,13 @@ Sets the pod's `securityContext` in the Deployment that the operator creates. `s
 Sets your own annotations, labels and names on the resources that the operator creates.
 
 ```yaml
-# onionkey.yaml
-{{#include ../../example/templates/onionbalance_aln/onionkey.yaml}}
-```
-
-```yaml
 # onionbalance.yaml
 {{#include ../../example/templates/onionbalance_aln/onionbalance.yaml}}
 ```
 
 ### Torrc
 
-Adds your own tor options before the generated ones. See [Torrc](../templating/torrc.md).
-
-```yaml
-# configmap.yaml
-{{#include ../../example/templates/onionbalance_torrc/configmap.yaml}}
-```
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/onionbalance_torrc/onionkey.yaml}}
-```
-
-```yaml
-# onionbalance.yaml
-{{#include ../../example/templates/onionbalance_torrc/onionbalance.yaml}}
-```
-
-### Torrc (Placeholder)
-
-Places your own tor options around the generated ones. See [Torrc](../templating/torrc.md).
-
-```yaml
-# configmap.yaml
-{{#include ../../example/templates/onionbalance_torrc_placeholder/configmap.yaml}}
-```
-
-```yaml
-# onionkey.yaml
-{{#include ../../example/templates/onionbalance_torrc_placeholder/onionkey.yaml}}
-```
-
-```yaml
-# onionbalance.yaml
-{{#include ../../example/templates/onionbalance_torrc_placeholder/onionbalance.yaml}}
-```
+Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.md).
 
 ## Status
 

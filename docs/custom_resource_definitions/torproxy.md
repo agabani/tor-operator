@@ -92,37 +92,22 @@ Sets the pod's `securityContext` in the Deployment that the operator creates. `s
 Sets your own annotations, labels and names on the resources that the operator creates.
 
 ```yaml
-# torproxy.yaml
-{{#include ../../example/templates/torproxy_aln/torproxy.yaml}}
+spec:
+  deployment:
+    annotations:
+      example.com/team: web
+    labels:
+      example.com/tier: edge
+    name: proxy-tor
+  service:
+    name: proxy
 ```
+
+[This example](https://github.com/agabani/tor-operator/blob/main/example/templates/torproxy_aln/torproxy.yaml) shows every place they can be set.
 
 ### Torrc
 
-Adds your own tor options before the generated ones. See [Torrc](../templating/torrc.md).
-
-```yaml
-# configmap.yaml
-{{#include ../../example/templates/torproxy_torrc/configmap.yaml}}
-```
-
-```yaml
-# torproxy.yaml
-{{#include ../../example/templates/torproxy_torrc/torproxy.yaml}}
-```
-
-### Torrc (Placeholder)
-
-Places your own tor options around the generated ones. See [Torrc](../templating/torrc.md).
-
-```yaml
-# configmap.yaml
-{{#include ../../example/templates/torproxy_torrc_placeholder/configmap.yaml}}
-```
-
-```yaml
-# torproxy.yaml
-{{#include ../../example/templates/torproxy_torrc_placeholder/torproxy.yaml}}
-```
+Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.md).
 
 ## Status
 

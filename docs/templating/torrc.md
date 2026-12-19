@@ -16,7 +16,7 @@ HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
 HiddenServicePort 80 example:80
 ```
 
-The `tor` container substitutes the environment variables, such as `${TOR_TMP_DIR}`, when it starts, as `envsubst` does: `$NAME` and `${NAME}` become the variable's value, or nothing if it isn't set, and any other `$` is kept. An OnionBalance and a TorProxy generate different lines.
+An OnionBalance and a TorProxy generate different lines.
 
 ## Adding your own options
 
@@ -33,21 +33,9 @@ spec:
       SafeLogging 1
 ```
 
-```text
-SafeLogging 1
-
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServicePort 80 example:80
-```
-
 ### Placeholder
 
-The generated lines replace the template's `%{generated}` line. Use it for options that tor only accepts after `HiddenServiceDir`:
+The generated lines take the place of the template's `%{generated}` line. Use it for options that tor only accepts after `HiddenServiceDir`:
 
 ```yaml
 spec:
@@ -59,19 +47,23 @@ spec:
     templateEngine: Placeholder
 ```
 
-```text
-SafeLogging 1
-DataDirectory ${TOR_TMP_DIR}/home/.tor
-ControlSocket /run/tor/control/socket
-CookieAuthentication 1
-CookieAuthFile /run/tor/control/cookie
-SocksPort 0
-HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service
-HiddenServicePort 80 example:80
-HiddenServiceMaxStreams 32
-```
+### Environment variables
 
-The rules of a template engine do not change between releases; an incompatible change would come as a new template engine.
+When the `tor` container starts, it replaces `$NAME` and `${NAME}` with the value of that environment variable, or with nothing if it isn't set. Any other `$` is kept. To use your own variables, set them on the `tor` container:
+
+```yaml
+spec:
+  deployment:
+    containers:
+      - name: tor
+        env:
+          - name: METRICS_PORT
+            value: 127.0.0.1:9035
+  torrc:
+    template: |
+      MetricsPort ${METRICS_PORT}
+      MetricsPortPolicy accept 127.0.0.1
+```
 
 ## Keep the generated lines
 
@@ -85,9 +77,7 @@ To control tor from another container, see [Control Socket](control_socket.md).
 
 ## SOCKS port
 
-An OnionBalance and an OnionService do not need a SOCKS port, so their torrc closes tor's default one with `SocksPort 0`, and so does a TorProxy without a `SOCKS` port. To send traffic out through Tor, use a [TorProxy](../custom_resource_definitions/torproxy.md).
-
-If the template sets `SocksPort`, the generated torrc leaves out `SocksPort 0`, because tor does not start with both.
+The generated `SocksPort 0` closes tor's default SOCKS port, which publishing a service does not need. If the template sets `SocksPort`, the operator leaves it out. To send traffic out through Tor, use a [TorProxy](../custom_resource_definitions/torproxy.md) instead.
 
 ## Invalid templates
 
