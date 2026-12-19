@@ -59,7 +59,7 @@ pub(super) async fn reconciler(object: Arc<OnionService>, ctx: Arc<Context>) -> 
             && let Ok(torrc) = &torrc
         {
             let annotations = Annotations::new()
-                .add_opt(onion_key.hostname().as_ref())
+                .add_opt(onion_key.hostname())
                 .add_opt(ob_config.as_ref())
                 .add(torrc);
 
@@ -225,7 +225,7 @@ async fn reconcile_onion_service(
             ..
         }) = &state.applied
         {
-            onion_key.hostname().as_ref().map(ToString::to_string)
+            onion_key.hostname().map(ToString::to_string)
         } else {
             object
                 .status

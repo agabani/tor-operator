@@ -346,7 +346,7 @@ async fn reconcile_tor_ingress(
             ..
         }) = &state.applied
         {
-            onion_key.hostname().as_ref().map(ToString::to_string)
+            onion_key.hostname().map(ToString::to_string)
         } else {
             object
                 .status

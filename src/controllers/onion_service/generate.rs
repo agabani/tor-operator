@@ -26,7 +26,7 @@ use crate::{
 pub(super) fn generate_ob_config(object: &OnionService) -> Option<OBConfig> {
     object
         .onion_balance_onion_key_hostname()
-        .map(|hostname| OBConfig::builder().master_onion_address(&hostname).build())
+        .map(|hostname| OBConfig::builder().master_onion_address(hostname).build())
 }
 
 pub(super) fn generate_torrc(object: &OnionService) -> Result<Torrc, TorrcTemplateError> {
@@ -406,6 +406,7 @@ mod tests {
             OnionServiceSpecOnionBalanceOnionKey,
         },
         kubernetes::{DeploymentSettings, Torrc as KubernetesTorrc, TorrcTemplateEngine},
+        tor::Hostname,
     };
 
     #[test]
@@ -561,7 +562,7 @@ HiddenServiceExportCircuitID haproxy
             spec: OnionServiceSpec {
                 onion_balance: Some(OnionServiceSpecOnionBalance {
                     onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: "hostname.onion".into(),
+                        hostname: Hostname::new("hostname.onion".into()),
                     },
                 }),
                 ports: vec![
@@ -605,7 +606,7 @@ HiddenServicePort 443 example:443",
             spec: OnionServiceSpec {
                 onion_balance: Some(OnionServiceSpecOnionBalance {
                     onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: "hostname.onion".into(),
+                        hostname: Hostname::new("hostname.onion".into()),
                     },
                 }),
                 ports: vec![OnionServiceSpecHiddenServicePort {
@@ -652,7 +653,7 @@ HiddenServicePort 80 example:80";
             spec: OnionServiceSpec {
                 onion_balance: Some(OnionServiceSpecOnionBalance {
                     onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: "hostname.onion".into(),
+                        hostname: Hostname::new("hostname.onion".into()),
                     },
                 }),
                 ports: vec![
@@ -766,7 +767,7 @@ HiddenServiceMaxStreams 32",
                 }),
                 onion_balance: Some(OnionServiceSpecOnionBalance {
                     onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: "hostname.onion".into(),
+                        hostname: Hostname::new("hostname.onion".into()),
                     },
                 }),
                 ..Default::default()
@@ -894,7 +895,7 @@ HiddenServiceMaxStreams 32",
             spec: OnionServiceSpec {
                 onion_balance: Some(OnionServiceSpecOnionBalance {
                     onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: "hostname.onion".into(),
+                        hostname: Hostname::new("hostname.onion".into()),
                     },
                 }),
                 ..Default::default()

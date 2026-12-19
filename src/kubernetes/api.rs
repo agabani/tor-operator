@@ -219,6 +219,7 @@ mod tests {
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::ApiServer,
+        tor::Hostname,
     };
 
     const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
@@ -411,7 +412,7 @@ mod tests {
         let api = api::<OnionKey>(client);
         let status = OnionKeyStatus {
             auto_generated: true,
-            hostname: Some("example.onion".into()),
+            hostname: Some(Hostname::new("example.onion".into())),
             observed_generation: Some(1),
             ..Default::default()
         };

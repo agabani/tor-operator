@@ -103,7 +103,7 @@ pub struct OnionServiceSpecOnionBalanceOnionKey {
     /// Hostname value of the `OnionKey`.
     ///
     /// Example: "abcdefg.onion"
-    pub hostname: String,
+    pub hostname: Hostname,
 }
 
 #[allow(clippy::module_name_repetitions)]
@@ -218,12 +218,11 @@ impl OnionService {
     }
 
     #[must_use]
-    pub fn onion_balance_onion_key_hostname(&self) -> Option<Hostname> {
+    pub fn onion_balance_onion_key_hostname(&self) -> Option<&Hostname> {
         self.spec
             .onion_balance
             .as_ref()
-            .map(|onion_balance| onion_balance.onion_key.hostname.clone())
-            .map(Hostname::new)
+            .map(|onion_balance| &onion_balance.onion_key.hostname)
     }
 
     #[must_use]
@@ -320,7 +319,7 @@ mod tests {
             spec: OnionServiceSpec {
                 onion_balance: Some(OnionServiceSpecOnionBalance {
                     onion_key: OnionServiceSpecOnionBalanceOnionKey {
-                        hostname: "hostname.onion".into(),
+                        hostname: Hostname::new("hostname.onion".into()),
                     },
                 }),
                 ..Default::default()

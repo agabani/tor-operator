@@ -137,7 +137,7 @@ async fn reconcile_onion_key(
         auto_generated: object.auto_generate(),
         conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
         hostname: match &state.hostname {
-            Ok(Ok(hostname)) => Some(hostname.to_string()),
+            Ok(Ok(hostname)) => Some(hostname.clone()),
             Ok(Err(_)) | Err(_) => None,
         },
         observed_generation: object.meta().generation,

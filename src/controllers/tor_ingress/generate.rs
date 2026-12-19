@@ -108,7 +108,7 @@ pub(super) fn generate_onion_balance(
                                 )
                                 .and_then(OnionKey::hostname)
                                 .ok_or(Error::MissingObjectKey(".status.hostname"))?
-                                .into(),
+                                .to_string(),
                         },
                     })
                 })
@@ -242,7 +242,7 @@ pub(super) fn generate_onion_service(
                     hostname: onion_balance_onion_key
                         .hostname()
                         .ok_or(Error::MissingObjectKey(".status.hostname"))?
-                        .into(),
+                        .clone(),
                 },
             }),
             onion_key: OnionServiceSpecOnionKey {
@@ -324,6 +324,7 @@ mod tests {
             },
         },
         kubernetes::Object,
+        tor::Hostname,
     };
 
     fn labels(object: &TorIngress) -> Labels {
@@ -335,7 +336,7 @@ mod tests {
             metadata: ObjectMeta::default(),
             spec: OnionKeySpec::default(),
             status: Some(OnionKeyStatus {
-                hostname: hostname.map(Into::into),
+                hostname: hostname.map(|hostname| Hostname::new(hostname.into())),
                 ..Default::default()
             }),
         }
@@ -478,7 +479,7 @@ mod tests {
         );
         assert_eq!(
             actual.spec.onion_balance.unwrap().onion_key.hostname,
-            "balance.onion"
+            Hostname::new("balance.onion".into())
         );
         assert_eq!(
             actual.spec.ports,

@@ -1,10 +1,13 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
 
 use crate::kubernetes::Annotation;
 
 use super::{Error, PublicKey, constants::ONION_DOMAIN_LENGTH};
 
-#[derive(Debug, PartialEq)]
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
+#[serde(transparent)]
 pub struct Hostname(String);
 
 impl Hostname {

@@ -127,7 +127,7 @@ pub struct OnionKeyStatus {
     /// The key's hostname.
     ///
     /// Present only while `Ready` is `True`.
-    pub hostname: Option<String>,
+    pub hostname: Option<Hostname>,
 
     /// The `metadata.generation` this status was computed from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -141,12 +141,10 @@ impl OnionKey {
     }
 
     #[must_use]
-    pub fn hostname(&self) -> Option<Hostname> {
+    pub fn hostname(&self) -> Option<&Hostname> {
         self.status
             .as_ref()
             .and_then(|status| status.hostname.as_ref())
-            .cloned()
-            .map(Hostname::new)
     }
 
     #[must_use]

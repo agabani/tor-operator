@@ -60,7 +60,7 @@ pub(super) async fn reconciler(object: Arc<OnionBalance>, ctx: Arc<Context>) -> 
         {
             let annotations = Annotations::new()
                 .add(&config_yaml)
-                .add_opt(onion_key.hostname().as_ref())
+                .add_opt(onion_key.hostname())
                 .add(torrc);
 
             // ConfigMap
@@ -225,7 +225,7 @@ async fn reconcile_onion_balance(
             ..
         }) = &state.applied
         {
-            onion_key.hostname().as_ref().map(ToString::to_string)
+            onion_key.hostname().map(ToString::to_string)
         } else {
             object
                 .status
