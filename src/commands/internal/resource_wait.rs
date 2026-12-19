@@ -251,14 +251,11 @@ async fn wait(
 #[cfg(test)]
 mod tests {
     use hyper::{Method, StatusCode};
-    use k8s_openapi::{
-        apimachinery::pkg::apis::meta::v1::{ObjectMeta, Time},
-        jiff::Timestamp,
-    };
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::kubernetes::ApiServer;
+    use crate::kubernetes::{ApiServer, condition};
 
     const TOR_INGRESS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/toringresses/web";
 
@@ -302,14 +299,7 @@ mod tests {
     }
 
     fn ready(status: &str, message: &str) -> Condition {
-        Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: message.into(),
-            observed_generation: Some(1),
-            reason: "Reason".into(),
-            status: status.into(),
-            type_: "Ready".into(),
-        }
+        condition("Ready", status, "Reason", message)
     }
 
     fn resource() -> Resource {

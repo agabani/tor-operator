@@ -98,20 +98,56 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{
-        apimachinery::pkg::apis::meta::v1::{Condition, Time},
-        jiff::Timestamp,
-    };
     use kube::core::ObjectMeta;
 
     use super::*;
     use crate::{
-        controllers::{
-            onion_balance::{OnionBalanceSpec, OnionBalanceStatus},
-            onion_service::{OnionServiceSpec, OnionServiceStatus},
-        },
-        kubernetes::Reason,
+        controllers::{onion_balance::OnionBalanceStatus, onion_service::OnionServiceStatus},
+        kubernetes::{Reason, condition},
     };
+
+    fn onion_balance(name: &str, conditions: Vec<Condition>) -> OnionBalance {
+        OnionBalance {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some(name.into()),
+                ..Default::default()
+            },
+            status: Some(OnionBalanceStatus {
+                conditions,
+                observed_generation: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn onion_service(name: &str, conditions: Vec<Condition>) -> OnionService {
+        OnionService {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some(name.into()),
+                ..Default::default()
+            },
+            status: Some(OnionServiceStatus {
+                conditions,
+                observed_generation: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn tor_ingress() -> TorIngress {
+        TorIngress {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some("shop".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn conditions_failure_returns_only_the_failure() {
@@ -125,14 +161,7 @@ mod tests {
                 ),
             }),
         };
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -141,22 +170,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile OnionServices: onionservices \"shop-1\" is forbidden: exceeded quota: shop.".into(),
-                    observed_generation: Some(3),
-                    reason: "ApplyRejected".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile OnionServices: onionservices \"shop-1\" is forbidden: exceeded quota: shop.".into(),
-                    observed_generation: Some(3),
-                    reason: "ApplyRejected".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "ApplyRejected",
+                    "Failed to reconcile OnionServices: onionservices \"shop-1\" is forbidden: exceeded quota: shop."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "ApplyRejected",
+                    "Failed to reconcile OnionServices: onionservices \"shop-1\" is forbidden: exceeded quota: shop."
+                ),
             ]
         );
     }
@@ -179,14 +204,7 @@ mod tests {
                 onion_services: vec![],
             }),
         };
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -195,22 +213,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "OnionKeyNotFound",
+                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
+                ),
             ]
         );
     }
@@ -224,36 +238,18 @@ mod tests {
                 onion_balance: None,
                 onion_balance_onion_key: Ok(OnionKey::default()),
                 onion_service_onion_keys: Ok(Vec::new()),
-                onion_services: vec![OnionService {
-                    metadata: ObjectMeta {
-                        generation: Some(1),
-                        name: Some("shop-0".into()),
-                        ..Default::default()
-                    },
-                    spec: OnionServiceSpec::default(),
-                    status: Some(OnionServiceStatus {
-                        conditions: vec![Condition {
-                            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                            message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                            observed_generation: Some(1),
-                            reason: "Ready".into(),
-                            status: "True".into(),
-                            type_: "Ready".into(),
-                        }],
-                        observed_generation: Some(1),
-                        ..Default::default()
-                    }),
-                }],
+                onion_services: vec![onion_service(
+                    "shop-0",
+                    vec![condition(
+                        "Ready",
+                        "True",
+                        "Ready",
+                        "Deployment \"shop-0\" has 1/1 available replicas.",
+                    )],
+                )],
             }),
         };
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -262,24 +258,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "OnionBalance \"shop\" is being created. 1 OnionService: 1 Ready."
-                        .into(),
-                    observed_generation: Some(3),
-                    reason: "OnionBalancePending".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "OnionBalance \"shop\" is being created. 1 OnionService: 1 Ready."
-                        .into(),
-                    observed_generation: Some(3),
-                    reason: "OnionBalancePending".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition(
+                    "Ready",
+                    "Unknown",
+                    "OnionBalancePending",
+                    "OnionBalance \"shop\" is being created. 1 OnionService: 1 Ready."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionBalancePending",
+                    "OnionBalance \"shop\" is being created. 1 OnionService: 1 Ready."
+                ),
             ]
         );
     }
@@ -296,36 +286,18 @@ mod tests {
                     Reason::OnionServicesPending,
                     "Waiting for OnionKey \"shop-2\" to be generated.",
                 )),
-                onion_services: vec![OnionService {
-                    metadata: ObjectMeta {
-                        generation: Some(1),
-                        name: Some("shop-0".into()),
-                        ..Default::default()
-                    },
-                    spec: OnionServiceSpec::default(),
-                    status: Some(OnionServiceStatus {
-                        conditions: vec![Condition {
-                            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                            message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                            observed_generation: Some(1),
-                            reason: "Ready".into(),
-                            status: "True".into(),
-                            type_: "Ready".into(),
-                        }],
-                        observed_generation: Some(1),
-                        ..Default::default()
-                    }),
-                }],
+                onion_services: vec![onion_service(
+                    "shop-0",
+                    vec![condition(
+                        "Ready",
+                        "True",
+                        "Ready",
+                        "Deployment \"shop-0\" has 1/1 available replicas.",
+                    )],
+                )],
             }),
         };
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -334,22 +306,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Waiting for OnionKey \"shop-2\" to be generated. 1 OnionService is still serving the previous configuration.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionServicesPending".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Waiting for OnionKey \"shop-2\" to be generated. 1 OnionService is still serving the previous configuration.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionServicesPending".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition(
+                    "Ready",
+                    "Unknown",
+                    "OnionServicesPending",
+                    "Waiting for OnionKey \"shop-2\" to be generated. 1 OnionService is still serving the previous configuration."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionServicesPending",
+                    "Waiting for OnionKey \"shop-2\" to be generated. 1 OnionService is still serving the previous configuration."
+                ),
             ]
         );
     }
@@ -367,57 +335,28 @@ mod tests {
                     "Waiting for OnionKey \"shop-2\" to be generated.",
                 )),
                 onion_services: vec![
-                    OnionService {
-                        metadata: ObjectMeta {
-                            generation: Some(1),
-                            name: Some("shop-0".into()),
-                            ..Default::default()
-                        },
-                        spec: OnionServiceSpec::default(),
-                        status: Some(OnionServiceStatus {
-                            conditions: vec![Condition {
-                                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                                message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                                observed_generation: Some(1),
-                                reason: "Ready".into(),
-                                status: "True".into(),
-                                type_: "Ready".into(),
-                            }],
-                            observed_generation: Some(1),
-                            ..Default::default()
-                        }),
-                    },
-                    OnionService {
-                        metadata: ObjectMeta {
-                            generation: Some(1),
-                            name: Some("shop-1".into()),
-                            ..Default::default()
-                        },
-                        spec: OnionServiceSpec::default(),
-                        status: Some(OnionServiceStatus {
-                            conditions: vec![Condition {
-                                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                                message: "Deployment \"shop-1\" has 1/1 available replicas.".into(),
-                                observed_generation: Some(1),
-                                reason: "Ready".into(),
-                                status: "True".into(),
-                                type_: "Ready".into(),
-                            }],
-                            observed_generation: Some(1),
-                            ..Default::default()
-                        }),
-                    },
+                    onion_service(
+                        "shop-0",
+                        vec![condition(
+                            "Ready",
+                            "True",
+                            "Ready",
+                            "Deployment \"shop-0\" has 1/1 available replicas.",
+                        )],
+                    ),
+                    onion_service(
+                        "shop-1",
+                        vec![condition(
+                            "Ready",
+                            "True",
+                            "Ready",
+                            "Deployment \"shop-1\" has 1/1 available replicas.",
+                        )],
+                    ),
                 ],
             }),
         };
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -426,22 +365,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Waiting for OnionKey \"shop-2\" to be generated. 2 OnionServices are still serving the previous configuration.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionServicesPending".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Waiting for OnionKey \"shop-2\" to be generated. 2 OnionServices are still serving the previous configuration.".into(),
-                    observed_generation: Some(3),
-                    reason: "OnionServicesPending".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition(
+                    "Ready",
+                    "Unknown",
+                    "OnionServicesPending",
+                    "Waiting for OnionKey \"shop-2\" to be generated. 2 OnionServices are still serving the previous configuration."
+                ),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionServicesPending",
+                    "Waiting for OnionKey \"shop-2\" to be generated. 2 OnionServices are still serving the previous configuration."
+                ),
             ]
         );
     }
@@ -451,58 +386,29 @@ mod tests {
         // Arrange
         let state = State {
             applied: Ok(Applied {
-                onion_balance: Some(OnionBalance {
-                    metadata: ObjectMeta {
-                        generation: Some(1),
-                        name: Some("shop".into()),
-                        ..Default::default()
-                    },
-                    spec: OnionBalanceSpec::default(),
-                    status: Some(OnionBalanceStatus {
-                        conditions: vec![Condition {
-                            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                            message: "Deployment \"shop\" has 1/1 available replicas.".into(),
-                            observed_generation: Some(1),
-                            reason: "Ready".into(),
-                            status: "True".into(),
-                            type_: "Ready".into(),
-                        }],
-                        observed_generation: Some(1),
-                        ..Default::default()
-                    }),
-                }),
+                onion_balance: Some(onion_balance(
+                    "shop",
+                    vec![condition(
+                        "Ready",
+                        "True",
+                        "Ready",
+                        "Deployment \"shop\" has 1/1 available replicas.",
+                    )],
+                )),
                 onion_balance_onion_key: Ok(OnionKey::default()),
                 onion_service_onion_keys: Ok(Vec::new()),
-                onion_services: vec![OnionService {
-                    metadata: ObjectMeta {
-                        generation: Some(1),
-                        name: Some("shop-0".into()),
-                        ..Default::default()
-                    },
-                    spec: OnionServiceSpec::default(),
-                    status: Some(OnionServiceStatus {
-                        conditions: vec![Condition {
-                            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                            message: "Deployment \"shop-0\" has 1/1 available replicas.".into(),
-                            observed_generation: Some(1),
-                            reason: "Ready".into(),
-                            status: "True".into(),
-                            type_: "Ready".into(),
-                        }],
-                        observed_generation: Some(1),
-                        ..Default::default()
-                    }),
-                }],
+                onion_services: vec![onion_service(
+                    "shop-0",
+                    vec![condition(
+                        "Ready",
+                        "True",
+                        "Ready",
+                        "Deployment \"shop-0\" has 1/1 available replicas.",
+                    )],
+                )],
             }),
         };
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                generation: Some(3),
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
@@ -510,56 +416,35 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            vec![Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "1 OnionService: 1 Ready.".into(),
-                observed_generation: Some(3),
-                reason: "Ready".into(),
-                status: "True".into(),
-                type_: "Ready".into(),
-            },]
+            vec![condition(
+                "Ready",
+                "True",
+                "Ready",
+                "1 OnionService: 1 Ready."
+            ),]
         );
     }
 
     #[test]
     fn conditions_stalled_onion_service_returns_ready_false_with_onion_services_stalled() {
         // Arrange
-        let condition = |type_: &str, status: &str| Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Deployment \"shop-0\" is rejected.".into(),
-            observed_generation: Some(1),
-            reason: "ApplyRejected".into(),
-            status: status.into(),
-            type_: type_.into(),
-        };
+        let message = "Deployment \"shop-0\" is rejected.";
         let state = State {
             applied: Ok(Applied {
                 onion_balance: None,
                 onion_balance_onion_key: Ok(OnionKey::default()),
                 onion_service_onion_keys: Ok(Vec::new()),
-                onion_services: vec![OnionService {
-                    metadata: ObjectMeta {
-                        generation: Some(1),
-                        name: Some("shop-0".into()),
-                        ..Default::default()
-                    },
-                    spec: OnionServiceSpec::default(),
-                    status: Some(OnionServiceStatus {
-                        conditions: vec![condition("Ready", "False"), condition("Stalled", "True")],
-                        observed_generation: Some(1),
-                        ..Default::default()
-                    }),
-                }],
+                onion_services: vec![onion_service(
+                    "shop-0",
+                    vec![
+                        condition("Ready", "False", "ApplyRejected", message),
+                        condition("Stalled", "True", "ApplyRejected", message),
+                    ],
+                )],
             }),
         };
 
-        let object = TorIngress {
-            metadata: ObjectMeta {
-                name: Some("shop".into()),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let object = tor_ingress();
 
         // Act
         let conditions = state.conditions(&object, Timestamp::from_second(1).unwrap());

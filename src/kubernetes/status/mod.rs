@@ -16,6 +16,8 @@ mod conditions_ext;
 mod deployment_outcome;
 mod error_message;
 mod failure;
+#[cfg(test)]
+mod fixtures;
 mod publish_event;
 mod readiness;
 mod ready_event;
@@ -34,6 +36,8 @@ use crate::tor::TorrcTemplateError;
 pub(crate) use conditions_ext::ConditionsExt;
 pub(crate) use deployment_outcome::{DEFAULT_PROGRESS_DEADLINE_SECONDS, deployment_conditions};
 pub(crate) use failure::Failure;
+#[cfg(test)]
+pub(crate) use fixtures::condition;
 pub(crate) use publish_event::publish_event;
 pub(crate) use readiness::{Readiness, readiness};
 pub(crate) use ready_event::ReadyEvent;
@@ -360,21 +364,19 @@ mod tests {
         let actual = conditions(
             &problems,
             "Deployment \"web\" has 1/1 available replicas.",
-            Some(7),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
         // Assert
         assert_eq!(
             actual,
-            vec![Condition {
-                last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                message: "Deployment \"web\" has 1/1 available replicas.".into(),
-                observed_generation: Some(7),
-                reason: "Ready".into(),
-                status: "True".into(),
-                type_: "Ready".into(),
-            }]
+            vec![condition(
+                "Ready",
+                "True",
+                "Ready",
+                "Deployment \"web\" has 1/1 available replicas."
+            )]
         );
     }
 
@@ -384,28 +386,14 @@ mod tests {
         let problems = [Problem::new(Reason::RolloutInProgress, "Rolling out.")];
 
         // Act
-        let actual = conditions(&problems, "", Some(7), Timestamp::from_second(1).unwrap());
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
 
         // Assert
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Rolling out.".into(),
-                    observed_generation: Some(7),
-                    reason: "RolloutInProgress".into(),
-                    status: "Unknown".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Rolling out.".into(),
-                    observed_generation: Some(7),
-                    reason: "RolloutInProgress".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition("Ready", "Unknown", "RolloutInProgress", "Rolling out."),
+                condition("Reconciling", "True", "RolloutInProgress", "Rolling out."),
             ]
         );
     }
@@ -416,28 +404,14 @@ mod tests {
         let problems = [Problem::new(Reason::OnionKeyNotFound, "Not found.")];
 
         // Act
-        let actual = conditions(&problems, "", Some(7), Timestamp::from_second(1).unwrap());
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
 
         // Assert
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Not found.".into(),
-                    observed_generation: Some(7),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Not found.".into(),
-                    observed_generation: Some(7),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition("Ready", "False", "OnionKeyNotFound", "Not found."),
+                condition("Reconciling", "True", "OnionKeyNotFound", "Not found."),
             ]
         );
     }
@@ -448,28 +422,14 @@ mod tests {
         let problems = [Problem::new(Reason::TorrcTemplateInvalid, "Invalid.")];
 
         // Act
-        let actual = conditions(&problems, "", Some(7), Timestamp::from_second(1).unwrap());
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
 
         // Assert
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Invalid.".into(),
-                    observed_generation: Some(7),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Invalid.".into(),
-                    observed_generation: Some(7),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition("Ready", "False", "TorrcTemplateInvalid", "Invalid."),
+                condition("Stalled", "True", "TorrcTemplateInvalid", "Invalid."),
             ]
         );
     }
@@ -484,28 +444,24 @@ mod tests {
         ];
 
         // Act
-        let actual = conditions(&problems, "", Some(7), Timestamp::from_second(1).unwrap());
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
 
         // Assert
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Template invalid. Also: Key missing. Rolling out.".into(),
-                    observed_generation: Some(7),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Template invalid. Also: Key missing. Rolling out.".into(),
-                    observed_generation: Some(7),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "TorrcTemplateInvalid",
+                    "Template invalid. Also: Key missing. Rolling out."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "TorrcTemplateInvalid",
+                    "Template invalid. Also: Key missing. Rolling out."
+                ),
             ]
         );
     }
@@ -522,7 +478,7 @@ mod tests {
         let actual = conditions(
             &problems,
             "Still serving.",
-            Some(7),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
@@ -530,22 +486,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Template invalid. Also: Key missing. Still serving.".into(),
-                    observed_generation: Some(7),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Template invalid. Also: Key missing. Still serving.".into(),
-                    observed_generation: Some(7),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "TorrcTemplateInvalid",
+                    "Template invalid. Also: Key missing. Still serving."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "TorrcTemplateInvalid",
+                    "Template invalid. Also: Key missing. Still serving."
+                ),
             ]
         );
     }
@@ -559,28 +511,19 @@ mod tests {
         ];
 
         // Act
-        let actual = conditions(&problems, "", Some(7), Timestamp::from_second(1).unwrap());
+        let actual = conditions(&problems, "", Some(1), Timestamp::from_second(1).unwrap());
 
         // Assert
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "First. Also: Second.".into(),
-                    observed_generation: Some(7),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "First. Also: Second.".into(),
-                    observed_generation: Some(7),
-                    reason: "OnionKeyNotFound".into(),
-                    status: "True".into(),
-                    type_: "Reconciling".into(),
-                },
+                condition("Ready", "False", "OnionKeyNotFound", "First. Also: Second."),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "First. Also: Second."
+                ),
             ]
         );
     }

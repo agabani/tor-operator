@@ -63,10 +63,20 @@ fn reason(error: &Error) -> Reason {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Time, jiff::Timestamp};
     use kube::core::Status;
 
     use super::*;
+    use crate::kubernetes::condition;
+
+    fn server_error() -> Failure {
+        Failure {
+            error: Error::MissingObjectKey("uid"),
+            problem: Problem::new(
+                Reason::ReconcileError,
+                "Failed to reconcile Secret \"web-key\".",
+            ),
+        }
+    }
 
     #[test]
     fn for_all_forbidden_returns_apply_rejected() {
@@ -299,24 +309,16 @@ mod tests {
     #[test]
     fn is_reported_same_reason_and_generation_returns_true() {
         // Arrange
-        let failure = Failure {
-            error: Error::MissingObjectKey("uid"),
-            problem: Problem {
-                message: "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.".into(),
-                reason: Reason::ReconcileError,
-            },
-        };
-        let conditions = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.".into(),
-            observed_generation: Some(3),
-            reason: "ReconcileError".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
+        let failure = server_error();
+        let conditions = [condition(
+            "Ready",
+            "False",
+            "ReconcileError",
+            "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.",
+        )];
 
         // Act
-        let actual = failure.is_reported(&conditions, Some(3));
+        let actual = failure.is_reported(&conditions, Some(1));
 
         // Assert
         assert!(actual);
@@ -325,24 +327,16 @@ mod tests {
     #[test]
     fn is_reported_new_generation_returns_false() {
         // Arrange
-        let failure = Failure {
-            error: Error::MissingObjectKey("uid"),
-            problem: Problem {
-                message: "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.".into(),
-                reason: Reason::ReconcileError,
-            },
-        };
-        let conditions = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.".into(),
-            observed_generation: Some(2),
-            reason: "ReconcileError".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
+        let failure = server_error();
+        let conditions = [condition(
+            "Ready",
+            "False",
+            "ReconcileError",
+            "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.",
+        )];
 
         // Act
-        let actual = failure.is_reported(&conditions, Some(3));
+        let actual = failure.is_reported(&conditions, Some(2));
 
         // Assert
         assert!(!actual);
@@ -351,24 +345,16 @@ mod tests {
     #[test]
     fn is_reported_new_reason_returns_false() {
         // Arrange
-        let failure = Failure {
-            error: Error::MissingObjectKey("uid"),
-            problem: Problem {
-                message: "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.".into(),
-                reason: Reason::ReconcileError,
-            },
-        };
-        let conditions = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.".into(),
-            observed_generation: Some(3),
-            reason: "ApplyRejected".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
+        let failure = server_error();
+        let conditions = [condition(
+            "Ready",
+            "False",
+            "ApplyRejected",
+            "Failed to reconcile Secret \"web-key\": the server is currently unable to handle the request.",
+        )];
 
         // Act
-        let actual = failure.is_reported(&conditions, Some(3));
+        let actual = failure.is_reported(&conditions, Some(1));
 
         // Assert
         assert!(!actual);

@@ -71,10 +71,8 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
-
     use super::*;
-    use crate::kubernetes::Reason;
+    use crate::kubernetes::{Reason, condition};
 
     #[test]
     fn conditions_failure_returns_only_the_failure() {
@@ -93,7 +91,7 @@ mod tests {
         // Act
         let actual = state.conditions(
             ResourceName::new("web"),
-            Some(3),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
@@ -101,22 +99,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.".into(),
-                    observed_generation: Some(3),
-                    reason: "ApplyRejected".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.".into(),
-                    observed_generation: Some(3),
-                    reason: "ApplyRejected".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "ApplyRejected",
+                    "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "ApplyRejected",
+                    "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request."
+                ),
             ]
         );
     }
@@ -139,7 +133,7 @@ mod tests {
         // Act
         let actual = state.conditions(
             ResourceName::new("web"),
-            Some(3),
+            Some(1),
             Timestamp::from_second(1).unwrap(),
         );
 
@@ -147,22 +141,18 @@ mod tests {
         assert_eq!(
             actual,
             vec![
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found.".into(),
-                    observed_generation: Some(3),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "False".into(),
-                    type_: "Ready".into(),
-                },
-                Condition {
-                    last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                    message: "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found.".into(),
-                    observed_generation: Some(3),
-                    reason: "TorrcTemplateInvalid".into(),
-                    status: "True".into(),
-                    type_: "Stalled".into(),
-                },
+                condition(
+                    "Ready",
+                    "False",
+                    "TorrcTemplateInvalid",
+                    "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "TorrcTemplateInvalid",
+                    "The torrc template is invalid: template has no line consisting only of %{generated}. Also: OnionKey \"web-key\" was not found."
+                ),
             ]
         );
     }

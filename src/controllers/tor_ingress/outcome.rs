@@ -85,59 +85,50 @@ pub(super) fn onion_service_onion_keys_outcome<'a>(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{
-        apimachinery::pkg::apis::meta::v1::{Condition, Time},
-        jiff::Timestamp,
-    };
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
     use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::controllers::onion_key::{OnionKeySpec, OnionKeyStatus};
+    use crate::{controllers::onion_key::OnionKeyStatus, kubernetes::condition};
+
+    fn onion_key(name: &str, conditions: Vec<Condition>) -> OnionKey {
+        OnionKey {
+            metadata: ObjectMeta {
+                generation: Some(1),
+                name: Some(name.into()),
+                ..Default::default()
+            },
+            status: Some(OnionKeyStatus {
+                conditions,
+                observed_generation: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn onion_service_onion_keys_outcome_all_ready_returns_ok() {
         // Arrange
         let onion_keys = vec![
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-0\" holds a valid key for example.onion.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-1\" holds a valid key for example.onion.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_key(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Secret \"shop-0\" holds a valid key for example.onion.",
+                )],
+            ),
+            onion_key(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Secret \"shop-1\" holds a valid key for example.onion.",
+                )],
+            ),
         ];
 
         // Act
@@ -151,54 +142,32 @@ mod tests {
     fn onion_service_onion_keys_outcome_any_stalled_returns_onion_services_stalled() {
         // Arrange
         let onion_keys = vec![
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-0\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Failed to reconcile Secret \"shop-1\": secrets \"shop-1\" is forbidden.".into(),
-                        observed_generation: Some(1),
-                        reason: "ApplyRejected".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    },
-                    Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Failed to reconcile Secret \"shop-1\": secrets \"shop-1\" is forbidden.".into(),
-                        observed_generation: Some(1),
-                        reason: "ApplyRejected".into(),
-                        status: "True".into(),
-                        type_: "Stalled".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_key(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "SecretNotFound",
+                    "Secret \"shop-0\" was not found.",
+                )],
+            ),
+            onion_key(
+                "shop-1",
+                vec![
+                    condition(
+                        "Ready",
+                        "False",
+                        "ApplyRejected",
+                        "Failed to reconcile Secret \"shop-1\": secrets \"shop-1\" is forbidden.",
+                    ),
+                    condition(
+                        "Stalled",
+                        "True",
+                        "ApplyRejected",
+                        "Failed to reconcile Secret \"shop-1\": secrets \"shop-1\" is forbidden.",
+                    ),
+                ],
+            ),
         ];
 
         // Act
@@ -218,55 +187,25 @@ mod tests {
     fn onion_service_onion_keys_outcome_any_not_ready_returns_onion_services_not_ready() {
         // Arrange
         let onion_keys = vec![
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-0\" holds a valid key for example.onion.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-1\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-2".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: None,
-            },
+            onion_key(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Secret \"shop-0\" holds a valid key for example.onion.",
+                )],
+            ),
+            onion_key(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "SecretNotFound",
+                    "Secret \"shop-1\" was not found.",
+                )],
+            ),
+            onion_key("shop-2", vec![]),
         ];
 
         // Act
@@ -286,86 +225,42 @@ mod tests {
     fn onion_service_onion_keys_outcome_more_failing_than_named_returns_and_n_more() {
         // Arrange
         let onion_keys = vec![
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-0\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-1\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-2".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-2\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-3".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-3\" was not found.".into(),
-                        observed_generation: Some(1),
-                        reason: "SecretNotFound".into(),
-                        status: "False".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
+            onion_key(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "SecretNotFound",
+                    "Secret \"shop-0\" was not found.",
+                )],
+            ),
+            onion_key(
+                "shop-1",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "SecretNotFound",
+                    "Secret \"shop-1\" was not found.",
+                )],
+            ),
+            onion_key(
+                "shop-2",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "SecretNotFound",
+                    "Secret \"shop-2\" was not found.",
+                )],
+            ),
+            onion_key(
+                "shop-3",
+                vec![condition(
+                    "Ready",
+                    "False",
+                    "SecretNotFound",
+                    "Secret \"shop-3\" was not found.",
+                )],
+            ),
         ];
 
         // Act
@@ -386,35 +281,16 @@ mod tests {
     {
         // Arrange
         let onion_keys = vec![
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: Some(OnionKeyStatus {
-                    conditions: vec![Condition {
-                        last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-                        message: "Secret \"shop-0\" holds a valid key for example.onion.".into(),
-                        observed_generation: Some(1),
-                        reason: "Ready".into(),
-                        status: "True".into(),
-                        type_: "Ready".into(),
-                    }],
-                    observed_generation: Some(1),
-                    ..Default::default()
-                }),
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: None,
-            },
+            onion_key(
+                "shop-0",
+                vec![condition(
+                    "Ready",
+                    "True",
+                    "Ready",
+                    "Secret \"shop-0\" holds a valid key for example.onion.",
+                )],
+            ),
+            onion_key("shop-1", vec![]),
         ];
 
         // Act
@@ -434,42 +310,10 @@ mod tests {
     fn onion_service_onion_keys_outcome_more_pending_than_named_returns_and_n_more() {
         // Arrange
         let onion_keys = vec![
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-0".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: None,
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-1".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: None,
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-2".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: None,
-            },
-            OnionKey {
-                metadata: ObjectMeta {
-                    generation: Some(1),
-                    name: Some("shop-3".into()),
-                    ..Default::default()
-                },
-                spec: OnionKeySpec::default(),
-                status: None,
-            },
+            onion_key("shop-0", vec![]),
+            onion_key("shop-1", vec![]),
+            onion_key("shop-2", vec![]),
+            onion_key("shop-3", vec![]),
         ];
 
         // Act

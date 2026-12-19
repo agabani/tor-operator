@@ -66,22 +66,19 @@ fn ready(conditions: &[Condition]) -> Option<&Condition> {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Time, jiff::Timestamp};
-
     use super::*;
+    use crate::kubernetes::condition;
 
     #[test]
     fn between_first_ready_true_returns_normal_ready() {
         // Arrange
         let previous = [];
-        let current = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
+        let current = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )];
 
         // Act
         let actual = ReadyEvent::between(&previous, &current);
@@ -100,22 +97,18 @@ mod tests {
     #[test]
     fn between_false_to_true_returns_normal_ready() {
         // Arrange
-        let previous = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" was not found.".into(),
-            observed_generation: Some(1),
-            reason: "SecretNotFound".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
-        let current = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
+        let previous = [condition(
+            "Ready",
+            "False",
+            "SecretNotFound",
+            "Secret \"web-key\" was not found.",
+        )];
+        let current = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )];
 
         // Act
         let actual = ReadyEvent::between(&previous, &current);
@@ -134,22 +127,18 @@ mod tests {
     #[test]
     fn between_true_to_false_returns_warning_with_the_reason() {
         // Arrange
-        let previous = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
-        let current = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" was not found.".into(),
-            observed_generation: Some(1),
-            reason: "SecretNotFound".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
+        let previous = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )];
+        let current = [condition(
+            "Ready",
+            "False",
+            "SecretNotFound",
+            "Secret \"web-key\" was not found.",
+        )];
 
         // Act
         let actual = ReadyEvent::between(&previous, &current);
@@ -168,22 +157,18 @@ mod tests {
     #[test]
     fn between_new_reason_while_false_returns_warning_with_the_reason() {
         // Arrange
-        let previous = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" was not found.".into(),
-            observed_generation: Some(1),
-            reason: "SecretNotFound".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
-        let current = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" has no \"hs_ed25519_secret_key\" entry.".into(),
-            observed_generation: Some(1),
-            reason: "SecretKeyMissing".into(),
-            status: "False".into(),
-            type_: "Ready".into(),
-        }];
+        let previous = [condition(
+            "Ready",
+            "False",
+            "SecretNotFound",
+            "Secret \"web-key\" was not found.",
+        )];
+        let current = [condition(
+            "Ready",
+            "False",
+            "SecretKeyMissing",
+            "Secret \"web-key\" has no \"hs_ed25519_secret_key\" entry.",
+        )];
 
         // Act
         let actual = ReadyEvent::between(&previous, &current);
@@ -202,22 +187,18 @@ mod tests {
     #[test]
     fn between_only_message_changed_returns_none() {
         // Arrange
-        let previous = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" holds a valid key for old.onion.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
-        let current = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
+        let previous = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for old.onion.",
+        )];
+        let current = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )];
 
         // Act
         let actual = ReadyEvent::between(&previous, &current);
@@ -229,22 +210,18 @@ mod tests {
     #[test]
     fn between_true_to_unknown_returns_none() {
         // Arrange
-        let previous = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "Secret \"web-key\" holds a valid key for example.onion.".into(),
-            observed_generation: Some(1),
-            reason: "Ready".into(),
-            status: "True".into(),
-            type_: "Ready".into(),
-        }];
-        let current = [Condition {
-            last_transition_time: Time(Timestamp::from_second(1).unwrap()),
-            message: "OnionKey \"web-key\" has not caught up yet.".into(),
-            observed_generation: Some(1),
-            reason: "OnionKeyPending".into(),
-            status: "Unknown".into(),
-            type_: "Ready".into(),
-        }];
+        let previous = [condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )];
+        let current = [condition(
+            "Ready",
+            "Unknown",
+            "OnionKeyPending",
+            "OnionKey \"web-key\" has not caught up yet.",
+        )];
 
         // Act
         let actual = ReadyEvent::between(&previous, &current);

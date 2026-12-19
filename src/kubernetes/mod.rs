@@ -23,6 +23,8 @@ pub(crate) use settings::{
     ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, TorrcSettings,
     TorrcTemplateEngine,
 };
+#[cfg(test)]
+pub(crate) use status::condition;
 pub(crate) use status::{
     ConditionsExt, Failure, Problem, Readiness, ReadyEvent, Reason, conditions,
     deployment_conditions, publish_event, readiness,
