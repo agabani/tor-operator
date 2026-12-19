@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 
-use k8s_openapi::{
-    api::autoscaling::v2::{HorizontalPodAutoscalerBehavior, MetricSpec},
-    apimachinery::pkg::apis::meta::v1::Condition,
-};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -11,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     controllers::onion_balance::MAX_ONION_SERVICES,
     kubernetes::{
-        ConfigMapSettings, DeploymentSettings, Object, Resource as KubernetesResource,
-        ResourceName, ResourceNameBuf, Torrc as KubernetesTorrc,
+        ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, Object,
+        Resource as KubernetesResource, ResourceName, ResourceNameBuf, Torrc as KubernetesTorrc,
     },
 };
 
@@ -56,15 +53,6 @@ pub struct TorIngressSpec {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TorIngressHorizontalPodAutoscaler {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// behavior configures the scaling behavior of the target in both Up and Down directions (scaleUp and scaleDown fields respectively). If not set, the default `HPAScalingRules` for scale up and scale down are used.
-    pub behavior: Option<HorizontalPodAutoscalerBehavior>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// Name of the `HorizontalPodAutoscaler`.
     ///
     /// Default: name of the `TorIngress`
@@ -74,11 +62,8 @@ pub struct TorIngressHorizontalPodAutoscaler {
     #[schemars(range(max = MAX_ONION_SERVICES))]
     pub max_replicas: i32,
 
-    /// metrics contains the specifications for which to use to calculate the desired replica count (the maximum replica count across all metrics will be used).  The desired replica count is calculated multiplying the ratio between the target value and the current value by the current number of pods.  Ergo, metrics used must decrease as the pod count is increased, and vice-versa.  See the individual metric source types for more information about how each type of metric must respond. If not set, the default metric will be set to 80% average CPU utilization.
-    pub metrics: Option<Vec<MetricSpec>>,
-
-    /// minReplicas is the lower limit for the number of replicas to which the autoscaler can scale down.  It defaults to 1 pod.  minReplicas is allowed to be 0 if the alpha feature gate `HPAScaleToZero` is enabled and at least one Object or External metric is configured.  Scaling is active as long as at least one metric value is available.
-    pub min_replicas: Option<i32>,
+    #[serde(flatten)]
+    pub settings: HorizontalPodAutoscalerSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -328,22 +313,6 @@ impl TorIngress {
             .deployment
             .as_ref()
             .map_or_default(|f| &f.settings)
-    }
-
-    #[must_use]
-    pub fn horizontal_pod_autoscaler_annotations(&self) -> Option<&BTreeMap<String, String>> {
-        self.spec
-            .horizontal_pod_autoscaler
-            .as_ref()
-            .and_then(|f| f.annotations.as_ref())
-    }
-
-    #[must_use]
-    pub fn horizontal_pod_autoscaler_labels(&self) -> Option<&BTreeMap<String, String>> {
-        self.spec
-            .horizontal_pod_autoscaler
-            .as_ref()
-            .and_then(|f| f.labels.as_ref())
     }
 
     #[must_use]

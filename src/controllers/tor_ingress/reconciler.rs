@@ -248,8 +248,7 @@ async fn reconcile_horizontal_pod_autoscaler(
             error,
         )
     };
-    let horizontal_pod_autoscaler =
-        generate_horizontal_pod_autoscaler(object, annotations, labels).map_err(failed)?;
+    let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, annotations, labels);
     api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
         .await
         .map_err(failed)?;
