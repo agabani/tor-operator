@@ -9,6 +9,7 @@ mod security_context;
 mod tor_container;
 mod tor_container_probe;
 mod tor_env;
+mod tor_metrics_container;
 mod vec_get_or_insert;
 mod volumes;
 
@@ -20,5 +21,6 @@ pub(crate) use security_context::pod_security_context;
 pub(crate) use tor_container::{tor_container, tor_operator_init_containers};
 pub(crate) use tor_container_probe::{tor_container_liveness_probe, tor_container_readiness_probe};
 pub(crate) use tor_env::{tor_env, tor_tmp_dir_mount};
+pub(crate) use tor_metrics_container::tor_metrics_container;
 pub(crate) use vec_get_or_insert::vec_get_or_insert;
 pub(crate) use volumes::{config_map_volume, empty_dir_volume, secret_volume, volume_mount};

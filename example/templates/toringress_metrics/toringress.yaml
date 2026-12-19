@@ -1,0 +1,32 @@
+apiVersion: tor.agabani.co.uk/v1
+kind: TorIngress
+metadata:
+  name: tor-ingress-example-metrics
+spec:
+  onionBalance:
+    deployment:
+      containers:
+        - name: tor-metrics
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.observability:4317
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: grpc
+    metrics:
+      enabled: true
+    onionKey:
+      name: tor-ingress-example-metrics
+  onionService:
+    deployment:
+      containers:
+        - name: tor-metrics
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.observability:4317
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: grpc
+    metrics:
+      enabled: true
+    ports:
+      - target: example:80
+        virtport: 80

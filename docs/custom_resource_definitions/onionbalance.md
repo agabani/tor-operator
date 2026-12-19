@@ -43,6 +43,15 @@ Sets the resources of the operator's containers.
 {{#include ../../example/templates/onionbalance_resources/onionbalance.yaml}}
 ```
 
+### Metrics
+
+Sends [tor's own metrics](../operations/tor_metrics.md) to an OpenTelemetry collector.
+
+```yaml
+# onionbalance.yaml
+{{#include ../../example/templates/onionbalance_metrics/onionbalance.yaml}}
+```
+
 ### Containers
 
 Adds your own containers to each pod: here a container that can control tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share.

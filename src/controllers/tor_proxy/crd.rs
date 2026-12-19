@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
     ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource,
-    Object, ResourceName, TorrcSettings, TorrcTemplateEngine,
+    MetricsSettings, Object, ResourceName, TorrcSettings, TorrcTemplateEngine,
 };
 
 /// The desired state of the `TorProxy`.
@@ -40,6 +40,9 @@ pub(crate) struct TorProxySpec {
 
     /// A `HorizontalPodAutoscaler` that scales the tor pods.
     pub horizontal_pod_autoscaler: Option<TorProxySpecHorizontalPodAutoscaler>,
+
+    /// Tor's own metrics.
+    pub metrics: Option<MetricsSettings>,
 
     /// The Service that workloads send their traffic to.
     pub service: TorProxySpecService,
@@ -241,6 +244,10 @@ impl TorProxy {
             .ports
             .iter()
             .filter(|port| port.protocol == TorProxySpecServicePortProtocol::Socks)
+    }
+
+    pub(crate) fn metrics_enabled(&self) -> bool {
+        self.spec.metrics.as_ref().is_some_and(|f| f.enabled)
     }
 
     pub(crate) fn torrc_template(&self) -> Option<&str> {

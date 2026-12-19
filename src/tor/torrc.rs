@@ -114,6 +114,22 @@ impl TorrcBuilder {
         self
     }
 
+    /// `MetricsPort`, for the pod itself only, unless the template sets `MetricsPort`: tor opens
+    /// only the first one.
+    pub(crate) fn default_metrics_port(mut self, addr: &str) -> Self {
+        self.0.extend(
+            [
+                format!("MetricsPort {addr}"),
+                "MetricsPortPolicy accept 127.0.0.1".to_string(),
+            ]
+            .map(|text| TorrcLine {
+                text,
+                unless_template_sets: Some("MetricsPort"),
+            }),
+        );
+        self
+    }
+
     /// `SocksPort`, unless the template sets `SocksPort`: tor does not start with both
     /// `SocksPort 0` and another `SocksPort`.
     pub(crate) fn default_socks_port(mut self, addr: &str) -> Self {
@@ -211,6 +227,21 @@ mod tests {
             .socks_port("9050")
             .render(engine, template)
             .map(|torrc| torrc.to_string())
+    }
+
+    #[test]
+    fn default_metrics_port_template_sets_metrics_port_returns_omitted() {
+        // Arrange
+        let builder = Torrc::builder().default_metrics_port("127.0.0.1:1");
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, Some("MetricsPort 2"))
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "MetricsPort 2");
     }
 
     #[test]

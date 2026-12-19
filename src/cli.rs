@@ -7,7 +7,8 @@ use crate::{
         internal::{
             binary_copy::BinaryCopyArgs, http_wait::HttpWaitArgs,
             markdown_generate::MarkdownGenerateArgs, onionbalance_run::OnionbalanceRunArgs,
-            resource_wait::ResourceWaitArgs, tor_check::TorCheckArgs, tor_run::TorRunArgs,
+            resource_wait::ResourceWaitArgs, tor_check::TorCheckArgs, tor_metrics::TorMetricsArgs,
+            tor_run::TorRunArgs,
         },
         onion_key_generate::OnionKeyGenerateArgs,
     },
@@ -139,6 +140,9 @@ pub enum ResourceCommands {
 pub enum TorCommands {
     /// Check a condition of a running Tor, exiting 0 if it holds and 1 if not
     Check(TorCheckArgs),
+
+    /// Send tor's metrics to an OpenTelemetry collector
+    Metrics(TorMetricsArgs),
 
     /// Prepare tor's directories and files, then replace this process with tor
     Run(TorRunArgs),

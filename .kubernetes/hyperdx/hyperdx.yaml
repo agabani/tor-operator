@@ -54,3 +54,13 @@ spec:
       name: log
     - port: 8080
       name: ui
+---
+# The collector that the examples and the docs send to.
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: observability
+spec:
+  type: ExternalName
+  externalName: hyperdx.hyperdx.svc.cluster.local

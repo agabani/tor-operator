@@ -6,6 +6,7 @@ mod hidden_service_public_key;
 mod hidden_service_secret_key;
 mod hostname;
 mod key_file;
+mod metrics;
 mod ob_config;
 mod public_key;
 mod torrc;
@@ -18,7 +19,8 @@ pub(crate) use hidden_service_files::{
 };
 pub(crate) use hidden_service_public_key::HiddenServicePublicKey;
 pub(crate) use hidden_service_secret_key::HiddenServiceSecretKey;
-pub(crate) use hostname::Hostname;
+pub(crate) use hostname::{Hostname, contains_onion_address};
+pub(crate) use metrics::{Metric, MetricKind, parse_metrics};
 pub(crate) use ob_config::OBConfig;
 pub(crate) use public_key::PublicKey;
 pub(crate) use torrc::{Torrc, TorrcTemplateError};

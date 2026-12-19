@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     kubernetes::{
-        ConfigMapSettings, DeploymentSettings, KubernetesResource, Object, ResourceName, Subset,
-        TorrcSettings, TorrcTemplateEngine,
+        ConfigMapSettings, DeploymentSettings, KubernetesResource, MetricsSettings, Object,
+        ResourceName, Subset, TorrcSettings, TorrcTemplateEngine,
     },
     tor::Hostname,
 };
@@ -36,6 +36,9 @@ pub(crate) struct OnionServiceSpec {
 
     /// The Deployment that the operator creates.
     pub deployment: Option<OnionServiceSpecDeployment>,
+
+    /// Tor's own metrics.
+    pub metrics: Option<MetricsSettings>,
 
     /// The `OnionBalance` that publishes this `OnionService`.
     ///
@@ -180,6 +183,10 @@ impl OnionService {
 
     pub(crate) fn ports(&self) -> &[OnionServiceSpecHiddenServicePort] {
         &self.spec.ports
+    }
+
+    pub(crate) fn metrics_enabled(&self) -> bool {
+        self.spec.metrics.as_ref().is_some_and(|f| f.enabled)
     }
 
     pub(crate) fn torrc_template(&self) -> Option<&str> {

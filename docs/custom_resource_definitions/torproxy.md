@@ -71,6 +71,15 @@ Sets the resources of the operator's containers.
 {{#include ../../example/templates/torproxy_resources/torproxy.yaml}}
 ```
 
+### Metrics
+
+Sends [tor's own metrics](../operations/tor_metrics.md) to an OpenTelemetry collector.
+
+```yaml
+# torproxy.yaml
+{{#include ../../example/templates/torproxy_metrics/torproxy.yaml}}
+```
+
 ### Containers
 
 Adds your own containers to each pod: here a container that can control tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share.

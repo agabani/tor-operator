@@ -13,7 +13,7 @@ use tor_operator::{
         controller_run, crd_generate,
         internal::{
             binary_copy, exec, http_wait, markdown_generate, onionbalance_run, resource_wait,
-            tor_check, tor_run, tor_wait,
+            tor_check, tor_metrics, tor_run, tor_wait,
         },
         onion_key_generate,
     },
@@ -65,7 +65,7 @@ async fn run(command: &CliCommands, provider: &otel::Provider) -> Result<Next> {
             crd_generate::run(args).await?;
             ExitCode::SUCCESS
         }
-        CliCommands::Internal(command) => return run_internal(command).await,
+        CliCommands::Internal(command) => return run_internal(command, provider).await,
         CliCommands::OnionKey(OnionKeyCommands::Generate(args)) => {
             onion_key_generate::run(args).await?;
             ExitCode::SUCCESS
@@ -75,7 +75,7 @@ async fn run(command: &CliCommands, provider: &otel::Provider) -> Result<Next> {
     Ok(Next::Exit(exit_code))
 }
 
-async fn run_internal(command: &InternalCommands) -> Result<Next> {
+async fn run_internal(command: &InternalCommands, provider: &otel::Provider) -> Result<Next> {
     let exit_code = match command {
         InternalCommands::Binary(BinaryCommands::Copy(args)) => binary_copy::run(args).await,
         InternalCommands::Http(HttpCommands::Wait(args)) => http_wait::run(args).await,
@@ -91,6 +91,10 @@ async fn run_internal(command: &InternalCommands) -> Result<Next> {
             resource_wait::run(args).await?
         }
         InternalCommands::Tor(TorCommands::Check(args)) => tor_check::run(args).await,
+        InternalCommands::Tor(TorCommands::Metrics(args)) => {
+            tor_metrics::run(args, provider).await;
+            ExitCode::SUCCESS
+        }
         InternalCommands::Tor(TorCommands::Run(args)) => {
             let command = tor_run::run(args).await?;
             return Ok(Next::Exec(command.into()));

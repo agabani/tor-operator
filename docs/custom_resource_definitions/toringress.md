@@ -71,6 +71,15 @@ Sets the resources of the operator's containers.
 {{#include ../../example/templates/toringress_resources/toringress.yaml}}
 ```
 
+### Metrics
+
+Sends [tor's own metrics](../operations/tor_metrics.md) of every pod to an OpenTelemetry collector.
+
+```yaml
+# toringress.yaml
+{{#include ../../example/templates/toringress_metrics/toringress.yaml}}
+```
+
 ### Containers
 
 Adds your own containers to each pod: here a container that can control tor over the [control socket](../templating/control_socket.md), an init container, and a volume they share.

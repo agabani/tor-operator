@@ -17,8 +17,8 @@ pub(crate) use {
     span::tests::{exported_spans, span_attribute},
 };
 
-/// What the operator's own metrics and spans are recorded by.
-fn scope() -> InstrumentationScope {
+/// What metrics and spans are recorded by.
+pub(crate) fn scope() -> InstrumentationScope {
     InstrumentationScope::builder("tor-operator")
         .with_version(env!("CARGO_PKG_VERSION"))
         .build()

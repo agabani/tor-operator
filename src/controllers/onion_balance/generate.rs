@@ -16,7 +16,7 @@ use crate::{
     kubernetes::{
         Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
         pod::layout::{
-            CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE,
+            CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
             ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_TMP_VOLUME,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
             TMP_HIDDEN_SERVICE_DIR, TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT,
@@ -24,7 +24,7 @@ use crate::{
             tmp_path,
         },
         read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
-        tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
+        tor_metrics_container, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
     },
     tor::{
         ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, HIDDEN_SERVICE_FILES,
@@ -33,13 +33,16 @@ use crate::{
 };
 
 pub(super) fn generate_torrc(object: &OnionBalance) -> Result<Torrc, TorrcTemplateError> {
-    Torrc::builder()
+    let mut torrc = Torrc::builder()
         .data_dir(&tmp_path(TMP_DATA_DIR))
         .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
         .cookie_auth_file(COOKIE_AUTH_FILE)
-        .default_socks_port("0")
-        .render(object.torrc_template_engine(), object.torrc_template())
+        .default_socks_port("0");
+    if object.metrics_enabled() {
+        torrc = torrc.default_metrics_port(METRICS_ADDRESS);
+    }
+    torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
 pub(super) fn generate_config_yaml(object: &OnionBalance) -> ConfigYaml {
@@ -154,6 +157,13 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
 
+    tor_metrics_container(
+        &mut containers,
+        &config.tor_operator_image,
+        object,
+        object.metrics_enabled(),
+    );
+
     secure_containers(&mut containers);
     containers
 }
@@ -201,7 +211,7 @@ mod tests {
             onion_key::generated_secret,
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, TorrcSettings, TorrcTemplateEngine,
+            DeploymentSettings, ImageConfig, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
             assert_pod_consistent, assert_pod_hardened,
         },
     };
@@ -266,6 +276,27 @@ mod tests {
     name: hostname3.onion
   key: ${TOR_TMP_DIR}/var/lib/tor/hidden_service/hs_ed25519_secret_key
 "
+        );
+    }
+
+    #[test]
+    fn generate_deployment_containers_metrics_returns_tor_metrics() {
+        // Arrange
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        assert_eq!(
+            actual.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["onionbalance", "tor", "tor-metrics"]
         );
     }
 
@@ -429,6 +460,33 @@ ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
 SocksPort 0"
+        );
+    }
+
+    #[test]
+    fn generate_torrc_metrics_returns_metrics_port() {
+        // Arrange
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            r"DataDirectory ${TOR_TMP_DIR}/home/.tor
+ControlSocket /run/tor/control/socket
+CookieAuthentication 1
+CookieAuthFile /run/tor/control/cookie
+SocksPort 0
+MetricsPort 127.0.0.1:9035
+MetricsPortPolicy accept 127.0.0.1"
         );
     }
 
