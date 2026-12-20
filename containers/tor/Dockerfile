@@ -98,7 +98,7 @@ COPY --from=build --chown=0:0 --chmod=a=rX,u+w /libevent-${LIBEVENT_VERSION}-sta
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /zlib-${ZLIB_VERSION}/LICENSE /licenses/zlib/LICENSE
 
 # The SBOM of the image includes this: scanners can't see what is built into tor
-COPY --chown=0:0 --chmod=644 <<EOF /usr/share/sbom/tor.cdx.json
+COPY --chown=0:0 --chmod=a=rX,u+w <<EOF /usr/share/sbom/tor.cdx.json
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
