@@ -18,6 +18,10 @@ use crate::{
     telemetry::{attribute, metrics::Metrics},
 };
 
+/// How many objects of one kind reconcile at once. Without a limit, all of them do when the
+/// operator starts, each with its own connections to the Kubernetes API.
+const CONCURRENCY: u16 = 16;
+
 /// A watch that fails retries every few seconds, so the same error is not logged each time.
 const LOG_AGAIN_AFTER: Duration = Duration::from_mins(5);
 
@@ -44,6 +48,7 @@ pub(crate) async fn run<O, C, F>(
     let mut logged = LoggedErrors::default();
 
     controller
+        .with_config(controller::Config::default().concurrency(CONCURRENCY))
         .shutdown_on_signal()
         .run(
             move |object, ctx| observe(reconciler, object, ctx),
@@ -94,11 +99,28 @@ impl LoggedErrors {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU16, Ordering};
+
+    use http::Method;
+    use kube::runtime::watcher;
+    use serde_json::json;
+
     use super::*;
     use crate::{
         controllers::onion_key::OnionKey,
+        kubernetes::ApiServer,
         telemetry::{TestMetrics, logged},
     };
+
+    const ONION_KEYS: &str = "/apis/tor.agabani.co.uk/v1/onionkeys?&limit=500";
+
+    async fn reconcile_forever(
+        _: Arc<OnionKey>,
+        ctx: Arc<Context<Arc<AtomicU16>>>,
+    ) -> Result<Action> {
+        ctx.config.fetch_add(1, Ordering::Relaxed);
+        std::future::pending().await
+    }
 
     #[test]
     fn is_due_after_interval_returns_true() {
@@ -165,5 +187,41 @@ mod tests {
             actual,
             ["WARN failed to watch for changes: refused tor_operator.resource.kind=OnionKey"]
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn run_more_objects_than_the_limit_returns_the_limit_reconciling() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let controller = Controller::new(
+            kube::Api::<OnionKey>::all(client.clone()),
+            watcher::Config::default(),
+        );
+        let reconciling = Arc::new(AtomicU16::new(0));
+        let ctx = Context::new(client, Arc::clone(&reconciling), TestMetrics::new().metrics);
+        let onion_keys = json!({
+            "items": (0..=CONCURRENCY)
+                .map(|index| {
+                    json!({
+                        "metadata": { "name": format!("web-{index}"), "namespace": "shop" },
+                        "spec": { "secret": { "name": "web-key" } },
+                    })
+                })
+                .collect::<Vec<_>>(),
+            "metadata": { "resourceVersion": "1" },
+        });
+
+        // Act
+        tokio::select! {
+            () = run(controller, reconcile_forever, ctx) => {},
+            () = async {
+                api_server.ok(Method::GET, ONION_KEYS, &onion_keys).await;
+                // The clock is paused, so this ends once nothing else can start.
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            } => {},
+        }
+
+        // Assert
+        assert_eq!(reconciling.load(Ordering::Relaxed), CONCURRENCY);
     }
 }

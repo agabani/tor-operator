@@ -49,6 +49,7 @@
 - Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.
 - Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
+- The operator sends the Kubernetes API fewer requests, and only so many at once, however many resources there are.
 
 ### Fixed
 

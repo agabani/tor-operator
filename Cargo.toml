@@ -41,6 +41,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 opentelemetry_sdk = { version = "0.33.0", features = ["testing"] }
+tokio = { version = "1.52.3", features = ["test-util"] }
 tower-test = "0.4.0"
 
 [target.'cfg(target_env = "musl")'.dependencies]
