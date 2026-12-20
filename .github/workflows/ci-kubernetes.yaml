@@ -18,11 +18,18 @@ permissions:
 
 jobs:
   docker-build:
-    name: "Docker: Build"
-    runs-on: ubuntu-latest
+    name: "Docker: Build (${{ matrix.software }}, ${{ matrix.arch }})"
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        arch: ["amd64", "arm64"]
         software: ["onion-balance", "tor", "tor-operator"]
+        include:
+          - arch: amd64
+            os: ubuntu-latest
+          - arch: arm64
+            os: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +46,7 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: images-${{ matrix.software }}
+          name: images-${{ matrix.arch }}-${{ matrix.software }}
           path: agabani-${{ matrix.software }}.tar
           retention-days: 1
 
@@ -67,9 +74,18 @@ jobs:
         run: just kube-test-example
 
   helm-test:
-    name: "Helm: Test"
-    runs-on: ubuntu-latest
+    name: "Helm: Test (${{ matrix.arch }})"
+    runs-on: ${{ matrix.os }}
     needs: docker-build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ["amd64", "arm64"]
+        include:
+          - arch: amd64
+            os: ubuntu-latest
+          - arch: arm64
+            os: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +107,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           merge-multiple: true
-          pattern: images-*
+          pattern: images-${{ matrix.arch }}-*
           path: .
       - name: "Docker: Load"
         run: just docker-load
