@@ -31,3 +31,16 @@ The order matters: the old operator works with the new definitions, but the new 
 ## Restarts
 
 Every upgrade restarts the pods of every OnionBalance, OnionService, TorIngress and TorProxy, because their `tor-operator` init container uses the operator's image. The Deployments use Kubernetes' default rolling update: a Deployment with fewer than four replicas starts a new pod before it stops an old one.
+
+## Rolling back
+
+With Helm, go back to the revision before the upgrade, which `helm history` lists:
+
+```shell
+helm history tor-operator --namespace tor-operator
+helm rollback tor-operator <revision> --namespace tor-operator
+```
+
+Onion addresses stay the same, and every pod restarts again. Settings that the older version doesn't have stop working.
+
+With custom resource definitions you manage yourself, keep the new ones: the old operator works with them.
