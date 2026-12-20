@@ -45,6 +45,7 @@
 ### Changed
 
 - Scaling or restarting a TorIngress disrupts less: a removed OnionService serves for 2 more minutes, and changes are published within 2 minutes instead of up to 15.
+- Scaling or restarting a TorProxy disrupts less: a removed pod serves for 30 more seconds, so requests in progress can finish.
 - Your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`.
 - `status.hostname` keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)
 - `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)

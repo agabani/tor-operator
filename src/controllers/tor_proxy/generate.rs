@@ -5,7 +5,8 @@ use k8s_openapi::{
         apps::v1::{Deployment, DeploymentSpec},
         autoscaling::v2::HorizontalPodAutoscaler,
         core::v1::{
-            ConfigMap, Container, PodTemplateSpec, Service, ServicePort, ServiceSpec, Volume,
+            ConfigMap, Container, PodSpec, PodTemplateSpec, Service, ServicePort, ServiceSpec,
+            Volume,
         },
     },
     apimachinery::pkg::{apis::meta::v1::LabelSelector, util::intstr::IntOrString},
@@ -17,7 +18,8 @@ use crate::{
     Result,
     commands::internal::tor_run,
     kubernetes::{
-        Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
+        Annotations, Labels, SelectorLabels, config_map_volume, drain, drain_grace_period_seconds,
+        empty_dir_volume,
         pod::layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
@@ -27,6 +29,9 @@ use crate::{
     },
     tor::{Torrc, TorrcTemplateError},
 };
+
+/// How long the `tor` container keeps serving after its pod is told to stop.
+const DRAIN_SECONDS: i64 = 30;
 
 /// The `tor` container's HTTP CONNECT tunnel port, which a Service's `HTTPTunnel` ports target.
 const HTTP_TUNNEL_PORT: i32 = 1080;
@@ -107,11 +112,16 @@ pub(super) fn generate_deployment(
                     labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
                     ..Default::default()
                 }),
-                spec: Some(object.deployment().pod_spec(
-                    generate_deployment_containers(object, config),
-                    &config.tor_operator_image,
-                    generate_deployment_volumes(object),
-                )),
+                spec: Some(PodSpec {
+                    termination_grace_period_seconds: Some(drain_grace_period_seconds(
+                        DRAIN_SECONDS,
+                    )),
+                    ..object.deployment().pod_spec(
+                        generate_deployment_containers(object, config),
+                        &config.tor_operator_image,
+                        generate_deployment_volumes(object),
+                    )
+                }),
             },
             ..Default::default()
         }),
@@ -145,6 +155,8 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             port.container_port = SOCKS_PORT;
             port.protocol = Some("TCP".to_string());
         }
+
+        drain(container, DRAIN_SECONDS);
 
         volume_mount(container, CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
@@ -243,8 +255,9 @@ pub(super) fn generate_service(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::autoscaling::v2::{
-        CrossVersionObjectReference, HorizontalPodAutoscalerSpec,
+    use k8s_openapi::api::{
+        autoscaling::v2::{CrossVersionObjectReference, HorizontalPodAutoscalerSpec},
+        core::v1::SleepAction,
     };
 
     use super::*;
@@ -291,6 +304,19 @@ mod tests {
             actual.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
             ["tor", "tor-metrics"]
         );
+    }
+
+    #[test]
+    fn generate_deployment_containers_returns_drain() {
+        // Arrange
+        let object = TorProxy::default();
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        let pre_stop = actual[0].lifecycle.as_ref().unwrap().pre_stop.as_ref();
+        assert_eq!(pre_stop.unwrap().sleep, Some(SleepAction { seconds: 30 }));
     }
 
     #[test]
@@ -416,6 +442,33 @@ mod tests {
             &[&config_map],
             &[],
         );
+    }
+
+    #[test]
+    fn generate_deployment_returns_time_to_drain_and_stop() {
+        // Arrange
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                namespace: Some("n".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            &object,
+            &config(),
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        );
+
+        // Assert
+        let pod = actual.spec.unwrap().template.spec.unwrap();
+        assert_eq!(pod.termination_grace_period_seconds, Some(60));
     }
 
     #[test]

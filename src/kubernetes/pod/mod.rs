@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod check;
 mod container_security_context;
+mod drain;
 mod image_config;
 pub(crate) mod layout;
 mod security_context;
@@ -16,6 +17,7 @@ mod volumes;
 #[cfg(test)]
 pub(crate) use check::{assert_pod_consistent, assert_pod_hardened};
 pub(crate) use container_security_context::{read_only_root_filesystem, secure_containers};
+pub(crate) use drain::{drain, drain_grace_period_seconds};
 pub(crate) use image_config::ImageConfig;
 pub(crate) use security_context::pod_security_context;
 pub(crate) use tor_container::{tor_container, tor_operator_init_containers};

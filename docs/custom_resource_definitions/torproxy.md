@@ -120,6 +120,12 @@ spec:
 
 Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.md).
 
+## Scaling and restarts
+
+A pod that is removed or replaced keeps serving for 30 seconds, so requests in progress can finish, while new ones go to the other pods. A request that takes longer is cut off.
+
+To change the 30 seconds, set your own `lifecycle.preStop` on the `tor` container in `spec.deployment.containers`. It can take up to 60 seconds: Kubernetes then stops the pod.
+
 ## Status
 
 [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
