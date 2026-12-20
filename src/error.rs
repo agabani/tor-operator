@@ -11,6 +11,8 @@ pub enum Error {
     MissingObjectKey(&'static str),
     NameConflict(String),
     RequestTimeout,
+    /// The resource was deleted while it reconciled, so nothing is left to do.
+    ResourceDeleted,
     TooManyOnionServices(&'static str),
 }
 
@@ -23,6 +25,7 @@ impl Error {
             Self::MissingObjectKey(_) => "missing_object_key".into(),
             Self::NameConflict(_) => "name_conflict".into(),
             Self::RequestTimeout => "timeout".into(),
+            Self::ResourceDeleted => "resource_deleted".into(),
             Self::TooManyOnionServices(_) => "too_many_onion_services".into(),
         }
     }
@@ -54,6 +57,7 @@ impl std::fmt::Display for Error {
                     REQUEST_TIMEOUT.as_secs()
                 )
             }
+            Self::ResourceDeleted => write!(f, "the resource was deleted"),
             Self::TooManyOnionServices(field) => {
                 write!(
                     f,

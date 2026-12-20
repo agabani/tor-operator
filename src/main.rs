@@ -84,8 +84,10 @@ async fn run_internal(command: &InternalCommands, provider: &otel::Provider) -> 
             ExitCode::SUCCESS
         }
         InternalCommands::Onionbalance(OnionbalanceCommands::Run(args)) => {
-            let command = onionbalance_run::run(args).await?;
-            return Ok(Next::Exec(command.into()));
+            if let Some(command) = onionbalance_run::run(args).await? {
+                return Ok(Next::Exec(command.into()));
+            }
+            ExitCode::SUCCESS
         }
         InternalCommands::Resource(ResourceCommands::Wait(args)) => {
             resource_wait::run(args).await?

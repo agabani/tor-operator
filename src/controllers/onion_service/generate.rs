@@ -3,9 +3,7 @@ use std::collections::BTreeMap;
 use k8s_openapi::{
     api::{
         apps::v1::{Deployment, DeploymentSpec},
-        core::v1::{
-            ConfigMap, Container, LifecycleHandler, PodSpec, PodTemplateSpec, SleepAction, Volume,
-        },
+        core::v1::{ConfigMap, Container, PodSpec, PodTemplateSpec, Volume},
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
 };
@@ -16,7 +14,8 @@ use crate::{
     commands::internal::tor_run,
     controllers::onion_key::OnionKey,
     kubernetes::{
-        Annotations, Labels, SelectorLabels, config_map_volume, empty_dir_volume,
+        Annotations, Labels, SelectorLabels, config_map_volume, drain, drain_grace_period_seconds,
+        empty_dir_volume,
         pod::layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
             OB_CONFIG_KEY, RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME,
@@ -77,22 +76,9 @@ pub(super) fn generate_config_map(
     }
 }
 
-/// How long the tor container keeps serving after its pod is told to stop.
+/// How long the tor container keeps serving after its pod is told to stop, while the `OnionBalance`
+/// publishes a descriptor without it.
 const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
-
-/// How long tor gets to stop after its drain.
-const TOR_CONTAINER_STOP_SECONDS: i64 = 30;
-
-/// Keeps tor serving after the pod is told to stop, so requests in flight can
-/// finish while the `OnionBalance` publishes a descriptor without it.
-fn tor_container_drain() -> LifecycleHandler {
-    LifecycleHandler {
-        sleep: Some(SleepAction {
-            seconds: TOR_CONTAINER_DRAIN_SECONDS,
-        }),
-        ..Default::default()
-    }
-}
 
 pub(super) fn generate_deployment(
     object: &OnionService,
@@ -127,7 +113,7 @@ pub(super) fn generate_deployment(
                 spec: Some(PodSpec {
                     termination_grace_period_seconds: object
                         .onion_balanced()
-                        .then_some(TOR_CONTAINER_DRAIN_SECONDS + TOR_CONTAINER_STOP_SECONDS),
+                        .then(|| drain_grace_period_seconds(TOR_CONTAINER_DRAIN_SECONDS)),
                     ..object.deployment().pod_spec(
                         generate_deployment_containers(object, config),
                         &config.tor_operator_image,
@@ -152,11 +138,7 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         let container = tor_container(&mut containers, &config.tor_image, args);
 
         if object.onion_balanced() {
-            container
-                .lifecycle
-                .get_or_insert_with(Default::default)
-                .pre_stop
-                .get_or_insert_with(tor_container_drain);
+            drain(container, TOR_CONTAINER_DRAIN_SECONDS);
         }
 
         volume_mount(container, SECRETS_VOLUME, SECRETS_MOUNT, true);
@@ -202,7 +184,7 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::{ExecAction, Lifecycle};
+    use k8s_openapi::api::core::v1::{ExecAction, Lifecycle, LifecycleHandler, SleepAction};
 
     use super::*;
     use crate::{

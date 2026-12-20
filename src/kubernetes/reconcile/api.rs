@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, time::Instant};
 
-use kube::core::ObjectList;
+use kube::core::{ObjectList, Status};
 use tracing::field;
 
 use super::Subset;
@@ -115,7 +115,13 @@ where
                 &object.patch_status(status),
             ),
         )
-        .await?;
+        .await
+        .map_err(|error| match error {
+            Error::Kube(kube::Error::Api(status)) if is_missing(&status, name.as_str()) => {
+                Error::ResourceDeleted
+            }
+            error => error,
+        })?;
         Ok(())
     }
 
@@ -255,6 +261,15 @@ where
     );
 }
 
+/// Whether Kubernetes answered that `name` doesn't exist, and not that it doesn't know the path.
+fn is_missing(status: &Status, name: &str) -> bool {
+    status.is_not_found()
+        && status
+            .details
+            .as_ref()
+            .is_some_and(|details| details.name == name)
+}
+
 #[cfg(test)]
 mod tests {
     use http::{Method, StatusCode};
@@ -274,6 +289,7 @@ mod tests {
     const CONFIG_MAP_APPLY: &str =
         "/api/v1/namespaces/shop/configmaps/web?&force=true&fieldManager=tor-operator";
     const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11";
+    const ONION_KEY_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionkeys/web/status?&fieldManager=tor-operator";
     const STALE_CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/stale?";
 
     fn api<K>(client: kube::Client) -> Api<K>
@@ -726,6 +742,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn update_status_deleted_object_returns_resource_deleted() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<OnionKey>(client);
+        let object = owner();
+        let status = OnionKeyStatus::default();
+
+        // Act
+        let (actual, _) = tokio::join!(
+            api.update_status(&object, &status),
+            api_server.not_found(Method::PATCH, ONION_KEY_STATUS, "web"),
+        );
+
+        // Assert
+        assert_eq!(actual.unwrap_err().error_type(), "resource_deleted");
+    }
+
+    #[tokio::test]
     async fn update_status_unchanged_returns_without_patching() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -748,6 +782,24 @@ mod tests {
 
         // Assert
         assert!(actual.is_ok());
+    }
+
+    #[tokio::test]
+    async fn update_status_unknown_path_returns_kubernetes_error() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<OnionKey>(client);
+        let object = owner();
+        let status = OnionKeyStatus::default();
+
+        // Act
+        let (actual, _) = tokio::join!(
+            api.update_status(&object, &status),
+            api_server.error(Method::PATCH, ONION_KEY_STATUS, StatusCode::NOT_FOUND),
+        );
+
+        // Assert
+        assert_eq!(actual.unwrap_err().error_type(), "404");
     }
 
     #[tokio::test]

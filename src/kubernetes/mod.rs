@@ -12,9 +12,9 @@ pub(crate) use answered::{REQUEST_TIMEOUT, answered};
 #[cfg(test)]
 pub(crate) use api_server::{ApiServer, ready_condition};
 pub(crate) use pod::{
-    ImageConfig, config_map_volume, empty_dir_volume, read_only_root_filesystem, secret_volume,
-    secure_containers, tor_container, tor_env, tor_metrics_container, tor_tmp_dir_mount,
-    vec_get_or_insert, volume_mount,
+    ImageConfig, config_map_volume, drain, drain_grace_period_seconds, empty_dir_volume,
+    read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
+    tor_metrics_container, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
 };
 #[cfg(test)]
 pub(crate) use pod::{assert_pod_consistent, assert_pod_hardened};

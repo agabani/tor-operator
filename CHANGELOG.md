@@ -45,6 +45,7 @@
 ### Changed
 
 - Scaling or restarting a TorIngress disrupts less: a removed OnionService serves for 2 more minutes, and changes are published within 2 minutes instead of up to 15.
+- Scaling or restarting a TorProxy disrupts less: a removed pod serves for 30 more seconds, so requests in progress can finish.
 - Your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`.
 - `status.hostname` keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)
 - `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)
@@ -60,6 +61,7 @@
 - The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.
 - Resources no longer being managed, until the operator restarts, after the Kubernetes API never answered a request.
 - `onionbalance` restarting until tor is connected.
+- Deleting a resource being logged, and counted in the metrics, as a failed reconcile.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.
 - `onion-key generate` writing a secret key that other users can read.
 - `--help` printing the values of the `OTEL_EXPORTER_OTLP_*HEADERS` environment variables, which can hold credentials.

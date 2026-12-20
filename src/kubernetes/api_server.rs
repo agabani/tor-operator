@@ -91,6 +91,16 @@ impl ApiServer {
         }
     }
 
+    /// Answers the next request with the API error for a missing resource
+    /// called `name`, and returns its body.
+    pub(crate) async fn not_found(&mut self, method: Method, uri: &str, name: &str) -> Value {
+        let (body, send) = self.next(method, uri).await;
+        let mut answer = failure(StatusCode::NOT_FOUND);
+        answer["details"] = json!({ "name": name });
+        respond(send, StatusCode::NOT_FOUND, &answer);
+        body
+    }
+
     /// Answers the next request with `body`, and returns the request's body.
     pub(crate) async fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
         let (request, send) = self.next(method, uri).await;
