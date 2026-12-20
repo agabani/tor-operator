@@ -289,11 +289,11 @@ mod tests {
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
+                api_server.list(SECRETS_OWNED, &[]).await;
                 api_server
                     .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
                 let secret = api_server.echo(Method::PATCH, SECRET_APPLY).await;
-                api_server.list(SECRETS_OWNED, &[&secret]).await;
                 let key_event = api_server.echo(Method::POST, EVENTS).await;
                 let status = api_server
                     .patch_status(ONION_KEY_STATUS, object.as_ref())

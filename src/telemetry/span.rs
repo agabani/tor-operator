@@ -88,24 +88,21 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn in_span_error_returns_span_with_error_status() {
         // Act
-        let actual = span_of(Err(Error::SyncInvariantViolated(1))).await;
+        let actual = span_of(Err(Error::MissingObjectKey("uid"))).await;
 
         // Assert
-        assert_eq!(
-            actual.status,
-            Status::error("sync invariant violated: 1 resources were not patched")
-        );
+        assert_eq!(actual.status, Status::error("missing object key: uid"));
     }
 
     #[tokio::test]
     async fn in_span_error_returns_span_with_error_type() {
         // Act
-        let actual = span_of(Err(Error::SyncInvariantViolated(1))).await;
+        let actual = span_of(Err(Error::MissingObjectKey("uid"))).await;
 
         // Assert
         assert_eq!(
             span_attribute(&actual, attribute::ERROR_TYPE),
-            Some("sync_invariant_violated".into())
+            Some("missing_object_key".into())
         );
     }
 

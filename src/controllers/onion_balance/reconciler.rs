@@ -243,23 +243,26 @@ mod tests {
     /// available.
     async fn create_children(api_server: &mut ApiServer) -> Children {
         api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
+        api_server.list(CONFIG_MAPS_OWNED, &[]).await;
         api_server
             .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
             .await;
         let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-        api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
+        api_server.list(DEPLOYMENTS_OWNED, &[]).await;
         api_server
             .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
             .await;
-        let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
-        deployment["metadata"]["generation"] = json!(1);
-        deployment["status"] = json!({
-            "availableReplicas": 1,
-            "observedGeneration": 1,
-            "replicas": 1,
-            "updatedReplicas": 1,
-        });
-        api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
+        let deployment = api_server
+            .echo_with_status(
+                DEPLOYMENT_APPLY,
+                json!({
+                    "availableReplicas": 1,
+                    "observedGeneration": 1,
+                    "replicas": 1,
+                    "updatedReplicas": 1,
+                }),
+            )
+            .await;
         Children {
             config_map,
             deployment,
@@ -436,6 +439,7 @@ mod tests {
         let (actual, (status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
+                api_server.list(CONFIG_MAPS_OWNED, &[]).await;
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                     .await;
@@ -523,13 +527,7 @@ mod tests {
         let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
             api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
             api_server
-                .ok(Method::GET, CONFIG_MAP, &children.config_map)
-                .await;
-            api_server
                 .list(CONFIG_MAPS_OWNED, &[&children.config_map])
-                .await;
-            api_server
-                .ok(Method::GET, DEPLOYMENT, &children.deployment)
                 .await;
             api_server
                 .list(DEPLOYMENTS_OWNED, &[&children.deployment])

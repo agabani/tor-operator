@@ -59,7 +59,7 @@ mod tests {
         let (client, _api_server) = ApiServer::new();
         let metrics = Metrics::new(&SdkMeterProvider::default());
         let ctx = Arc::new(Context::new(client, (), metrics));
-        let error = Error::SyncInvariantViolated(1);
+        let error = Error::MissingObjectKey("uid");
         let first = onion_key("6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b");
         let second = onion_key("7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c");
 
