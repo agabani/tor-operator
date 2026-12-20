@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::controllers::onion_balance::MAX_ONION_SERVICES;
+use crate::{controllers::onion_balance::MAX_ONION_SERVICES, kubernetes::REQUEST_TIMEOUT};
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
@@ -10,6 +10,7 @@ pub enum Error {
     Kube(kube::Error),
     MissingObjectKey(&'static str),
     NameConflict(String),
+    RequestTimeout,
     TooManyOnionServices(&'static str),
 }
 
@@ -21,6 +22,7 @@ impl Error {
             Self::Kube(_) => "kubernetes_client".into(),
             Self::MissingObjectKey(_) => "missing_object_key".into(),
             Self::NameConflict(_) => "name_conflict".into(),
+            Self::RequestTimeout => "timeout".into(),
             Self::TooManyOnionServices(_) => "too_many_onion_services".into(),
         }
     }
@@ -44,6 +46,13 @@ impl std::fmt::Display for Error {
             Self::MissingObjectKey(key) => write!(f, "missing object key: {key}"),
             Self::NameConflict(name) => {
                 write!(f, "\"{name}\" already exists and belongs to something else")
+            }
+            Self::RequestTimeout => {
+                write!(
+                    f,
+                    "kubernetes did not answer within {} seconds",
+                    REQUEST_TIMEOUT.as_secs()
+                )
             }
             Self::TooManyOnionServices(field) => {
                 write!(

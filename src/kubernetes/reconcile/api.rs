@@ -1,13 +1,12 @@
 use std::{collections::BTreeMap, time::Instant};
 
-use futures::TryFutureExt as _;
 use kube::core::ObjectList;
 use tracing::field;
 
 use super::Subset;
 use crate::{
     Error, Result,
-    kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf},
+    kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf, answered},
     telemetry::{attribute, in_span, metrics::Metrics},
 };
 
@@ -136,7 +135,7 @@ where
         );
 
         let started = Instant::now();
-        let response = in_span(span, request.err_into()).await;
+        let response = in_span(span, answered(request)).await;
         self.metrics
             .record_request::<R>(verb, started.elapsed(), response.as_ref().err());
         response
@@ -330,6 +329,23 @@ mod tests {
 
     fn torrc(config_map: &ConfigMap) -> &str {
         &config_map.data.as_ref().unwrap()["torrc"]
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn get_opt_no_answer_returns_request_timeout() {
+        // Arrange
+        let (client, _api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let resource = config_map("web", "SocksPort 0");
+
+        // Act
+        let actual = api.get_opt(resource.try_name().unwrap()).await;
+
+        // Assert
+        assert!(
+            actual.is_err_and(|error| error.error_type() == "timeout"),
+            "expected a timeout"
+        );
     }
 
     #[tokio::test]

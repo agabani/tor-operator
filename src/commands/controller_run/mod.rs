@@ -1,5 +1,7 @@
 mod http_server;
 
+use std::time::Duration;
+
 use clap::{Args, ValueEnum};
 use opentelemetry::metrics::Meter;
 
@@ -8,6 +10,10 @@ use crate::{
     kubernetes::ImageConfig,
     telemetry::metrics::Metrics,
 };
+
+/// For the first list of each kind, which nothing else limits. Kubernetes ends a watch after 290
+/// seconds, and one without changes can be silent until then.
+const READ_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// When the kubelet pulls the image of a container the operator adds to a pod.
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,7 +161,10 @@ pub async fn run(
         env!("CARGO_PKG_VERSION")
     );
 
-    let client = kube::Client::try_default().await?;
+    let mut config = kube::Config::infer().await?;
+    config.read_timeout = Some(READ_TIMEOUT);
+    config.reset_reader_on_write = true;
+    let client = kube::Client::try_from(config)?;
 
     let onion_balance_config = onion_balance::Config {
         onion_balance_image: args.onion_balance_image(),
