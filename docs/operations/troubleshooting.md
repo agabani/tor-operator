@@ -18,7 +18,7 @@ web    example.onion                           False   TorrcTemplateInvalid   5m
 
 Look up the reason [below](#what-to-do-about-each-reason). When there is more than one problem, the message starts with the most severe and lists the others after `Also:`. A resource that stops being ready keeps serving its previous configuration, and the message says so.
 
-If `READY` and `REASON` are empty, the operator has not handled the resource: check that it runs with `kubectl get pods -n tor-operator`, and read its [logs](logs.md). If the columns are missing, the custom resource definitions are older than the operator: upgrade them as in [How to Upgrade](../upgrading/how_to_upgrade.md).
+If `READY` and `REASON` are empty, the operator has not handled the resource. If you set `watchNamespaces`, its namespace must be [in the list](../security/cluster_role.md#only-some-namespaces). Otherwise check that it runs with `kubectl get pods -n tor-operator`, and read its [logs](logs.md). If the columns are missing, the custom resource definitions are older than the operator: upgrade them as in [How to Upgrade](../upgrading/how_to_upgrade.md).
 
 The events show what happened and when:
 

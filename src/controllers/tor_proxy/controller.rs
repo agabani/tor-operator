@@ -10,7 +10,7 @@ use kube::{
 
 use super::{crd::TorProxy, reconciler::reconciler};
 use crate::{
-    kubernetes::{Context, ImageConfig, owned_watcher_config, run},
+    kubernetes::{Context, ImageConfig, Scope, owned_watcher_config, run},
     telemetry::metrics::Metrics,
 };
 
@@ -19,32 +19,26 @@ pub(crate) struct Config {
     pub tor_operator_image: ImageConfig,
 }
 
-pub(crate) async fn run_controller(client: Client, config: Config, metrics: Metrics) {
-    let controller = Controller::new(
-        kube::Api::<TorProxy>::all(client.clone()),
-        WatcherConfig::default(),
-    )
-    .owns(
-        kube::Api::<HorizontalPodAutoscaler>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<ConfigMap>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<Deployment>::all(client.clone()),
-        owned_watcher_config(),
-    )
-    .owns(
-        kube::Api::<Service>::all(client.clone()),
-        owned_watcher_config(),
-    );
+pub(crate) async fn run_controller(
+    client: Client,
+    scope: &Scope,
+    config: Config,
+    metrics: Metrics,
+) {
+    let controller = Controller::new(scope.api::<TorProxy>(&client), WatcherConfig::default())
+        .owns(
+            scope.api::<HorizontalPodAutoscaler>(&client),
+            owned_watcher_config(),
+        )
+        .owns(scope.api::<ConfigMap>(&client), owned_watcher_config())
+        .owns(scope.api::<Deployment>(&client), owned_watcher_config())
+        .owns(scope.api::<Service>(&client), owned_watcher_config());
 
     run(
         controller,
         reconciler,
         Context::new(client, config, metrics),
+        scope,
     )
     .await;
 }

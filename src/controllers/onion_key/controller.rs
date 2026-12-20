@@ -9,24 +9,27 @@ use kube::{
 
 use super::{crd::OnionKey, reconciler::reconciler};
 use crate::{
-    kubernetes::{Context, run},
+    kubernetes::{Context, Scope, run},
     telemetry::metrics::Metrics,
 };
 
-pub(crate) async fn run_controller(client: Client, metrics: Metrics) {
-    let controller = Controller::new(
-        kube::Api::<OnionKey>::all(client.clone()),
-        WatcherConfig::default(),
-    );
+pub(crate) async fn run_controller(client: Client, scope: &Scope, metrics: Metrics) {
+    let controller = Controller::new(scope.api::<OnionKey>(&client), WatcherConfig::default());
     let store = controller.store();
 
     let controller = controller.watches(
-        kube::Api::<PartialObjectMeta<Secret>>::all(client.clone()),
+        scope.api::<PartialObjectMeta<Secret>>(&client),
         WatcherConfig::default(),
         move |secret| onion_keys_referencing(&secret, &store.state()),
     );
 
-    run(controller, reconciler, Context::new(client, (), metrics)).await;
+    run(
+        controller,
+        reconciler,
+        Context::new(client, (), metrics),
+        scope,
+    )
+    .await;
 }
 
 fn onion_keys_referencing(

@@ -1,5 +1,9 @@
 # Default values for tor-operator.
 
+# The only namespaces to manage resources in, which must exist. Default: all. See
+# https://agabani.github.io/tor-operator/docs/security/cluster_role.html
+watchNamespaces: []
+
 # The operator's image. Every tor pod runs it too, in an init container.
 image:
   repository: ghcr.io/agabani/tor-operator
@@ -28,12 +32,23 @@ clusterRole:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# Grants the cluster role in every namespace. Not used with watchNamespaces
 clusterRoleBinding:
   # Specifies whether a cluster role binding should be created
   create: true
   # Annotations to add to the cluster role binding
   annotations: {}
   # The name of the cluster role binding to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+# Grants the cluster role in each of the watchNamespaces. Not used without them
+roleBinding:
+  # Specifies whether role bindings should be created
+  create: true
+  # Annotations to add to the role bindings
+  annotations: {}
+  # The name of the role bindings to use.
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 

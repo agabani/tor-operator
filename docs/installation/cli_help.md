@@ -159,6 +159,7 @@ Run the operator
 * `--tor-operator-image-uri <TOR_OPERATOR_IMAGE_URI>` — Tor Operator image uri
 
   Default value: `ghcr.io/agabani/tor-operator:1.1.0`
+* `--watch-namespaces <WATCH_NAMESPACES>` — Namespaces to manage resources in, separated by commas. Default: all of them
 
 
 

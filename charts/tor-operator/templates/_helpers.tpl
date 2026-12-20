@@ -73,6 +73,17 @@ Create the name of the cluster role binding to use
 {{- end }}
 
 {{/*
+Create the name of the role bindings to use
+*/}}
+{{- define "tor-operator.roleBindingName" -}}
+{{- if .Values.roleBinding.create }}
+{{- default (include "tor-operator.fullname" .) .Values.roleBinding.name }}
+{{- else }}
+{{- default "default" .Values.roleBinding.name }}
+{{- end }}
+{{- end }}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "tor-operator.serviceAccountName" -}}

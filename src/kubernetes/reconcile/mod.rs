@@ -13,7 +13,7 @@ pub(crate) use api::{Api, log_read_failure};
 pub(crate) use context::Context;
 pub(crate) use error_backoff::ErrorBackoff;
 pub(crate) use requeue::{REQUEUE_APPLIED, REQUEUE_WAITING};
-pub(crate) use run::run;
+pub(crate) use run::{CONCURRENCY, run};
 pub(crate) use subset::Subset;
 
 use error_policy::error_policy;
