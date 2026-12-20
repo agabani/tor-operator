@@ -91,6 +91,19 @@ Sets your own annotations, labels and names on the resources that the operator c
 
 Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.md).
 
+## Targets
+
+tor looks up the host of a `target` once, when it starts, and keeps using that IP address. Use a Service in the cluster: its IP address stays the same when its pods change.
+
+Avoid a host whose IP address can change. The onion address stops working until tor restarts, or reaches whatever has the old IP address by then:
+
+- a headless Service, because its IP addresses are those of its pods
+- an `ExternalName` Service, or a host outside the cluster, because whoever runs its DNS can point it at something inside your cluster, and can see when tor looks it up
+
+To publish something outside the cluster, run a proxy such as nginx in the cluster, and use the proxy's Service as the `target`.
+
+If you delete a Service and create it again, restart tor with `kubectl rollout restart deployment/<name>`.
+
 ## Status
 
 [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.

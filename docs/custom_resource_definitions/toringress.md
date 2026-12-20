@@ -122,6 +122,10 @@ spec:
 
 Adds your own tor options to every pod: set `spec.onionBalance.torrc` and `spec.onionService.torrc`, as in [Torrc](../templating/torrc.md).
 
+## Targets
+
+Use a Service in the cluster as the `target`, not a headless one or a host outside the cluster: [Targets](onionservice.md#targets) says why.
+
 ## Scaling
 
 Changing the number of OnionServices, by hand or with a HorizontalPodAutoscaler, restarts the OnionBalance's pod with the new list. Clients keep using the published address throughout.

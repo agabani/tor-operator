@@ -82,6 +82,8 @@ These only occur with `autoGenerate: false`. Fix the Secret from your copy of th
 | `Unavailable`              | Blocked     | No pod is available. Look at the pods with `kubectl describe deployment <name>` and `kubectl logs deployment/<name> -c tor`, or `-c onionbalance`.         |
 | `ProgressDeadlineExceeded` | Stalled     | The rollout did not finish within `progressDeadlineSeconds` (600 by default). Look at the pods as for `Unavailable`. It clears when a rollout finishes.    |
 
+If tor's log says `Unparseable address in hidden service port configuration`, the host of a `target` does not exist. Create the Service, or correct the `target`.
+
 ### TorIngress
 
 A TorIngress reports the state of the OnionBalance, OnionServices and OnionKeys it creates. Fix them through the TorIngress: `spec.onionBalance` and `spec.onionService` configure them.
@@ -107,3 +109,5 @@ A new address can take a few minutes to become reachable over Tor. If it still d
 ```shell
 kubectl run target-test -n <namespace> --rm -i --restart=Never --image=curlimages/curl -- -sS http://example:80
 ```
+
+If it answers, tor may still use an old IP address of the `target`: see [Targets](../custom_resource_definitions/onionservice.md#targets).
