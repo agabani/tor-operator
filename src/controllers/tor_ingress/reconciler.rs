@@ -283,7 +283,6 @@ mod tests {
 
     use http::{Method, StatusCode};
     use kube::core::ObjectMeta;
-    use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};
 
     use super::*;
@@ -293,7 +292,7 @@ mod tests {
             TorIngressSpecOnionService, TorIngressSpecOnionServicePort,
         },
         kubernetes::{ApiServer, ready_condition},
-        telemetry::metrics::Metrics,
+        telemetry::TestMetrics,
     };
 
     const EVENTS: &str = "/apis/events.k8s.io/v1/namespaces/shop/events?";
@@ -325,11 +324,7 @@ mod tests {
     }
 
     fn context(client: kube::Client) -> Arc<Context> {
-        Arc::new(Context::new(
-            client,
-            (),
-            Metrics::new(&SdkMeterProvider::default()),
-        ))
+        Arc::new(Context::new(client, (), TestMetrics::new().metrics))
     }
 
     /// Runs a first reconcile of `object`, which creates every child, and

@@ -198,7 +198,6 @@ mod tests {
 
     use http::{Method, StatusCode};
     use kube::core::ObjectMeta;
-    use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};
 
     use super::*;
@@ -208,7 +207,7 @@ mod tests {
         },
         kubernetes::ImageConfig,
         kubernetes::{ApiServer, ready_condition},
-        telemetry::metrics::Metrics,
+        telemetry::TestMetrics,
     };
 
     const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
@@ -270,7 +269,7 @@ mod tests {
                 tor_image: image(),
                 tor_operator_image: image(),
             },
-            Metrics::new(&SdkMeterProvider::default()),
+            TestMetrics::new().metrics,
         ))
     }
 

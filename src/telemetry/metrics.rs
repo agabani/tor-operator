@@ -3,10 +3,10 @@ use std::time::Duration;
 use kube::runtime::reflector::Store;
 use opentelemetry::{
     KeyValue,
-    metrics::{Counter, Histogram, Meter, MeterProvider as _},
+    metrics::{Counter, Histogram, Meter},
 };
 
-use super::{attribute, scope};
+use super::attribute;
 use crate::{
     Error,
     kubernetes::{KubernetesResource, Object},
@@ -32,9 +32,7 @@ pub struct Metrics {
 
 impl Metrics {
     #[must_use]
-    pub fn new(provider: &opentelemetry_sdk::metrics::SdkMeterProvider) -> Self {
-        let meter = provider.meter_with_scope(scope());
-
+    pub fn new(meter: Meter) -> Self {
         let kubernetes_request_duration = meter
             .f64_histogram("tor_operator.kubernetes.request.duration")
             .with_boundaries(DURATION_BOUNDARIES.into())
@@ -143,6 +141,7 @@ pub(crate) mod tests {
         core::ObjectMeta,
         runtime::{reflector::store, watcher::Event},
     };
+    use opentelemetry::metrics::MeterProvider as _;
     use opentelemetry_sdk::metrics::{
         InMemoryMetricExporter, PeriodicReader, SdkMeterProvider,
         data::{AggregatedMetrics, Metric, MetricData, ResourceMetrics, ScopeMetrics},
@@ -152,6 +151,7 @@ pub(crate) mod tests {
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::condition,
+        telemetry::scope,
     };
 
     /// Metrics that a test can read back.
@@ -169,7 +169,7 @@ pub(crate) mod tests {
                 .build();
             Self {
                 exporter,
-                metrics: Metrics::new(&provider),
+                metrics: Metrics::new(provider.meter_with_scope(scope())),
                 provider,
             }
         }

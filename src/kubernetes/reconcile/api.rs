@@ -261,7 +261,6 @@ mod tests {
     use http::{Method, StatusCode};
     use k8s_openapi::api::core::v1::ConfigMap;
     use kube::{ResourceExt, core::ObjectMeta};
-    use opentelemetry_sdk::metrics::SdkMeterProvider;
     use serde_json::{Value, json};
 
     use super::*;
@@ -285,7 +284,7 @@ mod tests {
     {
         Api::new(
             kube::Api::namespaced(client, "shop"),
-            Metrics::new(&SdkMeterProvider::default()),
+            TestMetrics::new().metrics,
         )
     }
 

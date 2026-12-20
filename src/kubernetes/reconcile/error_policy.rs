@@ -24,13 +24,12 @@ mod tests {
     use std::time::Duration;
 
     use kube::core::ObjectMeta;
-    use opentelemetry_sdk::metrics::SdkMeterProvider;
 
     use super::*;
     use crate::{
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret},
         kubernetes::ApiServer,
-        telemetry::metrics::Metrics,
+        telemetry::TestMetrics,
     };
 
     fn onion_key(uid: &str) -> Arc<OnionKey> {
@@ -57,7 +56,7 @@ mod tests {
     async fn error_policy_repeated_failures_returns_backed_off_requeue_per_object() {
         // Arrange
         let (client, _api_server) = ApiServer::new();
-        let metrics = Metrics::new(&SdkMeterProvider::default());
+        let metrics = TestMetrics::new().metrics;
         let ctx = Arc::new(Context::new(client, (), metrics));
         let error = Error::MissingObjectKey("uid");
         let first = onion_key("6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b");
