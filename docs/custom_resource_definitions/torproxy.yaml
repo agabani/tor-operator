@@ -5307,6 +5307,7 @@ spec:
                   maxReplicas:
                     description: The most tor pods to scale up to, not less than `minReplicas`.
                     format: int32
+                    minimum: 1.0
                     type: integer
                   metrics:
                     description: >-
@@ -5774,10 +5775,13 @@ spec:
                       properties:
                         name:
                           description: The name of the port, unique in the Service.
+                          maxLength: 63
                           type: string
                         port:
                           description: The port of the Service.
                           format: int32
+                          maximum: 65535.0
+                          minimum: 1.0
                           type: integer
                         protocol:
                           description: "How clients connect: `SOCKS`, or `HTTP_TUNNEL` for clients that only take an HTTP proxy."
@@ -5790,7 +5794,14 @@ spec:
                       - port
                       - protocol
                       type: object
+                    maxItems: 100
+                    minItems: 1
                     type: array
+                    x-kubernetes-validations:
+                    - message: each port needs a different name
+                      rule: self.all(a, self.exists_one(b, a.name == b.name))
+                    - message: each port needs a different number
+                      rule: self.all(a, self.exists_one(b, a.port == b.port))
                 required:
                 - ports
                 type: object

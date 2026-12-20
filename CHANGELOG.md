@@ -20,6 +20,7 @@
 - **Service account token:** pods no longer have one, unless `spec.deployment.automountServiceAccountToken` is `true`.
 - **No shell:** the Tor and Onion Balance images are distroless, so `kubectl exec`, hooks and probes can't run a shell, or tools such as `sleep`, in them.
 - **TorProxy ports:** `protocol` must be `HTTP_TUNNEL` or `SOCKS`. Correct any other value before you upgrade.
+- **Values that can't work:** `kubectl apply` refuses ports outside 1 to 65535, an empty list of ports, TorProxy ports with the same name or number, malformed onion addresses and a `maxReplicas` of 0. It also refuses an empty `target`: write `127.0.0.1:<virtport>` instead.
 - **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`.
 - **Image pull policies:** the operator does not start if one is empty or unknown.
 - **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.

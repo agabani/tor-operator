@@ -29,7 +29,9 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
         then "TorProxy protocol" else empty end),
       (if (.kind == "TorIngress" and ([.spec.onionService.replicas, .spec.horizontalPodAutoscaler.maxReplicas] | max) > 10)
           or (.spec.onionServices // [] | length) > 10
-        then "More than 10 OnionServices" else empty end)
+        then "More than 10 OnionServices" else empty end),
+      (if any((.spec.ports, .spec.onionService.ports)[]?; .target == "")
+        then "Empty target" else empty end)
     )
   | "\(.)\t\($name)"' | sort
 ```
@@ -146,6 +148,14 @@ Each port's `protocol` must be exactly `HTTP_TUNNEL` or `SOCKS`. 1.1 ignored a p
 Tor clients reject an address with more than 10 OnionServices behind it, so 2.0 doesn't accept more. A resource that has more keeps its pods, but is `Stalled` until you lower the number.
 
 **On 1.1:** lower it to 10 or less, also in a HorizontalPodAutoscaler that you manage yourself.
+
+## Empty target
+
+`kubectl apply` refuses an empty `target`, which tor reads as a port of the pod itself.
+
+**On 1.1:** write `127.0.0.1:<virtport>`, which means the same.
+
+It also refuses values that never worked, such as a port above 65535. A resource that already has one can still be changed, and reports what is wrong as before.
 
 ## Private registry
 

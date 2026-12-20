@@ -49,6 +49,7 @@ pub(crate) struct OnionServiceSpec {
     pub onion_key: OnionServiceSpecOnionKey,
 
     /// The ports of the onion address.
+    #[schemars(length(min = 1))]
     pub ports: Vec<OnionServiceSpecHiddenServicePort>,
 
     /// Your own tor options.
@@ -92,6 +93,7 @@ pub(crate) struct OnionServiceSpecOnionBalanceOnionKey {
     /// The `OnionBalance`'s onion address.
     ///
     /// Example: `abcdefg.onion`
+    #[schemars(regex(pattern = r"^[a-zA-Z2-7]{56}\.onion$"))]
     pub hostname: Hostname,
 }
 
@@ -108,11 +110,13 @@ pub(crate) struct OnionServiceSpecHiddenServicePort {
     /// Where to send the traffic, as `host:port`.
     ///
     /// Example: `example:80`
+    #[schemars(length(min = 1))]
     pub target: String,
 
     /// The port on the onion address.
     ///
     /// Example: `80`
+    #[schemars(range(min = 1, max = 65535))]
     pub virtport: i32,
 }
 

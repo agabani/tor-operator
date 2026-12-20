@@ -69,7 +69,7 @@ These only occur with `autoGenerate: false`. Fix the Secret from your copy of th
 | Reason                 | Outcome | What to do                                                                                 |
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | `TorrcTemplateInvalid` | Stalled | Correct the template, as in [Invalid templates](../templating/torrc.md#invalid-templates). |
-| `NoPortsConfigured`    | Stalled | TorProxy only. Add a `SOCKS` or `HTTP_TUNNEL` port to `spec.service.ports`.                |
+| `NoPortsConfigured`    | Stalled | TorProxy from before 2.0 only. Add a port to `spec.service.ports`.                         |
 | `TooManyOnionServices` | Stalled | OnionBalance only. List at most 10 OnionServices in `spec.onionServices`.                  |
 
 ### OnionService, OnionBalance and TorProxy: the Deployment

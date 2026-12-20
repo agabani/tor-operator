@@ -96,6 +96,7 @@ pub(crate) struct OnionBalanceSpecOnionServiceOnionKey {
     /// The `OnionService`'s onion address.
     ///
     /// Example: `abcdefg.onion`
+    #[schemars(regex(pattern = r"^[a-zA-Z2-7]{56}(\.onion)?$"))]
     pub hostname: String,
 }
 
