@@ -6,6 +6,13 @@ metadata:
     {{- include "tor-operator.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  # Stops the old operator before starting the new one, as two could undo each other's changes.
+  # `Recreate` would too, but Helm 4 can't change an installed release to it.
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
   selector:
     matchLabels:
       {{- include "tor-operator.selectorLabels" . | nindent 6 }}
