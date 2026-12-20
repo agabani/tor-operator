@@ -53,19 +53,20 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             &onion_balance_onion_key
             && let Ok(onion_service_onion_keys) = &onion_service_onion_keys
         {
-            reconcile_deprecated_onion_service_onion_keys(
-                &ctx.api(namespace),
-                &object,
-                deprecated_onion_service_onion_keys,
-            )
-            .await?;
-
             let onion_services = reconcile_onion_services(
                 &ctx.api(namespace),
                 &object,
                 &annotations,
                 &labels,
                 onion_balance_onion_key,
+            )
+            .await?;
+
+            // After the OnionServices that use them, which would otherwise miss them.
+            reconcile_deprecated_onion_service_onion_keys(
+                &ctx.api(namespace),
+                &object,
+                deprecated_onion_service_onion_keys,
             )
             .await?;
 
@@ -760,13 +761,6 @@ mod tests {
                     )
                     .await;
                 api_server
-                    .ok(
-                        Method::DELETE,
-                        &format!("{}?", instance_uri(ONION_KEYS, 1)),
-                        &children.onion_keys[1],
-                    )
-                    .await;
-                api_server
                     .list(
                         ONION_SERVICES_OWNED,
                         &children.onion_services.iter().collect::<Vec<_>>(),
@@ -777,6 +771,13 @@ mod tests {
                         Method::DELETE,
                         &format!("{}?", instance_uri(ONION_SERVICES, 1)),
                         &children.onion_services[1],
+                    )
+                    .await;
+                api_server
+                    .ok(
+                        Method::DELETE,
+                        &format!("{}?", instance_uri(ONION_KEYS, 1)),
+                        &children.onion_keys[1],
                     )
                     .await;
                 api_server

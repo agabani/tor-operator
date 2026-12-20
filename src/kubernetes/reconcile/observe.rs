@@ -5,7 +5,7 @@ use tracing::Span;
 
 use super::Context;
 use crate::{
-    Result,
+    Error, Result,
     kubernetes::{KubernetesResource, Object},
     telemetry::{attribute, in_span, record_error},
 };
@@ -34,7 +34,13 @@ where
     let started = Instant::now();
     let result = in_span(span, async {
         tracing::debug!(name: "tor_operator.reconcile.started", "reconciling");
-        let result = reconciler(object, Arc::clone(&ctx)).await;
+        let result = match reconciler(object, Arc::clone(&ctx)).await {
+            Err(error @ Error::ResourceDeleted) => {
+                tracing::debug!(name: "tor_operator.reconcile.abandoned", "stopped reconciling: {error}");
+                Ok(Action::await_change())
+            }
+            result => result,
+        };
         match &result {
             Ok(action) => tracing::debug!(
                 name: "tor_operator.reconcile.finished",
@@ -65,7 +71,6 @@ mod tests {
 
     use super::*;
     use crate::{
-        Error,
         controllers::onion_key::{OnionKey, OnionKeySpec},
         kubernetes::ApiServer,
         telemetry::{TestMetrics, exported_spans, logged, metrics::Metrics, span_attribute},
@@ -86,6 +91,18 @@ mod tests {
             spec: OnionKeySpec::default(),
             status: None,
         })
+    }
+
+    #[tokio::test]
+    async fn observe_deleted_resource_returns_await_change() {
+        // Arrange
+        let reconciler = async |_, _| Err(Error::ResourceDeleted);
+
+        // Act
+        let actual = observe(reconciler, onion_key(), context(TestMetrics::new().metrics)).await;
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::await_change());
     }
 
     #[tokio::test]
