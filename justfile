@@ -161,6 +161,14 @@ kube-test-example:
   @kubectl wait --for condition=established --timeout 60s customresourcedefinitions --all
   @helm template example ./example/ | kubectl apply --dry-run=server --filename -
 
+# Shows why the tests failed. Helm is already deleting the tor pods, so they come first
+kube-test-logs:
+  -@kubectl get pods --namespace tor-operator
+  -@kubectl logs --namespace tor-operator --selector app.kubernetes.io/managed-by=tor-operator --all-containers --ignore-errors --prefix --tail 20
+  -@kubectl logs --namespace tor-operator tor-operator-test-ready
+  -@kubectl logs --namespace tor-operator deployment/tor-operator --tail 100
+  -@kubectl events --namespace tor-operator --types Warning
+
 # Writes the docs' third-party licenses
 license:
   @cargo bundle-licenses --format yaml --output docs/licenses/third_party.yaml

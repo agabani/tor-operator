@@ -95,3 +95,6 @@ jobs:
         run: just kube-load
       - name: "Kubernetes: Test"
         run: just kube-test
+      - name: "Kubernetes: Test Logs"
+        if: failure()
+        run: just kube-test-logs
