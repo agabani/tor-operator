@@ -72,18 +72,18 @@ mod tests {
     use std::time::Duration;
 
     use kube::core::{ObjectMeta, Status};
-    use opentelemetry_sdk::metrics::SdkMeterProvider;
 
     use super::*;
     use crate::{
         Error,
         controllers::onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus},
         kubernetes::{ApiServer, condition},
+        telemetry::TestMetrics,
     };
 
     fn context() -> Context {
         let (client, _) = ApiServer::new();
-        Context::new(client, (), Metrics::new(&SdkMeterProvider::default()))
+        Context::new(client, (), TestMetrics::new().metrics)
     }
 
     fn failure(code: u16) -> Failure {

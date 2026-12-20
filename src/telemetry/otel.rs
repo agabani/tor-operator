@@ -4,7 +4,11 @@ use std::{
     time::Duration,
 };
 
-use opentelemetry::{KeyValue, trace::TracerProvider as _};
+use opentelemetry::{
+    KeyValue,
+    metrics::{Meter, MeterProvider as _, NoopMeterProvider},
+    trace::TracerProvider as _,
+};
 use opentelemetry_appender_tracing::layer::{OpenTelemetryTracingBridge, TracingSpanAttributes};
 use opentelemetry_otlp::{
     ExporterBuildError, WithExportConfig, WithHttpConfig, WithTonicConfig,
@@ -58,7 +62,7 @@ impl std::fmt::Display for Error {
 
 pub struct Provider {
     logger: SdkLoggerProvider,
-    meter: SdkMeterProvider,
+    meter: Option<SdkMeterProvider>,
     metric_export_interval: Duration,
     tracer: SdkTracerProvider,
 }
@@ -79,8 +83,11 @@ impl Provider {
     }
 
     #[must_use]
-    pub fn meter(&self) -> &SdkMeterProvider {
-        &self.meter
+    pub fn meter(&self) -> Meter {
+        self.meter.as_ref().map_or_else(
+            || NoopMeterProvider::new().meter_with_scope(scope()),
+            |provider| provider.meter_with_scope(scope()),
+        )
     }
 
     #[must_use]
@@ -115,7 +122,9 @@ impl Provider {
         if let Err(e) = self.tracer.shutdown() {
             shutdown_errors.push(format!("tracer provider: {e}"));
         }
-        if let Err(e) = self.meter.shutdown() {
+        if let Some(meter) = &self.meter
+            && let Err(e) = meter.shutdown()
+        {
             shutdown_errors.push(format!("meter provider: {e}"));
         }
         if let Err(e) = self.logger.shutdown() {
@@ -349,12 +358,13 @@ where
         .build()
 }
 
-fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<SdkMeterProvider> {
-    let mut provider_builder = SdkMeterProvider::builder().with_resource(resource);
-
+/// Returns nothing without an exporter, as a provider without one logs an error for each metric
+/// that it would have to observe.
+fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<Option<SdkMeterProvider>> {
     let Some(exporter) = &args.otel_metrics_exporter else {
-        return Ok(provider_builder.build());
+        return Ok(None);
     };
+    let mut provider_builder = SdkMeterProvider::builder().with_resource(resource);
     let interval = Duration::from_millis(args.otel_metric_export_interval);
 
     if exporter.contains(&OtelExporter::Console) {
@@ -377,7 +387,7 @@ fn meter_provider(args: &OtelArgs, resource: Resource) -> Result<SdkMeterProvide
         provider_builder = provider_builder.with_reader(periodic_reader(exporter, interval));
     }
 
-    Ok(provider_builder.build())
+    Ok(Some(provider_builder.build()))
 }
 
 fn periodic_reader<E: PushMetricExporter>(exporter: E, interval: Duration) -> PeriodicReader<E> {
@@ -483,12 +493,11 @@ fn grpc_tls_config(endpoint: &str) -> Option<ClientTlsConfig> {
 #[cfg(test)]
 mod tests {
     use clap::Parser as _;
-    use opentelemetry::metrics::MeterProvider as _;
     use opentelemetry_sdk::{logs::InMemoryLogExporter, metrics::InMemoryMetricExporter};
     use tokio::time::timeout;
 
     use super::*;
-    use crate::telemetry::span::tests::with_subscriber;
+    use crate::telemetry::{logged, span::tests::with_subscriber};
 
     #[derive(clap::Parser)]
     struct Command {
@@ -824,6 +833,25 @@ mod tests {
             }
         };
         timeout(Duration::from_secs(30), sent).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn provider_meter_no_exporter_returns_meter_that_logs_nothing() {
+        // Arrange
+        let provider = Provider::new(&args(&[])).unwrap();
+
+        // Act
+        let actual = logged(async {
+            provider
+                .meter()
+                .u64_observable_gauge("test")
+                .with_callback(|_| {})
+                .build();
+        })
+        .await;
+
+        // Assert
+        assert_eq!(actual, Vec::<String>::new());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 mod http_server;
 
 use clap::{Args, ValueEnum};
-use opentelemetry_sdk::metrics::SdkMeterProvider;
+use opentelemetry::metrics::Meter;
 
 use crate::{
     controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy},
@@ -145,7 +145,7 @@ impl ControllerRunArgs {
 /// created, or the web server stops with an error.
 pub async fn run(
     args: &ControllerRunArgs,
-    meter_provider: &SdkMeterProvider,
+    meter: Meter,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
     let addr = format!("{}:{}", args.host, args.port).parse()?;
 
@@ -173,7 +173,7 @@ pub async fn run(
         tor_operator_image: args.tor_operator_image(),
     };
 
-    let metrics = Metrics::new(meter_provider);
+    let metrics = Metrics::new(meter);
 
     tokio::select! {
         result = http_server::run(addr) => { result?; },

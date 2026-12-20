@@ -10,7 +10,7 @@ use clap::Args;
 use k8s_openapi::jiff::{Timestamp, tz::TimeZone};
 use opentelemetry::{
     KeyValue,
-    metrics::{AsyncInstrument, Meter, MeterProvider as _},
+    metrics::{AsyncInstrument, Meter},
 };
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
@@ -21,7 +21,7 @@ use tokio::{
 use crate::{
     commands::shutdown_signal::shutdown_signal,
     kubernetes::pod::layout::{METRICS_ADDRESS, ONIONBALANCE_STATUS_SOCKET},
-    telemetry::{attribute, otel, scope},
+    telemetry::{attribute, otel},
     tor::{Metric, MetricKind, parse_metrics, parse_onionbalance_status},
 };
 
@@ -101,8 +101,7 @@ pub(crate) fn onionbalance_container_args() -> [String; 2] {
 /// Sends the metrics of tor, and of Onion Balance if it runs in the pod, until told to stop. While
 /// one doesn't answer, it sends only that.
 pub async fn run(args: &TorMetricsArgs, provider: &otel::Provider) {
-    let meter = provider.meter().meter_with_scope(scope());
-
+    let meter = provider.meter();
     let export_interval = provider.metric_export_interval();
 
     let onion_balance = async {
@@ -349,6 +348,7 @@ impl Forwarder {
 
 #[cfg(test)]
 mod tests {
+    use opentelemetry::metrics::MeterProvider as _;
     use tokio::{net::TcpListener, sync::mpsc::unbounded_channel, time::Instant};
 
     use super::*;
