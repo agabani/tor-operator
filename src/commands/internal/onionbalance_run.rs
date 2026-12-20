@@ -11,9 +11,12 @@ use super::{
     tor_check::{TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort},
     tor_wait,
 };
-use crate::kubernetes::pod::layout::{
-    CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, SECRETS_MOUNT, TMP_HIDDEN_SERVICE_DIR,
-    TMP_ONIONBALANCE_CONFIG, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR_ENV,
+use crate::{
+    commands::shutdown_signal::shutdown_signal,
+    kubernetes::pod::layout::{
+        CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, SECRETS_MOUNT, TMP_HIDDEN_SERVICE_DIR,
+        TMP_ONIONBALANCE_CONFIG, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR_ENV,
+    },
 };
 
 #[derive(Args, Debug, PartialEq, Eq)]
@@ -57,20 +60,30 @@ pub(crate) fn container_args() -> Vec<String> {
 }
 
 /// Creates Onion Balance's files and waits until tor has enough directory
-/// information, then returns the command that starts Onion Balance.
+/// information, then returns the command that starts Onion Balance, or nothing if told to stop.
 ///
 /// # Errors
 ///
 /// Returns an error, naming the path, if a file can't be read, copied or written,
 /// or if waiting for tor fails.
-pub async fn run(args: &OnionbalanceRunArgs) -> io::Result<Command> {
+pub async fn run(args: &OnionbalanceRunArgs) -> io::Result<Option<Command>> {
+    run_until(args, shutdown_signal()).await
+}
+
+async fn run_until(
+    args: &OnionbalanceRunArgs,
+    stop: impl Future<Output = ()>,
+) -> io::Result<Option<Command>> {
     let config = prepare(args, env_var).await?;
 
-    let waited = tor_wait::run(&TorCheckArgs {
+    let check = TorCheckArgs {
         condition: TorCheckArgsCondition::EnoughDirInfo,
         tor_control_port: args.tor_control_port.clone(),
-    })
-    .await;
+    };
+    let waited = tokio::select! {
+        waited = tor_wait::run(&check) => waited,
+        () = stop => return Ok(None),
+    };
     if waited != ExitCode::SUCCESS {
         return Err(io::Error::other("tor wait failed"));
     }
@@ -81,7 +94,7 @@ pub async fn run(args: &OnionbalanceRunArgs) -> io::Result<Command> {
         .arg(config)
         .arg("-s")
         .arg(&args.control_socket);
-    Ok(command)
+    Ok(Some(command))
 }
 
 async fn prepare(
@@ -99,7 +112,9 @@ async fn prepare(
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{fs, time::Duration};
+
+    use tokio::time::timeout;
 
     use super::*;
     use crate::{
@@ -180,5 +195,31 @@ mod tests {
                 .unwrap(),
             "SEC"
         );
+    }
+
+    #[tokio::test]
+    async fn run_until_told_to_stop_returns_nothing_to_start() {
+        // Arrange
+        let dir = TempDir::new("onionbalance-run-stop");
+        fs::create_dir_all(dir.0.join("secrets")).unwrap();
+        fs::write(dir.0.join("config.yaml"), "").unwrap();
+        let args = OnionbalanceRunArgs {
+            config: dir.0.join("config.yaml"),
+            control_socket: "/run/tor/control/socket".into(),
+            hidden_service: dir.0.join("secrets"),
+            tor_control_port: TorCheckArgsTorControlPort::Unix(dir.0.join("socket")),
+            tor_tmp_dir: dir.0.join("tmp"),
+        };
+
+        // Act
+        let actual = timeout(
+            Duration::from_secs(5),
+            run_until(&args, std::future::ready(())),
+        )
+        .await
+        .expect("to stop instead of waiting for tor");
+
+        // Assert
+        assert!(actual.unwrap().is_none());
     }
 }
