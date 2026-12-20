@@ -53,6 +53,7 @@
 ### Fixed
 
 - Operator crashing when a resource names an existing ConfigMap or Secret without `data`.
+- The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.
 - `onionbalance` restarting until tor is connected.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.
 - `onion-key generate` writing a secret key that other users can read.
