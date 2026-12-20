@@ -62,6 +62,7 @@
 - Operator crashing when a resource names an existing ConfigMap or Secret without `data`.
 - The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.
 - Resources no longer being managed, until the operator restarts, after the Kubernetes API never answered a request.
+- Changes going unnoticed for minutes after an outage of the Kubernetes API.
 - `onionbalance` restarting until tor is connected.
 - Deleting a resource being logged, and counted in the metrics, as a failed reconcile.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.

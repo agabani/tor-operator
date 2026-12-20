@@ -11,7 +11,7 @@ use kube::runtime::{
     controller::{self, Action},
 };
 
-use super::{Context, error_policy, observe};
+use super::{Context, error_policy, observe, watch_backoff::WatchBackoff};
 use crate::{
     Result,
     kubernetes::{KubernetesResource, Object, Scope},
@@ -51,6 +51,7 @@ pub(crate) async fn run<O, C, F>(
 
     controller
         .with_config(controller::Config::default().concurrency(CONCURRENCY))
+        .trigger_backoff(WatchBackoff::default())
         .shutdown_on_signal()
         .run(
             move |object, ctx| {
