@@ -5189,6 +5189,7 @@ spec:
                           The `OnionBalance`'s onion address.
 
                           Example: `abcdefg.onion`
+                        pattern: ^[a-zA-Z2-7]{56}\.onion$
                         type: string
                     required:
                     - hostname
@@ -5214,6 +5215,7 @@ spec:
                         Where to send the traffic, as `host:port`.
 
                         Example: `example:80`
+                      minLength: 1
                       type: string
                     virtport:
                       description: |-
@@ -5221,11 +5223,14 @@ spec:
 
                         Example: `80`
                       format: int32
+                      maximum: 65535.0
+                      minimum: 1.0
                       type: integer
                   required:
                   - target
                   - virtport
                   type: object
+                minItems: 1
                 type: array
               torrc:
                 description: Your own tor options.

@@ -54,7 +54,7 @@ pub(crate) struct TorIngressSpecHorizontalPodAutoscaler {
     pub name: Option<String>,
 
     /// The most `OnionServices` to scale up to, at most 10, and not less than `minReplicas`.
-    #[schemars(range(max = MAX_ONION_SERVICES))]
+    #[schemars(range(min = 1, max = MAX_ONION_SERVICES))]
     pub max_replicas: i32,
 
     #[serde(flatten)]
@@ -155,6 +155,7 @@ pub(crate) struct TorIngressSpecOnionService {
     pub onion_key: Option<TorIngressSpecOnionServiceOnionKey>,
 
     /// The ports of the onion address.
+    #[schemars(length(min = 1))]
     pub ports: Vec<TorIngressSpecOnionServicePort>,
 
     /// The number of `OnionServices`, at most 10.
@@ -233,11 +234,13 @@ pub(crate) struct TorIngressSpecOnionServicePort {
     /// Where to send the traffic, as `host:port`.
     ///
     /// Example: `example:80`
+    #[schemars(length(min = 1))]
     pub target: String,
 
     /// The port on the onion address.
     ///
     /// Example: `80`
+    #[schemars(range(min = 1, max = 65535))]
     pub virtport: i32,
 }
 

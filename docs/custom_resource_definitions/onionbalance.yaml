@@ -5195,6 +5195,7 @@ spec:
                             The `OnionService`'s onion address.
 
                             Example: `abcdefg.onion`
+                          pattern: ^[a-zA-Z2-7]{56}(\.onion)?$
                           type: string
                       required:
                       - hostname

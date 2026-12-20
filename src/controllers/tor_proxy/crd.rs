@@ -92,6 +92,7 @@ pub(crate) struct TorProxySpecHorizontalPodAutoscaler {
     pub name: Option<String>,
 
     /// The most tor pods to scale up to, not less than `minReplicas`.
+    #[schemars(range(min = 1))]
     pub max_replicas: i32,
 
     #[serde(flatten)]
@@ -113,6 +114,21 @@ pub(crate) struct TorProxySpecService {
     pub name: Option<String>,
 
     /// The ports of the Service.
+    #[schemars(
+        // Kubernetes only accepts rules that compare every port if the number of ports and the length
+        // of their names are limited.
+        length(min = 1, max = 100),
+        extend("x-kubernetes-validations" = [
+            {
+                "message": "each port needs a different name",
+                "rule": "self.all(a, self.exists_one(b, a.name == b.name))"
+            },
+            {
+                "message": "each port needs a different number",
+                "rule": "self.all(a, self.exists_one(b, a.port == b.port))"
+            }
+        ])
+    )]
     pub ports: Vec<TorProxySpecServicePort>,
 }
 
@@ -120,9 +136,11 @@ pub(crate) struct TorProxySpecService {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpecServicePort {
     /// The name of the port, unique in the Service.
+    #[schemars(length(max = 63))]
     pub name: String,
 
     /// The port of the Service.
+    #[schemars(range(min = 1, max = 65535))]
     pub port: i32,
 
     /// How clients connect: `SOCKS`, or `HTTP_TUNNEL` for clients that only take an HTTP proxy.
