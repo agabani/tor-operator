@@ -29,7 +29,7 @@ The other `OTEL_*` options, such as per-signal endpoints, headers and compressio
 | `tor_operator.resource.condition`          | gauge     | `tor_operator.condition.{reason,status,type}`, `tor_operator.resource.{kind,name,namespace}` | The conditions currently present on each resource.            |
 | `tor_operator.watch.errors`                | counter   | `tor_operator.resource.kind`                                                                 | Errors while watching the Kubernetes API for changes.         |
 
-Durations are in seconds. `error.type` is there only after a failure: for a request that the Kubernetes API rejected, it is the status code, such as `403`. Some backends change the names: Prometheus shows `tor_operator_reconcile_duration_seconds`.
+Durations are in seconds. `error.type` is there only after a failure: for a request that the Kubernetes API rejected, it is the status code, such as `403`, and `timeout` if the API did not answer within 30 seconds. Some backends change the names: Prometheus shows `tor_operator_reconcile_duration_seconds`.
 
 Metrics are sent every 60 seconds. `OTEL_METRIC_EXPORT_INTERVAL` changes that, in milliseconds. If your backend accepts only delta metrics, as Dynatrace does, set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` to `delta`.
 

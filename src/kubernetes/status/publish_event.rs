@@ -3,6 +3,8 @@ use kube::{
     runtime::events::{Event, EventType, Recorder},
 };
 
+use crate::kubernetes::answered;
+
 const EVENT_REASON: &str = "tor_operator.event.reason";
 
 /// Logs and publishes an Event about `object`, logging a failure instead of returning it.
@@ -25,7 +27,7 @@ where
         }
     }
 
-    if let Err(error) = recorder.publish(event, &object.object_ref(&())).await {
+    if let Err(error) = answered(recorder.publish(event, &object.object_ref(&()))).await {
         tracing::warn!(name: "tor_operator.event.failed", "failed to publish event: {error}");
     }
 }
@@ -37,18 +39,39 @@ mod tests {
     use super::*;
     use crate::{kubernetes::ApiServer, telemetry::logged};
 
-    async fn logged_event(type_: EventType, reason: &str, note: &str) -> Vec<String> {
-        let (client, api_server) = ApiServer::new();
-        drop(api_server);
-        let recorder = Recorder::new(client, "tor-operator".into());
-        let event = Event {
+    fn event(type_: EventType, reason: &str, note: &str) -> Event {
+        Event {
             type_,
             reason: reason.into(),
             note: Some(note.into()),
             action: "Reconcile".into(),
             secondary: None,
-        };
+        }
+    }
+
+    async fn logged_event(type_: EventType, reason: &str, note: &str) -> Vec<String> {
+        let (client, api_server) = ApiServer::new();
+        drop(api_server);
+        let recorder = Recorder::new(client, "tor-operator".into());
+        let event = event(type_, reason, note);
         logged(publish_event(&recorder, &ConfigMap::default(), &event)).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn publish_event_no_answer_returns_logged_after_the_timeout() {
+        // Arrange
+        let (client, _api_server) = ApiServer::new();
+        let recorder = Recorder::new(client, "tor-operator".into());
+        let event = event(EventType::Normal, "Ready", "Serves example.onion.");
+
+        // Act
+        let actual = logged(publish_event(&recorder, &ConfigMap::default(), &event)).await;
+
+        // Assert
+        assert_eq!(
+            actual[1],
+            "WARN failed to publish event: kubernetes did not answer within 30 seconds"
+        );
     }
 
     #[tokio::test]

@@ -1,3 +1,4 @@
+mod answered;
 #[cfg(test)]
 mod api_server;
 pub(crate) mod pod;
@@ -6,6 +7,7 @@ mod resource;
 mod settings;
 mod status;
 
+pub(crate) use answered::{REQUEST_TIMEOUT, answered};
 #[cfg(test)]
 pub(crate) use api_server::{ApiServer, ready_condition};
 pub(crate) use pod::{
