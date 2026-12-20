@@ -14,13 +14,13 @@ use kube::runtime::{
 use super::{Context, error_policy, observe};
 use crate::{
     Result,
-    kubernetes::{KubernetesResource, Object},
+    kubernetes::{KubernetesResource, Object, Scope},
     telemetry::{attribute, metrics::Metrics},
 };
 
 /// How many objects of one kind reconcile at once. Without a limit, all of them do when the
 /// operator starts, each with its own connections to the Kubernetes API.
-const CONCURRENCY: u16 = 16;
+pub(crate) const CONCURRENCY: u16 = 16;
 
 /// A watch that fails retries every few seconds, so the same error is not logged each time.
 const LOG_AGAIN_AFTER: Duration = Duration::from_mins(5);
@@ -30,6 +30,7 @@ pub(crate) async fn run<O, C, F>(
     controller: Controller<O>,
     reconciler: impl Fn(Arc<O>, Arc<Context<C>>) -> F + Copy + Send + Sync + 'static,
     ctx: Context<C>,
+    scope: &Scope,
 ) where
     O: Object
         + KubernetesResource
@@ -46,12 +47,19 @@ pub(crate) async fn run<O, C, F>(
     metrics.observe_conditions(controller.store());
     metrics.record_watch_errors::<O>(0);
     let mut logged = LoggedErrors::default();
+    let limit = Arc::clone(&scope.limit);
 
     controller
         .with_config(controller::Config::default().concurrency(CONCURRENCY))
         .shutdown_on_signal()
         .run(
-            move |object, ctx| observe(reconciler, object, ctx),
+            move |object, ctx| {
+                let limit = Arc::clone(&limit);
+                async move {
+                    let _permit = limit.acquire().await;
+                    observe(reconciler, object, ctx).await
+                }
+            },
             error_policy,
             Arc::new(ctx),
         )
@@ -99,8 +107,9 @@ impl LoggedErrors {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicU16, Ordering};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use futures::future::join_all;
     use http::Method;
     use kube::runtime::watcher;
     use serde_json::json;
@@ -108,18 +117,49 @@ mod tests {
     use super::*;
     use crate::{
         controllers::onion_key::OnionKey,
-        kubernetes::ApiServer,
+        kubernetes::{ApiServer, scope::LIMIT},
         telemetry::{TestMetrics, logged},
     };
 
-    const ONION_KEYS: &str = "/apis/tor.agabani.co.uk/v1/onionkeys?&limit=500";
-
     async fn reconcile_forever(
         _: Arc<OnionKey>,
-        ctx: Arc<Context<Arc<AtomicU16>>>,
+        ctx: Arc<Context<Arc<AtomicUsize>>>,
     ) -> Result<Action> {
         ctx.config.fetch_add(1, Ordering::Relaxed);
         std::future::pending().await
+    }
+
+    /// How many reconciles that never end start, with `count` objects in each of `namespaces`.
+    async fn reconciling(namespaces: &[String], count: usize) -> usize {
+        let reconciling = Arc::new(AtomicUsize::new(0));
+        let onion_keys = json!({
+            "items": (0..count)
+                .map(|index| {
+                    json!({
+                        "metadata": { "name": format!("web-{index}"), "namespace": "shop" },
+                        "spec": { "secret": { "name": "web-key" } },
+                    })
+                })
+                .collect::<Vec<_>>(),
+            "metadata": { "resourceVersion": "1" },
+        });
+        let scopes = Scope::from_namespaces(namespaces);
+        let controllers = scopes.iter().map(async |scope| {
+            let (client, mut api_server) = ApiServer::new();
+            let api = scope.api::<OnionKey>(&client);
+            let uri = format!("{}?&limit=500", api.resource_url());
+            let controller = Controller::new(api, watcher::Config::default());
+            let ctx = Context::new(client, Arc::clone(&reconciling), TestMetrics::new().metrics);
+            tokio::join!(run(controller, reconcile_forever, ctx, scope), async {
+                api_server.ok(Method::GET, &uri, &onion_keys).await;
+                std::future::pending::<()>().await;
+            });
+        });
+
+        // The clock is paused, so this ends once nothing else can start.
+        let _ = tokio::time::timeout(Duration::from_secs(1), join_all(controllers)).await;
+
+        reconciling.load(Ordering::Relaxed)
     }
 
     #[test]
@@ -190,38 +230,23 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn run_more_objects_than_the_limit_returns_the_limit_reconciling() {
+    async fn run_more_namespaces_than_the_limit_returns_the_limit_reconciling() {
         // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let controller = Controller::new(
-            kube::Api::<OnionKey>::all(client.clone()),
-            watcher::Config::default(),
-        );
-        let reconciling = Arc::new(AtomicU16::new(0));
-        let ctx = Context::new(client, Arc::clone(&reconciling), TestMetrics::new().metrics);
-        let onion_keys = json!({
-            "items": (0..=CONCURRENCY)
-                .map(|index| {
-                    json!({
-                        "metadata": { "name": format!("web-{index}"), "namespace": "shop" },
-                        "spec": { "secret": { "name": "web-key" } },
-                    })
-                })
-                .collect::<Vec<_>>(),
-            "metadata": { "resourceVersion": "1" },
-        });
+        let namespaces = ["a", "b", "c", "d", "e", "f"].map(str::to_owned);
 
         // Act
-        tokio::select! {
-            () = run(controller, reconcile_forever, ctx) => {},
-            () = async {
-                api_server.ok(Method::GET, ONION_KEYS, &onion_keys).await;
-                // The clock is paused, so this ends once nothing else can start.
-                tokio::time::sleep(Duration::from_secs(1)).await;
-            } => {},
-        }
+        let actual = reconciling(&namespaces, usize::from(CONCURRENCY)).await;
 
         // Assert
-        assert_eq!(reconciling.load(Ordering::Relaxed), CONCURRENCY);
+        assert_eq!(actual, LIMIT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn run_more_objects_than_the_limit_returns_the_limit_reconciling() {
+        // Act
+        let actual = reconciling(&[], usize::from(CONCURRENCY) + 1).await;
+
+        // Assert
+        assert_eq!(actual, usize::from(CONCURRENCY));
     }
 }

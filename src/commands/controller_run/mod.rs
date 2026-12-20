@@ -2,12 +2,13 @@ mod http_server;
 
 use std::time::Duration;
 
-use clap::{Args, ValueEnum};
+use clap::{Args, ValueEnum, builder::NonEmptyStringValueParser};
+use kube::Client;
 use opentelemetry::metrics::Meter;
 
 use crate::{
     controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy},
-    kubernetes::ImageConfig,
+    kubernetes::{ImageConfig, Scope},
     telemetry::metrics::Metrics,
 };
 
@@ -106,6 +107,10 @@ pub struct ControllerRunArgs {
         default_value = concat!("ghcr.io/agabani/tor-operator:", env!("CARGO_PKG_VERSION"))
     )]
     tor_operator_image_uri: String,
+
+    /// Namespaces to manage resources in, separated by commas. Default: all of them
+    #[arg(long, env, value_delimiter = ',', value_parser = NonEmptyStringValueParser::new())]
+    watch_namespaces: Vec<String>,
 }
 
 impl ControllerRunArgs {
@@ -164,36 +169,51 @@ pub async fn run(
     let mut config = kube::Config::infer().await?;
     config.read_timeout = Some(READ_TIMEOUT);
     config.reset_reader_on_write = true;
-    let client = kube::Client::try_from(config)?;
+    let client = Client::try_from(config)?;
 
+    let metrics = Metrics::new(meter);
+
+    let scopes = Scope::from_namespaces(&args.watch_namespaces);
+    let controllers = scopes
+        .iter()
+        .map(|scope| Box::pin(run_controllers(args, &client, &metrics, scope)));
+
+    tokio::select! {
+        result = http_server::run(addr) => { result?; },
+        _ = futures::future::select_all(controllers) => {},
+    }
+
+    Ok(())
+}
+
+/// Runs every controller in `scope` until one of them stops.
+async fn run_controllers(
+    args: &ControllerRunArgs,
+    client: &Client,
+    metrics: &Metrics,
+    scope: &Scope,
+) {
     let onion_balance_config = onion_balance::Config {
         onion_balance_image: args.onion_balance_image(),
         tor_image: args.tor_image(),
         tor_operator_image: args.tor_operator_image(),
     };
-
     let onion_service_config = onion_service::Config {
         tor_image: args.tor_image(),
         tor_operator_image: args.tor_operator_image(),
     };
-
     let tor_proxy_config = tor_proxy::Config {
         tor_image: args.tor_image(),
         tor_operator_image: args.tor_operator_image(),
     };
 
-    let metrics = Metrics::new(meter);
-
     tokio::select! {
-        result = http_server::run(addr) => { result?; },
-        () = onion_balance::run_controller(client.clone(), onion_balance_config, metrics.clone()) => {},
-        () = onion_key::run_controller(client.clone(), metrics.clone()) => {},
-        () = onion_service::run_controller(client.clone(), onion_service_config, metrics.clone()) => {},
-        () = tor_ingress::run_controller(client.clone(), metrics.clone()) => {},
-        () = tor_proxy::run_controller(client.clone(), tor_proxy_config, metrics.clone()) => {},
+        () = onion_balance::run_controller(client.clone(), scope, onion_balance_config, metrics.clone()) => {},
+        () = onion_key::run_controller(client.clone(), scope, metrics.clone()) => {},
+        () = onion_service::run_controller(client.clone(), scope, onion_service_config, metrics.clone()) => {},
+        () = tor_ingress::run_controller(client.clone(), scope, metrics.clone()) => {},
+        () = tor_proxy::run_controller(client.clone(), scope, tor_proxy_config, metrics.clone()) => {},
     }
-
-    Ok(())
 }
 
 fn image_uri(uri: &str, repository: Option<&str>, tag: Option<&str>) -> String {
@@ -250,7 +270,26 @@ mod tests {
             tor_operator_image_repository: tor_operator_image_repository.map(str::to_string),
             tor_operator_image_tag: tor_operator_image_tag.map(str::to_string),
             tor_operator_image_uri: "tor-operator:tag".to_string(),
+            watch_namespaces: Vec::new(),
         }
+    }
+
+    #[test]
+    fn controller_run_args_empty_watch_namespace_returns_error() {
+        // Act
+        let actual = Command::try_parse_from(["test", "--watch-namespaces", ""]);
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[test]
+    fn controller_run_args_watch_namespaces_returns_each() {
+        // Act
+        let actual = Command::try_parse_from(["test", "--watch-namespaces", "shop,blog"]);
+
+        // Assert
+        assert_eq!(actual.unwrap().args.watch_namespaces, ["shop", "blog"]);
     }
 
     #[test]

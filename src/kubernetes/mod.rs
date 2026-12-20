@@ -4,6 +4,7 @@ mod api_server;
 pub(crate) mod pod;
 mod reconcile;
 mod resource;
+mod scope;
 mod settings;
 mod status;
 
@@ -24,6 +25,7 @@ pub(crate) use resource::{
     Annotation, Annotations, KubernetesResource, Labels, Object, ResourceName, ResourceNameBuf,
     ResourceNamespace, SelectorLabels, owned_watcher_config,
 };
+pub(crate) use scope::Scope;
 pub(crate) use settings::{
     ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, MetricsSettings,
     TorrcSettings, TorrcTemplateEngine,
