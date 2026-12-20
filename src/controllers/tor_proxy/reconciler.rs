@@ -272,29 +272,32 @@ mod tests {
     /// Answers a first reconcile's requests for its children, creating each
     /// one, and returns them as created, with the Deployment available.
     async fn create_children(api_server: &mut ApiServer) -> Children {
+        api_server.list(CONFIG_MAPS_OWNED, &[]).await;
         api_server
             .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
             .await;
         let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-        api_server.list(CONFIG_MAPS_OWNED, &[&config_map]).await;
+        api_server.list(DEPLOYMENTS_OWNED, &[]).await;
         api_server
             .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
             .await;
-        let mut deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
-        deployment["metadata"]["generation"] = json!(1);
-        deployment["status"] = json!({
-            "availableReplicas": 3,
-            "observedGeneration": 1,
-            "replicas": 3,
-            "updatedReplicas": 3,
-        });
-        api_server.list(DEPLOYMENTS_OWNED, &[&deployment]).await;
+        let deployment = api_server
+            .echo_with_status(
+                DEPLOYMENT_APPLY,
+                json!({
+                    "availableReplicas": 3,
+                    "observedGeneration": 1,
+                    "replicas": 3,
+                    "updatedReplicas": 3,
+                }),
+            )
+            .await;
         api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+        api_server.list(SERVICES_OWNED, &[]).await;
         api_server
             .error(Method::GET, SERVICE, StatusCode::NOT_FOUND)
             .await;
         let service = api_server.echo(Method::PATCH, SERVICE_APPLY).await;
-        api_server.list(SERVICES_OWNED, &[&service]).await;
         Children {
             config_map,
             deployment,
@@ -355,7 +358,11 @@ mod tests {
         // Act
         let (actual, ()) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
             api_server
-                .error(Method::GET, CONFIG_MAP, StatusCode::INTERNAL_SERVER_ERROR)
+                .error(
+                    Method::GET,
+                    CONFIG_MAPS_OWNED,
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                )
                 .await;
             api_server.no_more_requests().await;
         });
@@ -441,6 +448,7 @@ mod tests {
         // Act
         let (actual, (status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+                api_server.list(CONFIG_MAPS_OWNED, &[]).await;
                 api_server
                     .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                     .await;
@@ -495,19 +503,12 @@ mod tests {
         // Act
         let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
             api_server
-                .ok(Method::GET, CONFIG_MAP, &children.config_map)
-                .await;
-            api_server
                 .list(CONFIG_MAPS_OWNED, &[&children.config_map])
-                .await;
-            api_server
-                .ok(Method::GET, DEPLOYMENT, &children.deployment)
                 .await;
             api_server
                 .list(DEPLOYMENTS_OWNED, &[&children.deployment])
                 .await;
             api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
-            api_server.ok(Method::GET, SERVICE, &children.service).await;
             api_server.list(SERVICES_OWNED, &[&children.service]).await;
             api_server.no_more_requests().await;
         });

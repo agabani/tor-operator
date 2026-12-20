@@ -181,28 +181,6 @@ where
                 .map(|resource| resource.try_with_owner(object))
                 .collect::<Result<Vec<_>>>()?;
 
-            futures::future::try_join_all(resources.iter().map(async |resource| {
-                let Some(live) = self.get_opt(resource.try_name()?).await? else {
-                    self.patch(object, resource).await?;
-                    log_change(resource, "created");
-                    return Ok(());
-                };
-                if !live.belongs_to(object)? {
-                    return Err(Error::NameConflict(live.name_any()));
-                }
-                let meta_matches = resource.meta().is_subset(live.meta());
-                if meta_matches && resource.spec().is_subset(live.spec()) {
-                    return Ok(());
-                }
-
-                let patched = self.patch(object, resource).await?;
-                if !meta_matches || patched.spec() != live.spec() {
-                    log_change(resource, "updated");
-                }
-                Ok(())
-            }))
-            .await?;
-
             let mut owned = self
                 .list(object)
                 .await?
@@ -210,19 +188,48 @@ where
                 .map(|live| Ok((live.try_name()?.into(), live)))
                 .collect::<Result<BTreeMap<ResourceNameBuf, _>>>()?;
 
-            let mut applied = Vec::with_capacity(resources.len());
+            let mut pending = Vec::with_capacity(resources.len());
             for resource in &resources {
-                applied.extend(owned.remove(resource.try_name()?.as_str()));
+                let live = owned.remove(resource.try_name()?.as_str());
+                pending.push(self.apply(object, resource, live));
             }
-
-            let missing = resources.len() - applied.len();
-            if missing > 0 {
-                return Err(Error::SyncInvariantViolated(missing));
-            }
+            let applied = futures::future::try_join_all(pending).await?;
 
             Ok((applied, owned.into_values().collect()))
         })
         .await
+    }
+
+    /// Applies `resource`, unless what `object` owns under its name already matches.
+    ///
+    /// Returns what is live now.
+    async fn apply<O>(&self, object: &O, resource: &R, owned: Option<R>) -> Result<R>
+    where
+        O: Object + KubernetesResource,
+    {
+        let live = match owned {
+            Some(live) => Some(live),
+            // Something that `object` doesn't own can have the name.
+            None => self.get_opt(resource.try_name()?).await?,
+        };
+        let Some(live) = live else {
+            let created = self.patch(object, resource).await?;
+            log_change(resource, "created");
+            return Ok(created);
+        };
+        if !live.belongs_to(object)? {
+            return Err(Error::NameConflict(live.name_any()));
+        }
+        let meta_matches = resource.meta().is_subset(live.meta());
+        if meta_matches && resource.spec().is_subset(live.spec()) {
+            return Ok(live);
+        }
+
+        let patched = self.patch(object, resource).await?;
+        if !meta_matches || patched.spec() != live.spec() {
+            log_change(resource, "updated");
+        }
+        Ok(patched)
     }
 }
 
@@ -266,8 +273,6 @@ mod tests {
     };
 
     const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
-    const CONFIG_MAP_2: &str = "/api/v1/namespaces/shop/configmaps/web-2";
-    const CONFIG_MAP_10: &str = "/api/v1/namespaces/shop/configmaps/web-10";
     const CONFIG_MAP_APPLY: &str =
         "/api/v1/namespaces/shop/configmaps/web?&force=true&fieldManager=tor-operator";
     const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11";
@@ -364,9 +369,8 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(logged(api.sync(&owner, vec![resource])), async {
-            api_server.ok(Method::GET, CONFIG_MAP, &stored).await;
-            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&stored]).await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
         });
 
         // Assert
@@ -389,14 +393,12 @@ mod tests {
         // Act
         let (actual, patch) = tokio::join!(api.sync(&owner, resources), async {
             api_server
-                .ok(
-                    Method::GET,
-                    CONFIG_MAP,
-                    &live(config_map("web", "SocksPort 0")),
+                .list(
+                    CONFIG_MAPS_OWNED,
+                    &[&live(config_map("web", "SocksPort 0"))],
                 )
                 .await;
             let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
             api_server.no_more_requests().await;
             patch
         });
@@ -417,9 +419,8 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(logged(api.sync(&owner, resources)), async {
-            api_server.ok(Method::GET, CONFIG_MAP, &stored).await;
-            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&stored]).await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
         });
 
         // Assert
@@ -442,13 +443,11 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(logged(api.sync(&owner, resources)), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
             api_server
                 .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                 .await;
-            let created = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server
-                .list(CONFIG_MAPS_OWNED, &[&created, &stale])
-                .await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
             api_server
                 .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
                 .await;
@@ -475,7 +474,6 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
-            api_server.ok(Method::GET, CONFIG_MAP, &live).await;
             api_server.list(CONFIG_MAPS_OWNED, &[&live]).await;
             api_server.no_more_requests().await;
         });
@@ -497,11 +495,10 @@ mod tests {
 
         // Act
         let (actual, _) = tokio::join!(logged(api.sync(&owner, resources)), async {
-            api_server.ok(Method::GET, CONFIG_MAP, &stored).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&stored]).await;
             api_server
                 .ok(Method::PATCH, CONFIG_MAP_APPLY, &patched)
-                .await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patched]).await
+                .await
         });
 
         // Assert
@@ -522,9 +519,8 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
-            api_server.ok(Method::GET, CONFIG_MAP, &empty).await;
-            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.list(CONFIG_MAPS_OWNED, &[&empty]).await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
             api_server.no_more_requests().await;
         });
 
@@ -547,8 +543,6 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
-            api_server.ok(Method::GET, CONFIG_MAP_2, &second).await;
-            api_server.ok(Method::GET, CONFIG_MAP_10, &tenth).await;
             api_server.list(CONFIG_MAPS_OWNED, &[&tenth, &second]).await;
             api_server.no_more_requests().await;
         });
@@ -569,11 +563,11 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
             api_server
                 .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                 .await;
-            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch, &stale]).await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
             api_server
                 .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
                 .await;
@@ -619,9 +613,9 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.ok(Method::GET, CONFIG_MAP, &orphan).await;
-            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
             api_server.no_more_requests().await;
         });
 
@@ -640,6 +634,7 @@ mod tests {
 
         // Act
         let ((_, spans), ()) = tokio::join!(exported_spans(update), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server
                 .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                 .await;
@@ -657,31 +652,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_resource_missing_from_list_returns_sync_invariant_violated() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let api = api::<ConfigMap>(client);
-        let owner = owner();
-        let resources = vec![config_map("web", "SocksPort 0")];
-
-        // Act
-        let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
-            api_server
-                .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
-                .await;
-            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
-            api_server.no_more_requests().await;
-        });
-
-        // Assert
-        let Err(Error::SyncInvariantViolated(missing)) = actual else {
-            panic!("expected SyncInvariantViolated, got {actual:?}");
-        };
-        assert_eq!(missing, 1);
-    }
-
-    #[tokio::test]
     async fn update_resource_of_another_owner_returns_name_conflict() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -695,6 +665,7 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.ok(Method::GET, CONFIG_MAP, &other).await;
             api_server.no_more_requests().await;
         });
@@ -716,11 +687,11 @@ mod tests {
 
         // Act
         let ((_, spans), ()) = tokio::join!(exported_spans(update), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server
                 .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
                 .await;
-            let patch = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-            api_server.list(CONFIG_MAPS_OWNED, &[&patch]).await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
         });
 
         // Assert
@@ -734,7 +705,7 @@ mod tests {
             (apply.name.as_ref(), actual),
             (
                 "apply ConfigMap",
-                vec!["get ConfigMap", "patch ConfigMap", "list ConfigMap"]
+                vec!["list ConfigMap", "get ConfigMap", "patch ConfigMap"]
             )
         );
     }
@@ -775,6 +746,7 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.ok(Method::GET, CONFIG_MAP, &unmanaged).await;
             api_server.no_more_requests().await;
         });

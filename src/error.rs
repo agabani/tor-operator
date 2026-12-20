@@ -10,7 +10,6 @@ pub enum Error {
     Kube(kube::Error),
     MissingObjectKey(&'static str),
     NameConflict(String),
-    SyncInvariantViolated(usize),
     TooManyOnionServices(&'static str),
 }
 
@@ -22,7 +21,6 @@ impl Error {
             Self::Kube(_) => "kubernetes_client".into(),
             Self::MissingObjectKey(_) => "missing_object_key".into(),
             Self::NameConflict(_) => "name_conflict".into(),
-            Self::SyncInvariantViolated(_) => "sync_invariant_violated".into(),
             Self::TooManyOnionServices(_) => "too_many_onion_services".into(),
         }
     }
@@ -46,12 +44,6 @@ impl std::fmt::Display for Error {
             Self::MissingObjectKey(key) => write!(f, "missing object key: {key}"),
             Self::NameConflict(name) => {
                 write!(f, "\"{name}\" already exists and belongs to something else")
-            }
-            Self::SyncInvariantViolated(count) => {
-                write!(
-                    f,
-                    "sync invariant violated: {count} resources were not patched"
-                )
             }
             Self::TooManyOnionServices(field) => {
                 write!(

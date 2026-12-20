@@ -58,6 +58,15 @@ impl ApiServer {
         body
     }
 
+    /// Answers the next request, an apply, with its own body and `status`, and
+    /// returns that body.
+    pub(crate) async fn echo_with_status(&mut self, uri: &str, status: Value) -> Value {
+        let (body, send) = self.next(Method::PATCH, uri).await;
+        let body = with_status(body, status);
+        respond(send, StatusCode::OK, &body);
+        body
+    }
+
     /// Answers the next request with an API error, and returns its body.
     pub(crate) async fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
         let (body, send) = self.next(method, uri).await;
@@ -150,17 +159,19 @@ impl Concurrent {
         received.body
     }
 
+    /// Answers the request, an apply, with its own body and `status`, and
+    /// returns that body.
+    pub(crate) fn echo_with_status(&mut self, uri: &str, status: Value) -> Value {
+        let received = self.take(Method::PATCH, uri);
+        let body = with_status(received.body, status);
+        respond(received.send, StatusCode::OK, &body);
+        body
+    }
+
     /// Answers the request with an API error, and returns its body.
     pub(crate) fn error(&mut self, method: Method, uri: &str, status: StatusCode) -> Value {
         let received = self.take(method, uri);
         respond(received.send, status, &failure(status));
-        received.body
-    }
-
-    /// Answers the request with `body`, and returns the request's body.
-    pub(crate) fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
-        let received = self.take(method, uri);
-        respond(received.send, StatusCode::OK, body);
         received.body
     }
 
@@ -225,4 +236,10 @@ fn respond(send: SendResponse<Response<Body>>, status: StatusCode, body: &Value)
             ))
             .expect("response to build"),
     );
+}
+
+fn with_status(mut resource: Value, status: Value) -> Value {
+    resource["metadata"]["generation"] = json!(1);
+    resource["status"] = status;
+    resource
 }

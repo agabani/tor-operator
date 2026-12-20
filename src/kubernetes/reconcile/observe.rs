@@ -95,7 +95,7 @@ mod tests {
 
         // Act
         let _ = observe(
-            async |_, _| Err(Error::SyncInvariantViolated(1)),
+            async |_, _| Err(Error::MissingObjectKey("uid")),
             onion_key(),
             context(test.metrics.clone()),
         )
@@ -104,7 +104,7 @@ mod tests {
         // Assert
         assert_eq!(
             test.series("tor_operator.reconcile.duration"),
-            ["error.type=sync_invariant_violated tor_operator.resource.kind=OnionKey 1"]
+            ["error.type=missing_object_key tor_operator.resource.kind=OnionKey 1"]
         );
     }
 
@@ -112,7 +112,7 @@ mod tests {
     async fn observe_failure_returns_root_span_with_error() {
         // Arrange
         let reconcile = observe(
-            async |_, _| Err(Error::SyncInvariantViolated(1)),
+            async |_, _| Err(Error::MissingObjectKey("uid")),
             onion_key(),
             context(TestMetrics::new().metrics),
         );
@@ -122,10 +122,7 @@ mod tests {
             exported_spans(async { reconcile.instrument(tracing::info_span!("root")).await }).await;
 
         // Assert
-        assert_eq!(
-            spans[1].status,
-            Status::error("sync invariant violated: 1 resources were not patched")
-        );
+        assert_eq!(spans[1].status, Status::error("missing object key: uid"));
     }
 
     #[tokio::test]
@@ -153,7 +150,7 @@ mod tests {
     async fn observe_failure_returns_span_with_error() {
         // Arrange
         let reconcile = observe(
-            async |_, _| Err(Error::SyncInvariantViolated(1)),
+            async |_, _| Err(Error::MissingObjectKey("uid")),
             onion_key(),
             context(TestMetrics::new().metrics),
         );
@@ -162,10 +159,7 @@ mod tests {
         let (_, spans) = exported_spans(reconcile).await;
 
         // Assert
-        assert_eq!(
-            spans[0].status,
-            Status::error("sync invariant violated: 1 resources were not patched")
-        );
+        assert_eq!(spans[0].status, Status::error("missing object key: uid"));
     }
 
     #[tokio::test]
