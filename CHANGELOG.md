@@ -38,6 +38,7 @@
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
 - `progressDeadlineSeconds` in `spec.deployment`.
 - `tests` Helm values, to place, size and time `helm test`, which no longer pulls images from Docker Hub.
+- Signed attestations, to [verify](https://agabani.github.io/tor-operator/docs/installation/container_images.html#verifying-an-image) where the images and CLI binaries were built, and what the images contain.
 - CLI binary for Linux arm64. The Linux binaries are now static.
 
 ### Changed

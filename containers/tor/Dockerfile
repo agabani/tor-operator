@@ -97,6 +97,20 @@ COPY --from=build --chown=0:0 --chmod=a=rX,u+w /openssl-${OPENSSL_VERSION}/LICEN
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /libevent-${LIBEVENT_VERSION}-stable/LICENSE /licenses/libevent/LICENSE
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /zlib-${ZLIB_VERSION}/LICENSE /licenses/zlib/LICENSE
 
+# The SBOM of the image includes this: scanners can't see what is built into tor
+COPY --chown=0:0 --chmod=a=rX,u+w <<EOF /usr/share/sbom/tor.cdx.json
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"type": "library", "name": "libevent", "version": "${LIBEVENT_VERSION}", "cpe": "cpe:2.3:a:libevent_project:libevent:${LIBEVENT_VERSION}:*:*:*:*:*:*:*"},
+    {"type": "library", "name": "openssl", "version": "${OPENSSL_VERSION}", "cpe": "cpe:2.3:a:openssl:openssl:${OPENSSL_VERSION}:*:*:*:*:*:*:*"},
+    {"type": "application", "name": "tor", "version": "${TOR_VERSION}", "cpe": "cpe:2.3:a:torproject:tor:${TOR_VERSION}:*:*:*:*:*:*:*"},
+    {"type": "library", "name": "zlib", "version": "${ZLIB_VERSION}", "cpe": "cpe:2.3:a:zlib:zlib:${ZLIB_VERSION}:*:*:*:*:*:*:*"}
+  ]
+}
+EOF
+
 COPY --from=build --chown=0:0 --chmod=a=rX,u+w /sources/ /usr/src/tor/
 COPY --chown=0:0 --chmod=644 Dockerfile /usr/src/tor/Dockerfile
 

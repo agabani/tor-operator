@@ -12,6 +12,16 @@ The build number goes up when an image is rebuilt for the same upstream version,
 
 The images have no shell or tools such as `sleep`, so inspect a running container with `kubectl debug` instead of `kubectl exec`.
 
+## Verifying an image
+
+Each image is signed with where and how it was built. Check it with the [GitHub CLI](https://cli.github.com):
+
+```shell
+gh attestation verify oci://ghcr.io/agabani/tor-operator:<tag> --repo agabani/tor-operator
+```
+
+Add `--predicate-type https://spdx.dev/Document/v2.3` to check the list of what the image contains, its SBOM, and `--format json` to read it.
+
 ## Using your own registry
 
 Copy the three images with their tags, then point the operator at your registry in the Helm values. The tags stay those of the release:
