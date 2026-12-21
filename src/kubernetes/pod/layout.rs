@@ -35,7 +35,9 @@ pub(crate) const CONTROL_SOCKET: &str = "/run/tor/control/socket";
 /// tor's control cookie, in [`CONTROL_DIR`].
 pub(crate) const COOKIE_AUTH_FILE: &str = "/run/tor/control/cookie";
 
-/// Where tor serves its metrics, which only containers of its own pod can reach.
+/// Where tor serves its metrics, which only containers of its own pod can reach. On loopback, as
+/// every connection within a pod is: the pod has `127.0.0.1` whatever the pod network's IP versions,
+/// and tor's metrics can't use a Unix socket.
 pub(crate) const METRICS_ADDRESS: &str = "127.0.0.1:9035";
 
 /// The `ConfigMap` key of the Onion Balance configuration.

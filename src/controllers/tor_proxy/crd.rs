@@ -6,8 +6,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource,
-    MetricsSettings, Object, ResourceName, TorrcSettings, TorrcTemplateEngine,
+    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily,
+    IpFamilyPolicy, KubernetesResource, MetricsSettings, Object, ResourceName, TorrcSettings,
+    TorrcTemplateEngine,
 };
 
 /// The desired state of the `TorProxy`.
@@ -104,6 +105,23 @@ pub(crate) struct TorProxySpecHorizontalPodAutoscaler {
 pub(crate) struct TorProxySpecService {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
+
+    /// The IP versions of the Service's addresses, the main one first. Kubernetes can't change the first of an existing Service.
+    ///
+    /// Default: the cluster's
+    #[schemars(
+        length(min = 1, max = 2),
+        extend("x-kubernetes-validations" = [{
+            "message": "name each IP version only once",
+            "rule": "self.all(a, self.exists_one(b, a == b))"
+        }])
+    )]
+    pub ip_families: Option<Vec<IpFamily>>,
+
+    /// Whether the Service gets an address of one IP version or of both: `SingleStack`, `PreferDualStack` for both if the cluster has both, or `RequireDualStack`.
+    ///
+    /// Default: `SingleStack` for a new Service. Set it to go back to one IP version.
+    pub ip_family_policy: Option<IpFamilyPolicy>,
 
     /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
     pub labels: Option<BTreeMap<String, String>>,

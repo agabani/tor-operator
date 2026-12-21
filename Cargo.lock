@@ -3050,6 +3050,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sha3",
+ "socket2",
  "tikv-jemallocator",
  "tokio",
  "tower-test",

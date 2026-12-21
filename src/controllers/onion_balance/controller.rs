@@ -10,16 +10,13 @@ use kube::{
 use super::{crd::OnionBalance, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
-    kubernetes::{Context, ImageConfig, Scope, owned_watcher_config, run},
+    kubernetes::{Context, ImageConfig, IpFamily, Scope, owned_watcher_config, run},
     telemetry::metrics::Metrics,
 };
 
-#[expect(
-    clippy::struct_field_names,
-    reason = "each field is the image of what it is named after"
-)]
 pub(crate) struct Config {
     pub onion_balance_image: ImageConfig,
+    pub pod_network_ip_families: Vec<IpFamily>,
     pub tor_image: ImageConfig,
     pub tor_operator_image: ImageConfig,
 }

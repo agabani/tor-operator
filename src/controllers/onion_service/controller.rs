@@ -10,11 +10,12 @@ use kube::{
 use super::{crd::OnionService, reconciler::reconciler};
 use crate::{
     controllers::onion_key::OnionKey,
-    kubernetes::{Context, ImageConfig, Scope, owned_watcher_config, run},
+    kubernetes::{Context, ImageConfig, IpFamily, Scope, owned_watcher_config, run},
     telemetry::metrics::Metrics,
 };
 
 pub(crate) struct Config {
+    pub pod_network_ip_families: Vec<IpFamily>,
     pub tor_image: ImageConfig,
     pub tor_operator_image: ImageConfig,
 }

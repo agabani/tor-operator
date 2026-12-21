@@ -31,8 +31,12 @@ pub(super) fn generate_ob_config(object: &OnionService) -> Option<OBConfig> {
     object.onion_balance_onion_key_hostname().map(OBConfig::new)
 }
 
-pub(super) fn generate_torrc(object: &OnionService) -> Result<Torrc, TorrcTemplateError> {
+pub(super) fn generate_torrc(
+    object: &OnionService,
+    config: &Config,
+) -> Result<Torrc, TorrcTemplateError> {
     let mut torrc = Torrc::builder()
+        .default_client_use_ipv4(&config.pod_network_ip_families)
         .data_dir(&tmp_path(TMP_DATA_DIR))
         .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
@@ -196,14 +200,15 @@ mod tests {
             },
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
-            assert_pod_consistent, assert_pod_hardened,
+            DeploymentSettings, ImageConfig, IpFamily, MetricsSettings, TorrcSettings,
+            TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
         },
         tor::Hostname,
     };
 
     fn config() -> Config {
         Config {
+            pod_network_ip_families: vec![IpFamily::Ipv4],
             tor_image: ImageConfig {
                 pull_policy: "tor-pull-policy".into(),
                 uri: "tor:tag".into(),
@@ -401,7 +406,7 @@ mod tests {
             &Annotations::default(),
             &Labels::default(),
             generate_ob_config(object).as_ref(),
-            &generate_torrc(object).unwrap(),
+            &generate_torrc(object, &config()).unwrap(),
         );
         let secret = generated_secret(onion_key);
 
@@ -485,7 +490,7 @@ mod tests {
             &Annotations::default(),
             &Labels::default(),
             generate_ob_config(object).as_ref(),
-            &generate_torrc(object).unwrap(),
+            &generate_torrc(object, &config()).unwrap(),
         );
         let secret = generated_secret(onion_key);
 
@@ -594,7 +599,7 @@ mod tests {
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -636,7 +641,7 @@ HiddenServiceDir ${TOR_TMP_DIR}/var/lib/tor/hidden_service"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -675,7 +680,7 @@ HiddenServicePort 443 example:443"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -691,6 +696,22 @@ HiddenServicePort 80 example:80
 HiddenServiceExportCircuitID haproxy
 "
         );
+    }
+
+    #[test]
+    fn generate_torrc_pods_without_ipv4_returns_no_ipv4_connections() {
+        // Arrange
+        let config = Config {
+            pod_network_ip_families: vec![IpFamily::Ipv6],
+            ..config()
+        };
+        let object = OnionService::default();
+
+        // Act
+        let actual = generate_torrc(&object, &config).unwrap().to_string();
+
+        // Assert
+        assert!(actual.lines().any(|line| line == "ClientUseIPv4 0"));
     }
 
     #[test]
@@ -714,7 +735,7 @@ HiddenServiceExportCircuitID haproxy
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -749,7 +770,7 @@ HiddenServicePort 443 example:443"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(

@@ -25,9 +25,11 @@
 - **Image pull policies:** the operator does not start if one is empty or unknown.
 - **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.
 - **`onion-key generate`:** stops instead of overwriting a key.
+- **`controller run --host`:** removed. The web server for the operator's probes listens on every address of its pod, and runs only with `--port`, as the Helm chart sets it.
 
 ### Added
 
+- Clusters with only IPv6, and clusters with both IPv4 and IPv6: set the Helm value `podNetwork.ipFamilies`. On a TorProxy, `spec.service.ipFamilies` and `spec.service.ipFamilyPolicy` choose the IP versions of the Service.
 - Control socket, for your own containers to control tor.
 - `watchNamespaces` Helm value, to keep the operator out of every other namespace, and of the Secrets there.
 - Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.
@@ -60,6 +62,7 @@
 - Operator crashing when a resource names an existing ConfigMap or Secret without `data`.
 - The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.
 - Resources no longer being managed, until the operator restarts, after the Kubernetes API never answered a request.
+- Changes going unnoticed for minutes after an outage of the Kubernetes API.
 - `onionbalance` restarting until tor is connected.
 - Deleting a resource being logged, and counted in the metrics, as a failed reconcile.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.

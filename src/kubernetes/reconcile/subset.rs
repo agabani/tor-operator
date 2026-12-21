@@ -63,7 +63,14 @@ impl Subset for k8s_openapi::api::apps::v1::DeploymentSpec {
 
 impl Subset for k8s_openapi::api::core::v1::ServiceSpec {
     fn is_subset(&self, superset: &Self) -> bool {
-        self.ports == superset.ports
+        // Kubernetes fills both in, and adds the second version of a Service that prefers two.
+        let ip_families = self.ip_families.as_deref().unwrap_or_default();
+        let live_ip_families = superset.ip_families.as_deref().unwrap_or_default();
+
+        live_ip_families.starts_with(ip_families)
+            && (self.ip_family_policy.is_none()
+                || self.ip_family_policy == superset.ip_family_policy)
+            && self.ports == superset.ports
             && self.selector == superset.selector
             && self.type_ == superset.type_
     }
@@ -338,6 +345,69 @@ mod tests {
     }
 
     #[test]
+    fn service_spec_other_ip_families_returns_false() {
+        // Arrange
+        let spec = ServiceSpec {
+            ip_families: Some(vec!["IPv6".into()]),
+            ip_family_policy: None,
+            ..Default::default()
+        };
+        let live = ServiceSpec {
+            ip_families: Some(vec!["IPv4".into()]),
+            ip_family_policy: Some("SingleStack".into()),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = spec.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn service_spec_other_ip_family_policy_returns_false() {
+        // Arrange
+        let spec = ServiceSpec {
+            ip_families: None,
+            ip_family_policy: Some("SingleStack".into()),
+            ..Default::default()
+        };
+        let live = ServiceSpec {
+            ip_families: Some(vec!["IPv4".into(), "IPv6".into()]),
+            ip_family_policy: Some("RequireDualStack".into()),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = spec.is_subset(&live);
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[test]
+    fn service_spec_second_ip_family_added_by_kubernetes_returns_true() {
+        // Arrange
+        let spec = ServiceSpec {
+            ip_families: Some(vec!["IPv4".into()]),
+            ip_family_policy: Some("PreferDualStack".into()),
+            ..Default::default()
+        };
+        let live = ServiceSpec {
+            ip_families: Some(vec!["IPv4".into(), "IPv6".into()]),
+            ip_family_policy: Some("PreferDualStack".into()),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = spec.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
     fn service_spec_server_assigned_cluster_ip_returns_true() {
         // Arrange
         let desired = service_spec(9050, None);
@@ -345,6 +415,27 @@ mod tests {
 
         // Act
         let actual = desired.is_subset(&live);
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[test]
+    fn service_spec_unset_ip_families_returns_true() {
+        // Arrange
+        let spec = ServiceSpec {
+            ip_families: None,
+            ip_family_policy: None,
+            ..Default::default()
+        };
+        let live = ServiceSpec {
+            ip_families: Some(vec!["IPv4".into(), "IPv6".into()]),
+            ip_family_policy: Some("RequireDualStack".into()),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = spec.is_subset(&live);
 
         // Assert
         assert!(actual);

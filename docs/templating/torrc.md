@@ -18,6 +18,10 @@ HiddenServicePort 80 example:80
 
 An OnionBalance and a TorProxy generate different lines.
 
+Without IPv4 in the Helm value [`podNetwork.ipFamilies`](../installation/helm.md#ipv6), they also include `ClientUseIPv4 0`, unless your template sets `ClientUseIPv4`.
+
+A TorProxy listens with a `SocksPort` and an `HTTPTunnelPort` line on port 9050 and 1080 of each IP version, such as `SocksPort 0.0.0.0:9050`. To add flags, write the line yourself with the same address: the operator then leaves its own out, as in `SocksPort [::]:9050 IsolateDestAddr`.
+
 ## Adding your own options
 
 `spec.torrc.templateEngine` decides how your template and the generated lines combine.

@@ -73,8 +73,8 @@ spec:
             - "controller"
             - "run"
 
-            - "--host"
-            - "0.0.0.0"
+            - "--pod-network-ip-families"
+            - "{{ join "," .Values.podNetwork.ipFamilies }}"
 
             - "--port"
             - "{{ .Values.service.port }}"

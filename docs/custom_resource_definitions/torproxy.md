@@ -120,6 +120,20 @@ spec:
 
 Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.md).
 
+## IPv6
+
+tor listens on each IP version in the Helm value [`podNetwork.ipFamilies`](../installation/helm.md#ipv6). In a cluster with both IPv4 and IPv6, the Service has an address of the cluster's main version only. To give it both:
+
+```yaml
+spec:
+  service:
+    ipFamilyPolicy: PreferDualStack
+```
+
+To go back to one address, set `SingleStack`: Kubernetes keeps both if you only remove the field.
+
+`spec.service` takes [`ipFamilies` and `ipFamilyPolicy`](https://kubernetes.io/docs/concepts/services-networking/dual-stack/#services) as a Service does.
+
 ## Scaling and restarts
 
 A pod that is removed or replaced keeps serving for 30 seconds, so requests in progress can finish, while new ones go to the other pods. A request that takes longer is cut off.

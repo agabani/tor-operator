@@ -8,6 +8,7 @@ mod observe;
 mod requeue;
 mod run;
 mod subset;
+mod watch_backoff;
 
 pub(crate) use api::{Api, log_read_failure};
 pub(crate) use context::Context;
