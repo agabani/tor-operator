@@ -8,7 +8,7 @@ use opentelemetry::metrics::Meter;
 
 use crate::{
     controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy},
-    kubernetes::{ImageConfig, Scope},
+    kubernetes::{ImageConfig, IpFamily, Scope},
     telemetry::metrics::Metrics,
 };
 
@@ -60,13 +60,15 @@ pub struct ControllerRunArgs {
     )]
     onion_balance_image_uri: String,
 
-    /// Host the web server binds to
-    #[arg(long, env, default_value = "127.0.0.1")]
-    pub host: String,
+    /// The pod network's IP versions. tor listens on each, and without IPv4 reaches the Tor network
+    /// over IPv6
+    #[arg(long, env, value_delimiter = ',', default_value = "IPv4")]
+    pod_network_ip_families: Vec<IpFamily>,
 
-    /// Port the web server binds to
-    #[arg(long, env, default_value_t = 8080)]
-    pub port: u16,
+    /// Port of the web server for Kubernetes' probes, on every address of the pod. Without it, the
+    /// web server doesn't run
+    #[arg(long, env)]
+    pub port: Option<u16>,
 
     /// Tor image pull policy
     #[arg(long, env, default_value = "IfNotPresent")]
@@ -125,6 +127,15 @@ impl ControllerRunArgs {
         }
     }
 
+    /// The pod network's IP versions, each once and IPv4 first, so that the torrc doesn't change
+    /// with how they are written.
+    fn pod_network_ip_families(&self) -> Vec<IpFamily> {
+        [IpFamily::Ipv4, IpFamily::Ipv6]
+            .into_iter()
+            .filter(|family| self.pod_network_ip_families.contains(family))
+            .collect()
+    }
+
     fn tor_image(&self) -> ImageConfig {
         ImageConfig {
             pull_policy: self.tor_image_pull_policy.into(),
@@ -152,14 +163,11 @@ impl ControllerRunArgs {
 ///
 /// # Errors
 ///
-/// Returns an error if the host and port don't form an address, the Kubernetes client can't be
-/// created, or the web server stops with an error.
+/// Returns an error if the Kubernetes client can't be created, or the web server stops with an error.
 pub async fn run(
     args: &ControllerRunArgs,
     meter: Meter,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    let addr = format!("{}:{}", args.host, args.port).parse()?;
-
     tracing::info!(
         name: "tor_operator.started",
         "started version {}",
@@ -178,8 +186,15 @@ pub async fn run(
         .iter()
         .map(|scope| Box::pin(run_controllers(args, &client, &metrics, scope)));
 
+    let http_server = async {
+        match args.port {
+            Some(port) => http_server::run(port).await,
+            None => std::future::pending().await,
+        }
+    };
+
     tokio::select! {
-        result = http_server::run(addr) => { result?; },
+        result = http_server => { result?; },
         _ = futures::future::select_all(controllers) => {},
     }
 
@@ -195,14 +210,17 @@ async fn run_controllers(
 ) {
     let onion_balance_config = onion_balance::Config {
         onion_balance_image: args.onion_balance_image(),
+        pod_network_ip_families: args.pod_network_ip_families(),
         tor_image: args.tor_image(),
         tor_operator_image: args.tor_operator_image(),
     };
     let onion_service_config = onion_service::Config {
+        pod_network_ip_families: args.pod_network_ip_families(),
         tor_image: args.tor_image(),
         tor_operator_image: args.tor_operator_image(),
     };
     let tor_proxy_config = tor_proxy::Config {
+        pod_network_ip_families: args.pod_network_ip_families(),
         tor_image: args.tor_image(),
         tor_operator_image: args.tor_operator_image(),
     };
@@ -243,7 +261,7 @@ fn image_uri(uri: &str, repository: Option<&str>, tag: Option<&str>) -> String {
 mod tests {
     use clap::Parser;
 
-    use super::{ControllerRunArgs, ImagePullPolicy, image_uri};
+    use super::{ControllerRunArgs, ImagePullPolicy, IpFamily, image_uri};
 
     #[derive(Parser)]
     struct Command {
@@ -260,8 +278,8 @@ mod tests {
             onion_balance_image_repository: None,
             onion_balance_image_tag: None,
             onion_balance_image_uri: "onion-balance:tag".to_string(),
-            host: "host".to_string(),
-            port: 1,
+            pod_network_ip_families: vec![IpFamily::Ipv4],
+            port: None,
             tor_image_pull_policy: ImagePullPolicy::IfNotPresent,
             tor_image_repository: None,
             tor_image_tag: None,
@@ -281,6 +299,39 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
+    }
+
+    #[test]
+    fn controller_run_args_pod_network_ip_families_default_returns_ipv4() {
+        // Act
+        let actual = Command::try_parse_from(["test"]);
+
+        // Assert
+        assert_eq!(
+            actual.unwrap().args.pod_network_ip_families,
+            [IpFamily::Ipv4]
+        );
+    }
+
+    #[test]
+    fn controller_run_args_pod_network_ip_families_invalid_returns_error() {
+        // Act
+        let actual = Command::try_parse_from(["test", "--pod-network-ip-families", "IPv5"]);
+
+        // Assert
+        assert!(actual.is_err());
+    }
+
+    #[test]
+    fn controller_run_args_pod_network_ip_families_returns_each() {
+        // Act
+        let actual = Command::try_parse_from(["test", "--pod-network-ip-families", "IPv6,IPv4"]);
+
+        // Assert
+        assert_eq!(
+            actual.unwrap().args.pod_network_ip_families,
+            [IpFamily::Ipv6, IpFamily::Ipv4]
+        );
     }
 
     #[test]
@@ -426,6 +477,21 @@ mod tests {
 
         // Assert
         assert_eq!(actual, "repository:tag");
+    }
+
+    #[test]
+    fn pod_network_ip_families_repeated_in_any_order_returns_each_once_ipv4_first() {
+        // Arrange
+        let args = ControllerRunArgs {
+            pod_network_ip_families: vec![IpFamily::Ipv6, IpFamily::Ipv4, IpFamily::Ipv6],
+            ..controller_run_args(None, None)
+        };
+
+        // Act
+        let actual = args.pod_network_ip_families();
+
+        // Assert
+        assert_eq!(actual, [IpFamily::Ipv4, IpFamily::Ipv6]);
     }
 
     #[test]

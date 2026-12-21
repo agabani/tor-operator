@@ -5763,6 +5763,36 @@ spec:
                     description: "Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>"
                     nullable: true
                     type: object
+                  ipFamilies:
+                    description: |-
+                      The IP versions of the Service's addresses, the main one first. Kubernetes can't change the first of an existing Service.
+
+                      Default: the cluster's
+                    items:
+                      description: A version of the Internet Protocol.
+                      enum:
+                      - IPv4
+                      - IPv6
+                      type: string
+                    maxItems: 2
+                    minItems: 1
+                    nullable: true
+                    type: array
+                    x-kubernetes-validations:
+                    - message: name each IP version only once
+                      rule: self.all(a, self.exists_one(b, a == b))
+                  ipFamilyPolicy:
+                    description: |-
+                      Whether the Service gets an address of one IP version or of both: `SingleStack`, `PreferDualStack` for both if the cluster has both, or `RequireDualStack`.
+
+                      Default: `SingleStack` for a new Service. Set it to go back to one IP version.
+                    enum:
+                    - SingleStack
+                    - PreferDualStack
+                    - RequireDualStack
+                    - null
+                    nullable: true
+                    type: string
                   labels:
                     additionalProperties:
                       type: string

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, net::SocketAddr};
 
 use k8s_openapi::{
     api::{
@@ -34,31 +34,44 @@ use crate::{
 const DRAIN_SECONDS: i64 = 30;
 
 /// The `tor` container's HTTP CONNECT tunnel port, which a Service's `HTTPTunnel` ports target.
-const HTTP_TUNNEL_PORT: i32 = 1080;
+const HTTP_TUNNEL_PORT: u16 = 1080;
 
 /// The name a Service's `HTTPTunnel` ports target [`HTTP_TUNNEL_PORT`] by.
 const HTTP_TUNNEL_PORT_NAME: &str = "http-tunnel";
 
 /// The `tor` container's SOCKS port, which a Service's `SOCKS` ports target.
-const SOCKS_PORT: i32 = 9050;
+const SOCKS_PORT: u16 = 9050;
 
 /// The name a Service's `SOCKS` ports target [`SOCKS_PORT`] by.
 const SOCKS_PORT_NAME: &str = "socks";
 
-pub(super) fn generate_torrc(object: &TorProxy) -> Result<Torrc, TorrcTemplateError> {
+/// tor's configuration, which opens the Service's ports on every IP version of the pods. The
+/// Service decides which of them clients reach.
+pub(super) fn generate_torrc(
+    object: &TorProxy,
+    config: &Config,
+) -> Result<Torrc, TorrcTemplateError> {
     let mut torrc = Torrc::builder()
+        .default_client_use_ipv4(&config.pod_network_ip_families)
         .data_dir(&tmp_path(TMP_DATA_DIR))
         .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
         .cookie_auth_file(COOKIE_AUTH_FILE);
-    if object.service_ports_http_tunnel().next().is_some() {
-        torrc = torrc.http_tunnel_port(&format!("0.0.0.0:{HTTP_TUNNEL_PORT}"));
+    for ip in config
+        .pod_network_ip_families
+        .iter()
+        .map(|family| family.unspecified())
+    {
+        if object.service_ports_http_tunnel().next().is_some() {
+            torrc = torrc.http_tunnel_port(SocketAddr::new(ip, HTTP_TUNNEL_PORT));
+        }
+        if object.service_ports_socks().next().is_some() {
+            torrc = torrc.socks_port(SocketAddr::new(ip, SOCKS_PORT));
+        }
     }
-    torrc = if object.service_ports_socks().next().is_none() {
-        torrc.default_socks_port("0")
-    } else {
-        torrc.socks_port(&format!("0.0.0.0:{SOCKS_PORT}"))
-    };
+    if object.service_ports_socks().next().is_none() {
+        torrc = torrc.default_socks_port("0");
+    }
     if object.metrics_enabled() {
         torrc = torrc.default_metrics_port(METRICS_ADDRESS);
     }
@@ -145,14 +158,14 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             let port =
                 vec_get_or_insert(ports, |f| f.name.as_deref() == Some(HTTP_TUNNEL_PORT_NAME));
             port.name = Some(HTTP_TUNNEL_PORT_NAME.to_string());
-            port.container_port = HTTP_TUNNEL_PORT;
+            port.container_port = HTTP_TUNNEL_PORT.into();
             port.protocol = Some("TCP".to_string());
         }
 
         {
             let port = vec_get_or_insert(ports, |f| f.name.as_deref() == Some(SOCKS_PORT_NAME));
             port.name = Some(SOCKS_PORT_NAME.to_string());
-            port.container_port = SOCKS_PORT;
+            port.container_port = SOCKS_PORT.into();
             port.protocol = Some("TCP".to_string());
         }
 
@@ -222,6 +235,13 @@ pub(super) fn generate_service(
             ..Default::default()
         },
         spec: Some(ServiceSpec {
+            ip_families: object
+                .spec
+                .service
+                .ip_families
+                .as_ref()
+                .map(|families| families.iter().copied().map(Into::into).collect()),
+            ip_family_policy: object.spec.service.ip_family_policy.map(Into::into),
             ports: Some(
                 object
                     .service_ports_http_tunnel()
@@ -267,13 +287,15 @@ mod tests {
             TorProxySpecService, TorProxySpecServicePort, TorProxySpecServicePortProtocol,
         },
         kubernetes::{
-            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig, MetricsSettings,
-            TorrcSettings, TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
+            DeploymentSettings, HorizontalPodAutoscalerSettings, ImageConfig, IpFamily,
+            IpFamilyPolicy, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
+            assert_pod_consistent, assert_pod_hardened,
         },
     };
 
     fn config() -> Config {
         Config {
+            pod_network_ip_families: vec![IpFamily::Ipv4],
             tor_image: ImageConfig {
                 pull_policy: "tor-pull-policy".into(),
                 uri: "tor:tag".into(),
@@ -424,7 +446,7 @@ mod tests {
             object,
             &Annotations::default(),
             &Labels::default(),
-            &generate_torrc(object).unwrap(),
+            &generate_torrc(object, &config()).unwrap(),
         );
 
         // Act
@@ -553,6 +575,44 @@ mod tests {
     }
 
     #[test]
+    fn generate_service_ip_families_returns_them() {
+        // Arrange
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                ..Default::default()
+            },
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ip_families: Some(vec![IpFamily::Ipv6, IpFamily::Ipv4]),
+                    ip_family_policy: Some(IpFamilyPolicy::RequireDual),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_service(
+            &object,
+            &Annotations::default(),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        );
+
+        // Assert
+        let spec = actual.spec.unwrap();
+        assert_eq!(
+            (spec.ip_families, spec.ip_family_policy),
+            (
+                Some(vec!["IPv6".into(), "IPv4".into()]),
+                Some("RequireDualStack".into())
+            )
+        );
+    }
+
+    #[test]
     fn generate_service_ports_returns_tor_listeners() {
         // Arrange
         let metadata = ObjectMeta {
@@ -595,7 +655,7 @@ mod tests {
             .and_then(|f| f.template.spec)
             .and_then(|f| f.containers.into_iter().find(|f| f.name == "tor"))
             .unwrap();
-        let torrc = generate_torrc(object).unwrap().to_string();
+        let torrc = generate_torrc(object, &config()).unwrap().to_string();
 
         // Act
         let actual = generate_service(
@@ -658,7 +718,7 @@ mod tests {
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -684,7 +744,7 @@ SocksPort 0"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -725,7 +785,7 @@ MetricsPortPolicy accept 127.0.0.1"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -739,6 +799,57 @@ SocksPort 0.0.0.0:9050
 SocksPolicy accept *
 "
         );
+    }
+
+    #[test]
+    fn generate_torrc_pod_network_ip_families_returns_listeners_of_each() {
+        // Arrange
+        let config = Config {
+            pod_network_ip_families: vec![IpFamily::Ipv4, IpFamily::Ipv6],
+            ..config()
+        };
+        let object = TorProxy {
+            spec: TorProxySpec {
+                service: TorProxySpecService {
+                    ports: vec![TorProxySpecServicePort {
+                        name: "socks".into(),
+                        port: 9050,
+                        protocol: TorProxySpecServicePortProtocol::Socks,
+                    }],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_torrc(&object, &config).unwrap().to_string();
+
+        // Assert
+        assert_eq!(
+            actual
+                .lines()
+                .filter(|line| line.starts_with("SocksPort"))
+                .collect::<Vec<_>>(),
+            ["SocksPort 0.0.0.0:9050", "SocksPort [::]:9050"]
+        );
+    }
+
+    #[test]
+    fn generate_torrc_pods_without_ipv4_returns_no_ipv4_connections() {
+        // Arrange
+        let config = Config {
+            pod_network_ip_families: vec![IpFamily::Ipv6],
+            ..config()
+        };
+        let object = TorProxy::default();
+
+        // Act
+        let actual = generate_torrc(&object, &config).unwrap().to_string();
+
+        // Assert
+        assert!(actual.lines().any(|line| line == "ClientUseIPv4 0"));
     }
 
     #[test]
@@ -760,7 +871,7 @@ SocksPolicy accept *
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(

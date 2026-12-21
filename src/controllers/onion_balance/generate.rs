@@ -33,8 +33,12 @@ use crate::{
     },
 };
 
-pub(super) fn generate_torrc(object: &OnionBalance) -> Result<Torrc, TorrcTemplateError> {
+pub(super) fn generate_torrc(
+    object: &OnionBalance,
+    config: &Config,
+) -> Result<Torrc, TorrcTemplateError> {
     let mut torrc = Torrc::builder()
+        .default_client_use_ipv4(&config.pod_network_ip_families)
         .data_dir(&tmp_path(TMP_DATA_DIR))
         .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
@@ -237,13 +241,14 @@ mod tests {
             onion_key::generated_secret,
         },
         kubernetes::{
-            DeploymentSettings, ImageConfig, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
-            assert_pod_consistent, assert_pod_hardened,
+            DeploymentSettings, ImageConfig, IpFamily, MetricsSettings, TorrcSettings,
+            TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
         },
     };
 
     fn config() -> Config {
         Config {
+            pod_network_ip_families: vec![IpFamily::Ipv4],
             onion_balance_image: ImageConfig {
                 pull_policy: "onion-balance-pull-policy".into(),
                 uri: "onion-balance:tag".into(),
@@ -257,6 +262,27 @@ mod tests {
                 uri: "tor-operator:tag".into(),
             },
         }
+    }
+
+    #[test]
+    fn generate_config_yaml_metrics_returns_the_status_socket() {
+        // Arrange
+        let object = OnionBalance {
+            spec: OnionBalanceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_config_yaml(&object).to_string();
+
+        // Assert
+        assert!(
+            actual.contains("\nstatus-socket-location: /run/onionbalance/status\n"),
+            "{actual}"
+        );
     }
 
     #[test]
@@ -302,27 +328,6 @@ mod tests {
     name: hostname3.onion
   key: ${TOR_TMP_DIR}/var/lib/tor/hidden_service/hs_ed25519_secret_key
 "
-        );
-    }
-
-    #[test]
-    fn generate_config_yaml_metrics_returns_the_status_socket() {
-        // Arrange
-        let object = OnionBalance {
-            spec: OnionBalanceSpec {
-                metrics: Some(MetricsSettings { enabled: true }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let actual = generate_config_yaml(&object).to_string();
-
-        // Assert
-        assert!(
-            actual.contains("\nstatus-socket-location: /run/onionbalance/status\n"),
-            "{actual}"
         );
     }
 
@@ -436,7 +441,7 @@ mod tests {
             object,
             &Annotations::default(),
             &Labels::default(),
-            &generate_torrc(object).unwrap(),
+            &generate_torrc(object, &config()).unwrap(),
             &generate_config_yaml(object),
         );
         let secret = generated_secret(onion_key);
@@ -516,7 +521,7 @@ mod tests {
             object,
             &Annotations::default(),
             &Labels::default(),
-            &generate_torrc(object).unwrap(),
+            &generate_torrc(object, &config()).unwrap(),
             &generate_config_yaml(object),
         );
         let secret = generated_secret(onion_key);
@@ -572,7 +577,7 @@ mod tests {
         let object = OnionBalance::default();
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -597,7 +602,7 @@ SocksPort 0"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -629,7 +634,7 @@ MetricsPortPolicy accept 127.0.0.1"
         };
 
         // Act
-        let actual = generate_torrc(&object).unwrap().to_string();
+        let actual = generate_torrc(&object, &config()).unwrap().to_string();
 
         // Assert
         assert_eq!(
@@ -643,5 +648,21 @@ SocksPort 0
 SafeLogging 1
 "
         );
+    }
+
+    #[test]
+    fn generate_torrc_pods_without_ipv4_returns_no_ipv4_connections() {
+        // Arrange
+        let config = Config {
+            pod_network_ip_families: vec![IpFamily::Ipv6],
+            ..config()
+        };
+        let object = OnionBalance::default();
+
+        // Act
+        let actual = generate_torrc(&object, &config).unwrap().to_string();
+
+        // Assert
+        assert!(actual.lines().any(|line| line == "ClientUseIPv4 0"));
     }
 }

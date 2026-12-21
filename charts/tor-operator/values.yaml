@@ -4,6 +4,11 @@
 # https://agabani.github.io/tor-operator/docs/security/cluster_role.html
 watchNamespaces: []
 
+# The pod network's IP versions: [IPv4], [IPv6] or [IPv4, IPv6]. Set them in a
+# cluster with IPv6. See https://agabani.github.io/tor-operator/docs/installation/helm.html#ipv6
+podNetwork:
+  ipFamilies: [IPv4]
+
 # The operator's image. Every tor pod runs it too, in an init container.
 image:
   repository: ghcr.io/agabani/tor-operator

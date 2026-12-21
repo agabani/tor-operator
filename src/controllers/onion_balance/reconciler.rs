@@ -34,7 +34,7 @@ pub(super) async fn reconciler(
     let namespace = object.try_namespace()?;
 
     let config_yaml = generate_config_yaml(&object);
-    let torrc = generate_torrc(&object);
+    let torrc = generate_torrc(&object, &ctx.config);
 
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
@@ -215,8 +215,7 @@ mod tests {
             OnionBalanceSpec, OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
             OnionBalanceSpecOnionServiceOnionKey,
         },
-        kubernetes::ImageConfig,
-        kubernetes::{ApiServer, ready_condition},
+        kubernetes::{ApiServer, ImageConfig, IpFamily, ready_condition},
         telemetry::TestMetrics,
     };
 
@@ -276,6 +275,7 @@ mod tests {
         Arc::new(Context::new(
             client,
             Config {
+                pod_network_ip_families: vec![IpFamily::Ipv4],
                 onion_balance_image: image(),
                 tor_image: image(),
                 tor_operator_image: image(),

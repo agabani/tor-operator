@@ -18,9 +18,21 @@ Put the values you change in a file, and pass it to `helm upgrade` with `-f valu
 | `customResourceDefinition.annotations`                | [Keeping your resources on uninstall](#uninstall)                         |
 | `clusterRole.*`, `serviceAccount.*`                   | [Your own cluster role](../security/cluster_role.md#your-own-clusterrole) |
 | `watchNamespaces`                                     | [Only some namespaces](../security/cluster_role.md#only-some-namespaces)  |
+| `podNetwork.ipFamilies`                               | [IPv6](#ipv6)                                                             |
 | `tests.*`                                             | [Testing the installation](#test)                                         |
 
 Every other option of the operator can be set in `env` too, as in the [command-line help](cli_help.md#tor-operator-controller-run).
+
+## IPv6
+
+In a cluster with IPv6, set `podNetwork.ipFamilies` to the pod network's IP versions, `[IPv6]` or `[IPv4, IPv6]`:
+
+```yaml
+podNetwork:
+  ipFamilies: [IPv4, IPv6]
+```
+
+tor then listens on each version in every TorProxy, and without IPv4 reaches the Tor network over IPv6.
 
 ## Test
 

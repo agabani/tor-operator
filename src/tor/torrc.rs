@@ -1,4 +1,6 @@
-use crate::kubernetes::{Annotation, TorrcTemplateEngine};
+use std::net::SocketAddr;
+
+use crate::kubernetes::{Annotation, IpFamily, TorrcTemplateEngine};
 
 const TORRC_TEMPLATE_PLACEHOLDER: &str = "%{generated}";
 const TORRC_TEMPLATE_RESERVED_PREFIX: &str = "%{";
@@ -36,19 +38,13 @@ impl TorrcBuilder {
             .0
             .iter()
             .filter(|line| {
-                let Some(option) = line.unless_template_sets else {
+                let Some(unless) = &line.unless else {
                     return true;
                 };
-                // tor ignores the case of option names and a `+` or `/` prefix.
                 !template.is_some_and(|template| {
-                    template.lines().any(|template_line| {
-                        template_line
-                            .trim_start()
-                            .trim_start_matches(['+', '/'])
-                            .split_whitespace()
-                            .next()
-                            .is_some_and(|key| key.eq_ignore_ascii_case(option))
-                    })
+                    template
+                        .lines()
+                        .any(|template_line| unless.is_met_by(&line.text, template_line))
                 })
             })
             .map(|line| line.text.as_str())
@@ -114,19 +110,25 @@ impl TorrcBuilder {
         self
     }
 
+    /// `ClientUseIPv4 0` if the pod network has no IPv4, unless the template sets `ClientUseIPv4`:
+    /// tor can't reach the Tor network otherwise.
+    pub(crate) fn default_client_use_ipv4(mut self, pod_network_ip_families: &[IpFamily]) -> Self {
+        if !pod_network_ip_families.contains(&IpFamily::Ipv4) {
+            self.0.push(TorrcLine {
+                text: "ClientUseIPv4 0".into(),
+                unless: Some(Unless::TemplateSetsOption),
+            });
+        }
+        self
+    }
+
     /// `MetricsPort`, for the pod itself only, unless the template sets `MetricsPort`: tor opens
     /// only the first one.
     pub(crate) fn default_metrics_port(mut self, addr: &str) -> Self {
-        self.0.extend(
-            [
-                format!("MetricsPort {addr}"),
-                "MetricsPortPolicy accept 127.0.0.1".to_string(),
-            ]
-            .map(|text| TorrcLine {
-                text,
-                unless_template_sets: Some("MetricsPort"),
-            }),
-        );
+        self.0.push(TorrcLine {
+            text: format!("MetricsPort {addr}\nMetricsPortPolicy accept 127.0.0.1"),
+            unless: Some(Unless::TemplateSetsOption),
+        });
         self
     }
 
@@ -135,7 +137,7 @@ impl TorrcBuilder {
     pub(crate) fn default_socks_port(mut self, addr: &str) -> Self {
         self.0.push(TorrcLine {
             text: format!("SocksPort {addr}"),
-            unless_template_sets: Some("SocksPort"),
+            unless: Some(Unless::TemplateSetsOption),
         });
         self
     }
@@ -157,13 +159,21 @@ impl TorrcBuilder {
         self
     }
 
-    pub(crate) fn http_tunnel_port(mut self, addr: &str) -> Self {
-        self.0.push(format!("HTTPTunnelPort {addr}").into());
-        self
+    pub(crate) fn http_tunnel_port(self, addr: SocketAddr) -> Self {
+        self.listener("HTTPTunnelPort", addr)
     }
 
-    pub(crate) fn socks_port(mut self, addr: &str) -> Self {
-        self.0.push(format!("SocksPort {addr}").into());
+    pub(crate) fn socks_port(self, addr: SocketAddr) -> Self {
+        self.listener("SocksPort", addr)
+    }
+
+    /// `option` on `addr`, unless the template sets it to the same address: tor can't open one
+    /// twice.
+    fn listener(mut self, option: &str, addr: SocketAddr) -> Self {
+        self.0.push(TorrcLine {
+            text: format!("{option} {addr}"),
+            unless: Some(Unless::TemplateSetsSameValue),
+        });
         self
     }
 }
@@ -201,22 +211,58 @@ impl std::fmt::Display for TorrcTemplateError {
 }
 
 struct TorrcLine {
+    /// A line, or lines that are left out together. The first starts with the option.
     text: String,
-    unless_template_sets: Option<&'static str>,
+    unless: Option<Unless>,
 }
 
 impl From<String> for TorrcLine {
     fn from(text: String) -> Self {
-        Self {
-            text,
-            unless_template_sets: None,
+        Self { text, unless: None }
+    }
+}
+
+/// What in the template leaves a generated line out.
+enum Unless {
+    /// A line that sets the same option, to any value.
+    TemplateSetsOption,
+    /// A line that sets the same option to the same first value, for options that tor takes once
+    /// per value.
+    TemplateSetsSameValue,
+}
+
+impl Unless {
+    fn is_met_by(&self, generated: &str, template_line: &str) -> bool {
+        let mut generated = words(generated);
+        let mut template = words(template_line);
+        let (Some(option), Some(template_option)) = (generated.next(), template.next()) else {
+            return false;
+        };
+        // tor ignores the case of option names.
+        if !template_option.eq_ignore_ascii_case(option) {
+            return false;
+        }
+        match self {
+            Self::TemplateSetsOption => true,
+            Self::TemplateSetsSameValue => template.next() == generated.next(),
         }
     }
 }
 
+/// The words of a torrc line, without the `+` or `/` prefix that tor ignores.
+fn words(line: &str) -> std::str::SplitWhitespace<'_> {
+    line.trim_start()
+        .trim_start_matches(['+', '/'])
+        .split_whitespace()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
     use super::*;
+
+    const SOCKS_ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 9050);
 
     fn render(
         engine: TorrcTemplateEngine,
@@ -224,9 +270,54 @@ mod tests {
     ) -> Result<String, TorrcTemplateError> {
         Torrc::builder()
             .data_dir("/data")
-            .socks_port("9050")
+            .socks_port(SOCKS_ADDR)
             .render(engine, template)
             .map(|torrc| torrc.to_string())
+    }
+
+    #[test]
+    fn default_client_use_ipv4_pods_have_ipv4_returns_nothing() {
+        // Arrange
+        let builder = Torrc::builder().default_client_use_ipv4(&[IpFamily::Ipv4, IpFamily::Ipv6]);
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, None)
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "");
+    }
+
+    #[test]
+    fn default_client_use_ipv4_pods_without_ipv4_returns_no_ipv4_connections() {
+        // Arrange
+        let builder = Torrc::builder().default_client_use_ipv4(&[IpFamily::Ipv6]);
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, None)
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "ClientUseIPv4 0");
+    }
+
+    #[test]
+    fn default_client_use_ipv4_template_sets_it_returns_omitted() {
+        // Arrange
+        let builder = Torrc::builder().default_client_use_ipv4(&[IpFamily::Ipv6]);
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, Some("ClientUseIPv4 1"))
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "ClientUseIPv4 1");
     }
 
     #[test]
@@ -263,7 +354,7 @@ mod tests {
     }
 
     #[test]
-    fn default_socks_port_template_prefixed_returns_omitted() {
+    fn default_socks_port_template_prefixed_with_plus_returns_omitted() {
         // Arrange
         let builder = Torrc::builder().default_socks_port("0");
 
@@ -275,6 +366,21 @@ mod tests {
 
         // Assert
         assert_eq!(actual, "A 1\n  +SocksPort 1");
+    }
+
+    #[test]
+    fn default_socks_port_template_prefixed_with_slash_returns_omitted() {
+        // Arrange
+        let builder = Torrc::builder().default_socks_port("0");
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, Some("A 1\n  /SocksPort 1"))
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "A 1\n  /SocksPort 1");
     }
 
     #[test]
@@ -360,7 +466,7 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("  A 1\nDataDirectory /data\nSocksPort 9050\n  B 2".into())
+            Ok("  A 1\nDataDirectory /data\nSocksPort 0.0.0.0:9050\n  B 2".into())
         );
     }
 
@@ -395,7 +501,7 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("# see %{generated}\nDataDirectory /data\nSocksPort 9050\nA %{x}".into())
+            Ok("# see %{generated}\nDataDirectory /data\nSocksPort 0.0.0.0:9050\nA %{x}".into())
         );
     }
 
@@ -410,7 +516,7 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("A 1\nDataDirectory /data\nSocksPort 9050\nB ${VAR}".into())
+            Ok("A 1\nDataDirectory /data\nSocksPort 0.0.0.0:9050\nB ${VAR}".into())
         );
     }
 
@@ -446,8 +552,8 @@ mod tests {
         assert_eq!(
             actual,
             [
-                Ok("A 1\nDataDirectory /data\nSocksPort 9050\nB 2\n".into()),
-                Ok("A 1\nDataDirectory /data\nSocksPort 9050\n".into())
+                Ok("A 1\nDataDirectory /data\nSocksPort 0.0.0.0:9050\nB 2\n".into()),
+                Ok("A 1\nDataDirectory /data\nSocksPort 0.0.0.0:9050\n".into())
             ]
         );
     }
@@ -504,7 +610,10 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("%{generated}\n%{hiddenService}\nDataDirectory /data\nSocksPort 9050".into())
+            Ok(
+                "%{generated}\n%{hiddenService}\nDataDirectory /data\nSocksPort 0.0.0.0:9050"
+                    .into()
+            )
         );
     }
 
@@ -516,7 +625,7 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("A 1\nB 2\nDataDirectory /data\nSocksPort 9050".into())
+            Ok("A 1\nB 2\nDataDirectory /data\nSocksPort 0.0.0.0:9050".into())
         );
     }
 
@@ -528,7 +637,7 @@ mod tests {
         // Assert
         assert_eq!(
             actual,
-            Ok("A 1\n\nDataDirectory /data\nSocksPort 9050".into())
+            Ok("A 1\n\nDataDirectory /data\nSocksPort 0.0.0.0:9050".into())
         );
     }
 
@@ -538,7 +647,65 @@ mod tests {
         let actual = render(TorrcTemplateEngine::Prepend, None);
 
         // Assert
-        assert_eq!(actual, Ok("DataDirectory /data\nSocksPort 9050".into()));
+        assert_eq!(
+            actual,
+            Ok("DataDirectory /data\nSocksPort 0.0.0.0:9050".into())
+        );
+    }
+
+    #[test]
+    fn socks_port_template_sets_another_option_to_the_address_returns_included() {
+        // Arrange
+        let builder = Torrc::builder().socks_port(SOCKS_ADDR);
+
+        // Act
+        let actual = builder
+            .render(
+                TorrcTemplateEngine::Prepend,
+                Some("HTTPTunnelPort 0.0.0.0:9050"),
+            )
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(
+            actual,
+            "HTTPTunnelPort 0.0.0.0:9050\nSocksPort 0.0.0.0:9050"
+        );
+    }
+
+    #[test]
+    fn socks_port_template_sets_it_to_another_address_returns_included() {
+        // Arrange
+        let builder = Torrc::builder().socks_port(SOCKS_ADDR);
+
+        // Act
+        let actual = builder
+            .render(TorrcTemplateEngine::Prepend, Some("SocksPort [::]:9050"))
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "SocksPort [::]:9050\nSocksPort 0.0.0.0:9050");
+    }
+
+    #[test]
+    fn socks_port_template_sets_it_to_the_same_address_returns_omitted() {
+        // Arrange
+        let builder =
+            Torrc::builder().socks_port(SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 9050));
+
+        // Act
+        let actual = builder
+            .render(
+                TorrcTemplateEngine::Prepend,
+                Some("socksport [::]:9050 IsolateDestAddr"),
+            )
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "socksport [::]:9050 IsolateDestAddr");
     }
 
     #[test]

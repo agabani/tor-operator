@@ -131,12 +131,13 @@ Run the operator
 * `--onion-balance-image-uri <ONION_BALANCE_IMAGE_URI>` — Onion Balance image uri
 
   Default value: `ghcr.io/agabani/tor-operator:onion-balance-0.2.4.1`
-* `--host <HOST>` — Host the web server binds to
+* `--pod-network-ip-families <POD_NETWORK_IP_FAMILIES>` — The pod network's IP versions. tor listens on each, and without IPv4 reaches the Tor network over IPv6
 
-  Default value: `127.0.0.1`
-* `--port <PORT>` — Port the web server binds to
+  Default value: `IPv4`
 
-  Default value: `8080`
+  Possible values: `IPv4`, `IPv6`
+
+* `--port <PORT>` — Port of the web server for Kubernetes' probes, on every address of the pod. Without it, the web server doesn't run
 * `--tor-image-pull-policy <TOR_IMAGE_PULL_POLICY>` — Tor image pull policy
 
   Default value: `IfNotPresent`

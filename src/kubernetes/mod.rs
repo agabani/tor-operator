@@ -27,8 +27,8 @@ pub(crate) use resource::{
 };
 pub(crate) use scope::Scope;
 pub(crate) use settings::{
-    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, MetricsSettings,
-    TorrcSettings, TorrcTemplateEngine,
+    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily,
+    IpFamilyPolicy, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
 };
 #[cfg(test)]
 pub(crate) use status::condition;

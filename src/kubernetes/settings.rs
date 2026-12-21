@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{
+    collections::BTreeMap,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    sync::LazyLock,
+};
 
 use k8s_openapi::api::{
     autoscaling::v2::{
@@ -177,6 +181,60 @@ pub(crate) struct MetricsSettings {
     pub enabled: bool,
 }
 
+/// A version of the Internet Protocol.
+#[derive(
+    JsonSchema, Deserialize, Serialize, clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq,
+)]
+pub(crate) enum IpFamily {
+    #[serde(rename = "IPv4")]
+    #[value(name = "IPv4")]
+    Ipv4,
+    #[serde(rename = "IPv6")]
+    #[value(name = "IPv6")]
+    Ipv6,
+}
+
+impl IpFamily {
+    /// The address that stands for every address of this version.
+    pub(crate) fn unspecified(self) -> IpAddr {
+        match self {
+            Self::Ipv4 => Ipv4Addr::UNSPECIFIED.into(),
+            Self::Ipv6 => Ipv6Addr::UNSPECIFIED.into(),
+        }
+    }
+}
+
+impl From<IpFamily> for String {
+    fn from(value: IpFamily) -> Self {
+        clap::ValueEnum::to_possible_value(&value)
+            .expect("no variant is skipped")
+            .get_name()
+            .into()
+    }
+}
+
+/// Which IP addresses a Service gets.
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IpFamilyPolicy {
+    #[serde(rename = "SingleStack")]
+    Single,
+    #[serde(rename = "PreferDualStack")]
+    PreferDual,
+    #[serde(rename = "RequireDualStack")]
+    RequireDual,
+}
+
+impl From<IpFamilyPolicy> for String {
+    fn from(value: IpFamilyPolicy) -> Self {
+        match value {
+            IpFamilyPolicy::Single => "SingleStack",
+            IpFamilyPolicy::PreferDual => "PreferDualStack",
+            IpFamilyPolicy::RequireDual => "RequireDualStack",
+        }
+        .into()
+    }
+}
+
 /// Tor torrc settings.
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +299,34 @@ mod tests {
                 },
             }
         );
+    }
+
+    #[test]
+    fn ip_family_into_string_returns_its_name_in_the_definition_and_on_the_command_line() {
+        // Arrange
+        let families = [IpFamily::Ipv4, IpFamily::Ipv6];
+
+        // Act
+        let actual = families.map(String::from);
+
+        // Assert
+        assert_eq!(serde_json::json!(actual), serde_json::json!(families));
+    }
+
+    #[test]
+    fn ip_family_policy_into_string_returns_its_name_in_the_definition() {
+        // Arrange
+        let policies = [
+            IpFamilyPolicy::Single,
+            IpFamilyPolicy::PreferDual,
+            IpFamilyPolicy::RequireDual,
+        ];
+
+        // Act
+        let actual = policies.map(String::from);
+
+        // Assert
+        assert_eq!(serde_json::json!(actual), serde_json::json!(policies));
     }
 
     #[test]

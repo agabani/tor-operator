@@ -1,21 +1,29 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use axum::{Router, routing::get};
+use socket2::{Domain, Socket, Type};
 use tokio::net::TcpListener;
 
 use crate::commands::shutdown_signal::shutdown_signal;
 
+/// Connections waiting to be accepted, as many as tokio allows by default.
+const BACKLOG: i32 = 1024;
+
 /// # Errors
 ///
 /// Returns an error if the TCP listener fails to bind or the server encounters an I/O error.
-pub(super) async fn run(addr: SocketAddr) -> std::io::Result<()> {
+pub(super) async fn run(port: u16) -> std::io::Result<()> {
     let app = Router::new()
         .route("/livez", get(handler))
         .route("/readyz", get(handler));
 
-    let listener = TcpListener::bind(&addr).await?;
+    let listener = bind(port)?;
 
-    tracing::info!(name: "tor_operator.server.started", "server started on {addr}");
+    tracing::info!(
+        name: "tor_operator.server.started",
+        "server started on {}",
+        listener.local_addr()?
+    );
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -26,4 +34,46 @@ pub(super) async fn run(addr: SocketAddr) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Listens on `port` of every address: IPv4 and IPv6 on one socket, or IPv4 only where the kernel
+/// has no IPv6.
+fn bind(port: u16) -> std::io::Result<TcpListener> {
+    let (socket, ip) = match Socket::new(Domain::IPV6, Type::STREAM, None) {
+        Ok(socket) => {
+            socket.set_only_v6(false)?;
+            (socket, IpAddr::from(Ipv6Addr::UNSPECIFIED))
+        }
+        Err(_) => (
+            Socket::new(Domain::IPV4, Type::STREAM, None)?,
+            Ipv4Addr::UNSPECIFIED.into(),
+        ),
+    };
+    socket.set_reuse_address(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&SocketAddr::new(ip, port).into())?;
+    socket.listen(BACKLOG)?;
+    TcpListener::from_std(socket.into())
+}
+
 async fn handler() {}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use tokio::net::TcpStream;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn bind_ipv4_connection_returns_accepted() {
+        // Arrange
+        let listener = bind(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        // Act
+        let actual = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await;
+
+        // Assert
+        assert!(actual.is_ok());
+    }
+}
