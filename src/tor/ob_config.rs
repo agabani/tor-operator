@@ -1,5 +1,3 @@
-use crate::kubernetes::Annotation;
-
 use super::Hostname;
 
 /// The `ob_config` file, which tells tor which Onion Balance address it serves.
@@ -9,10 +7,6 @@ impl OBConfig {
     pub(crate) fn new(master_onion_address: &Hostname) -> Self {
         Self(format!("MasterOnionAddress {master_onion_address}"))
     }
-}
-
-impl Annotation for OBConfig {
-    const NAME: &'static str = "ob-config";
 }
 
 impl std::fmt::Display for OBConfig {

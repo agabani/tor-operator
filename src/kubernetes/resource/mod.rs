@@ -1,6 +1,6 @@
 //! What identifies a resource: its name, its owner, and the metadata the operator gives it.
 
-mod annotations;
+mod config_hash;
 mod constants;
 mod labels;
 mod name;
@@ -14,7 +14,7 @@ use std::fmt::Debug;
 
 use crate::{Error, Result};
 
-pub(crate) use annotations::{Annotation, Annotations};
+pub(crate) use config_hash::ConfigHash;
 pub(crate) use labels::Labels;
 pub(crate) use name::{ResourceName, ResourceNameBuf};
 pub(crate) use namespace::ResourceNamespace;
@@ -23,35 +23,36 @@ pub(crate) use owned_watcher_config::owned_watcher_config;
 pub(crate) use selector_labels::SelectorLabels;
 pub(crate) use uid::ResourceUid;
 
-use constants::{APP_KUBERNETES_IO_MANAGED_BY_KEY, APP_KUBERNETES_IO_MANAGED_BY_VALUE};
-
 /// Anything the operator reads or applies: its own kinds, and Kubernetes' such as a Deployment.
 pub(crate) trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
     type Spec: PartialEq + Debug;
 
-    /// Whether the operator may change this for `object`, which either owns it or adopts it: the
-    /// operator made it, but nothing controls it any more, as after restoring a backup.
+    /// Whether `object` owns this, by an owner reference with its uid, which only someone who can
+    /// change this could have set. Labels don't count, since anyone who can create this could set
+    /// them.
     fn belongs_to(&self, object: &impl KubernetesResource) -> Result<bool> {
         let uid = object.try_uid()?;
-        let owners = self.owner_references();
-
-        if owners.iter().any(|owner| owner.uid == uid.as_str()) {
-            return Ok(true);
-        }
-
-        let controlled = owners.iter().any(|owner| owner.controller == Some(true));
-        let managed = self
-            .labels()
-            .get(APP_KUBERNETES_IO_MANAGED_BY_KEY)
-            .is_some_and(|value| value == APP_KUBERNETES_IO_MANAGED_BY_VALUE);
-
-        Ok(managed && !controlled)
+        Ok(self
+            .owner_references()
+            .iter()
+            .any(|owner| owner.uid == uid.as_str()))
     }
 
     /// The name that objects made for this resource have, unless its spec names them.
     fn default_name(&self) -> ResourceName<'_> {
         self.try_name()
             .expect(".metadata.name is always set on a live resource")
+    }
+
+    /// The name that the Secret of this resource's configuration has, unless its spec names it. Not
+    /// the resource's own name, which the Secret of its `OnionKey` often has.
+    fn default_secret_name(&self) -> ResourceNameBuf {
+        format!(
+            "{}-{}",
+            self.default_name(),
+            Self::kind(&()).to_ascii_lowercase()
+        )
+        .into()
     }
 
     fn spec(&self) -> &Self::Spec;

@@ -1,12 +1,12 @@
 use std::{collections::BTreeMap, net::SocketAddr};
 
 use k8s_openapi::{
+    ByteString,
     api::{
         apps::v1::{Deployment, DeploymentSpec},
         autoscaling::v2::HorizontalPodAutoscaler,
         core::v1::{
-            ConfigMap, Container, PodSpec, PodTemplateSpec, Service, ServicePort, ServiceSpec,
-            Volume,
+            Container, PodSpec, PodTemplateSpec, Secret, Service, ServicePort, ServiceSpec, Volume,
         },
     },
     apimachinery::pkg::{apis::meta::v1::LabelSelector, util::intstr::IntOrString},
@@ -18,14 +18,14 @@ use crate::{
     Result,
     commands::internal::tor_run,
     kubernetes::{
-        Annotations, Labels, SelectorLabels, config_map_volume, drain, drain_grace_period_seconds,
-        empty_dir_volume,
+        ConfigHash, Labels, SelectorLabels, drain, drain_grace_period_seconds, empty_dir_volume,
         pod::layout::{
             CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
             RUN_TOR_MOUNT, RUN_TOR_VOLUME, TMP_DATA_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
             TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        secure_containers, tor_container, tor_metrics_container, vec_get_or_insert, volume_mount,
+        secret_volume, secure_containers, tor_container, tor_metrics_container, vec_get_or_insert,
+        volume_mount,
     },
     tor::{Torrc, TorrcTemplateError},
 };
@@ -78,35 +78,17 @@ pub(super) fn generate_torrc(
     torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
-pub(super) fn generate_config_map(
-    object: &TorProxy,
-    annotations: &Annotations,
-    labels: &Labels,
-    torrc: &Torrc,
-) -> ConfigMap {
-    ConfigMap {
-        metadata: ObjectMeta {
-            name: Some(object.config_map_name().into()),
-            annotations: Some(annotations.merged_with(object.config_map().annotations.as_ref())),
-            labels: Some(labels.merged_with(object.config_map().labels.as_ref())),
-            ..Default::default()
-        },
-        data: Some(BTreeMap::from([(TORRC_KEY.into(), torrc.to_string())])),
-        ..Default::default()
-    }
-}
-
 pub(super) fn generate_deployment(
     object: &TorProxy,
     config: &Config,
-    annotations: &Annotations,
+    config_hash: &ConfigHash,
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Deployment {
     Deployment {
         metadata: ObjectMeta {
             name: Some(object.deployment_name().into()),
-            annotations: Some(annotations.merged_with(object.deployment().annotations.as_ref())),
+            annotations: object.deployment().annotations.clone(),
             labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
             ..Default::default()
         },
@@ -120,7 +102,7 @@ pub(super) fn generate_deployment(
             template: PodTemplateSpec {
                 metadata: Some(ObjectMeta {
                     annotations: Some(
-                        annotations.merged_with(object.deployment().annotations.as_ref()),
+                        config_hash.annotations(object.deployment().annotations.as_ref()),
                     ),
                     labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
                     ..Default::default()
@@ -189,10 +171,10 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
 
 fn generate_deployment_volumes(object: &TorProxy) -> Vec<Volume> {
     let mut volumes = object.deployment().volumes.clone().unwrap_or_default();
-    config_map_volume(
+    secret_volume(
         &mut volumes,
         CONFIGS_VOLUME,
-        object.config_map_name().into(),
+        object.secret_name().into(),
         &[TORRC_KEY],
     );
     empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
@@ -203,7 +185,6 @@ fn generate_deployment_volumes(object: &TorProxy) -> Vec<Volume> {
 
 pub(super) fn generate_horizontal_pod_autoscaler(
     object: &TorProxy,
-    annotations: &Annotations,
     labels: &Labels,
 ) -> Option<HorizontalPodAutoscaler> {
     let autoscaler = object.spec.horizontal_pod_autoscaler.as_ref()?;
@@ -212,7 +193,7 @@ pub(super) fn generate_horizontal_pod_autoscaler(
     Some(HorizontalPodAutoscaler {
         metadata: ObjectMeta {
             name: Some(object.horizontal_pod_autoscaler_name().into()),
-            annotations: Some(annotations.merged_with(settings.annotations.as_ref())),
+            annotations: settings.annotations.clone(),
             labels: Some(labels.merged_with(settings.labels.as_ref())),
             ..Default::default()
         },
@@ -221,16 +202,31 @@ pub(super) fn generate_horizontal_pod_autoscaler(
     })
 }
 
+pub(super) fn generate_secret(object: &TorProxy, labels: &Labels, torrc: &Torrc) -> Secret {
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(object.secret_name().into()),
+            annotations: object.secret().annotations.clone(),
+            labels: Some(labels.merged_with(object.secret().labels.as_ref())),
+            ..Default::default()
+        },
+        data: Some(BTreeMap::from([(
+            TORRC_KEY.into(),
+            ByteString(torrc.to_string().into()),
+        )])),
+        ..Default::default()
+    }
+}
+
 pub(super) fn generate_service(
     object: &TorProxy,
-    annotations: &Annotations,
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Service {
     Service {
         metadata: ObjectMeta {
             name: Some(object.service_name().into()),
-            annotations: Some(annotations.merged_with(object.service_annotations())),
+            annotations: object.service_annotations().cloned(),
             labels: Some(labels.merged_with(object.service_labels())),
             ..Default::default()
         },
@@ -369,7 +365,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         );
@@ -402,7 +398,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         );
@@ -442,9 +438,8 @@ mod tests {
             },
             ..Default::default()
         };
-        let config_map = generate_config_map(
+        let config_secret = generate_secret(
             object,
-            &Annotations::default(),
             &Labels::default(),
             &generate_torrc(object, &config()).unwrap(),
         );
@@ -453,7 +448,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         );
@@ -461,8 +456,7 @@ mod tests {
         // Assert
         assert_pod_consistent(
             actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
-            &[&config_map],
-            &[],
+            &[&config_secret],
         );
     }
 
@@ -483,7 +477,7 @@ mod tests {
         let actual = generate_deployment(
             &object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         );
@@ -514,12 +508,7 @@ mod tests {
         };
 
         // Act
-        let actual = generate_horizontal_pod_autoscaler(
-            &object,
-            &Annotations::default(),
-            &Labels::default(),
-        )
-        .unwrap();
+        let actual = generate_horizontal_pod_autoscaler(&object, &Labels::default()).unwrap();
 
         // Assert
         assert_eq!(
@@ -561,13 +550,9 @@ mod tests {
         };
 
         // Act
-        let actual = generate_horizontal_pod_autoscaler(
-            &object,
-            &Annotations::default(),
-            &Labels::default(),
-        )
-        .unwrap()
-        .metadata;
+        let actual = generate_horizontal_pod_autoscaler(&object, &Labels::default())
+            .unwrap()
+            .metadata;
 
         // Assert
         assert_eq!(actual.annotations, Some(user));
@@ -596,7 +581,6 @@ mod tests {
         // Act
         let actual = generate_service(
             &object,
-            &Annotations::default(),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         );
@@ -646,7 +630,7 @@ mod tests {
         let deployment = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         );
@@ -660,7 +644,6 @@ mod tests {
         // Act
         let actual = generate_service(
             object,
-            &Annotations::default(),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
         )

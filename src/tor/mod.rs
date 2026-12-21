@@ -6,6 +6,7 @@ mod hidden_service_public_key;
 mod hidden_service_secret_key;
 mod hostname;
 mod key_file;
+mod key_id;
 mod metrics;
 mod ob_config;
 mod onionbalance_status;
@@ -21,6 +22,7 @@ pub(crate) use hidden_service_files::{
 pub(crate) use hidden_service_public_key::HiddenServicePublicKey;
 pub(crate) use hidden_service_secret_key::HiddenServiceSecretKey;
 pub(crate) use hostname::{Hostname, contains_onion_address};
+pub(crate) use key_id::KeyId;
 pub(crate) use metrics::{Metric, MetricKind, parse_metrics};
 pub(crate) use ob_config::OBConfig;
 pub(crate) use onionbalance_status::parse_onionbalance_status;
@@ -79,6 +81,28 @@ mod tests {
 
         // Assert
         assert_eq!(actual, Hostname::try_from(&fixture(HOSTNAME_FILE)).unwrap());
+    }
+
+    #[test]
+    fn key_id_from_another_key_returns_another_id() {
+        // Act
+        let actual = KeyId::from(&ExpandedSecretKey::generate());
+
+        // Assert
+        assert_ne!(actual, KeyId::from(&secret_key()));
+    }
+
+    /// A new value rolls every pod that has an onion address, so it mustn't change by accident.
+    #[test]
+    fn key_id_from_secret_key_returns_the_same_id_as_before() {
+        // Act
+        let actual = KeyId::from(&secret_key());
+
+        // Assert
+        assert_eq!(
+            serde_json::to_value(&actual).unwrap(),
+            "7aaa16b03bb685312cddfb528855e87f73cc759e22f6dde4f88e41850ecd8683"
+        );
     }
 
     #[test]

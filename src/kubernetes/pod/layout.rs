@@ -2,7 +2,7 @@
 //! generated configuration and the containers' commands all read these, so
 //! they can't disagree.
 
-/// Where the `ConfigMap`'s files are mounted.
+/// Where the files of the configuration's Secret are mounted.
 pub(crate) const CONFIGS_MOUNT: &str = "/etc/configs";
 
 /// Where the `OnionKey`'s Secret is mounted.
@@ -40,13 +40,13 @@ pub(crate) const COOKIE_AUTH_FILE: &str = "/run/tor/control/cookie";
 /// and tor's metrics can't use a Unix socket.
 pub(crate) const METRICS_ADDRESS: &str = "127.0.0.1:9035";
 
-/// The `ConfigMap` key of the Onion Balance configuration.
+/// The configuration Secret's key of the Onion Balance configuration.
 pub(crate) const CONFIG_YAML_KEY: &str = "config.yaml";
 
-/// The `ConfigMap` key of the `OnionBalance` instance configuration.
+/// The configuration Secret's key of the `OnionBalance` instance configuration.
 pub(crate) const OB_CONFIG_KEY: &str = "ob_config";
 
-/// The `ConfigMap` key of the torrc template.
+/// The configuration Secret's key of the torrc template.
 pub(crate) const TORRC_KEY: &str = "torrc";
 
 /// tor's `DataDirectory`, in `TOR_TMP_DIR`.
@@ -73,10 +73,14 @@ pub(crate) const TOR_METRICS_CONTAINER: &str = "tor-metrics";
 /// The init container that copies the operator's binary into [`TOR_OPERATOR_VOLUME`].
 pub(crate) const TOR_OPERATOR_CONTAINER: &str = "tor-operator";
 
-/// The volume of an `OnionService`'s or `TorProxy`'s `ConfigMap`, at [`CONFIGS_MOUNT`].
+/// The volume of an `OnionService`'s or `TorProxy`'s configuration Secret, at [`CONFIGS_MOUNT`].
 pub(crate) const CONFIGS_VOLUME: &str = "etc-configs";
 
-/// The volume of an `OnionBalance`'s `ConfigMap` for Onion Balance, at [`CONFIGS_MOUNT`].
+/// The volume in memory that holds the `tor` container's [`TMP_HIDDEN_SERVICE_DIR`], with the
+/// onion service's keys, mounted at the directory above it.
+pub(crate) const HIDDEN_SERVICE_VOLUME: &str = "var-lib-tor";
+
+/// The volume of an `OnionBalance`'s configuration Secret for Onion Balance, at [`CONFIGS_MOUNT`].
 pub(crate) const ONIONBALANCE_CONFIGS_VOLUME: &str = "etc-configs-onionbalance";
 
 /// The volume tor's control socket and cookie are shared through, at [`RUN_TOR_MOUNT`].
@@ -91,7 +95,7 @@ pub(crate) const ONIONBALANCE_TMP_VOLUME: &str = "tmp-onionbalance";
 /// The volume of the `OnionKey`'s Secret, at [`SECRETS_MOUNT`].
 pub(crate) const SECRETS_VOLUME: &str = "etc-secrets";
 
-/// The volume of an `OnionBalance`'s `ConfigMap` for tor, at [`CONFIGS_MOUNT`].
+/// The volume of an `OnionBalance`'s configuration Secret for tor, at [`CONFIGS_MOUNT`].
 pub(crate) const TOR_CONFIGS_VOLUME: &str = "etc-configs-tor";
 
 /// The volume the operator's binary is copied to, at [`TOR_OPERATOR_MOUNT`].
@@ -99,6 +103,9 @@ pub(crate) const TOR_OPERATOR_VOLUME: &str = "opt-tor-operator";
 
 /// The volume the `tor` container writes to, at its `TOR_TMP_DIR`.
 pub(crate) const TOR_TMP_VOLUME: &str = "tmp-tor";
+
+/// The `sizeLimit` of [`HIDDEN_SERVICE_VOLUME`], which holds a few small files.
+pub(crate) const HIDDEN_SERVICE_SIZE_LIMIT: &str = "1Mi";
 
 /// The `sizeLimit` of [`TOR_TMP_VOLUME`]: tor's data directory settles around 10 MB and briefly
 /// doubles when tor rewrites its caches.

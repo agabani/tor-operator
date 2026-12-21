@@ -1,10 +1,11 @@
 use k8s_openapi::api::{
     apps::v1::Deployment,
     autoscaling::v2::HorizontalPodAutoscaler,
-    core::v1::{ConfigMap, Service},
+    core::v1::{Secret, Service},
 };
 use kube::{
     Client,
+    core::PartialObjectMeta,
     runtime::{Controller, watcher::Config as WatcherConfig},
 };
 
@@ -31,8 +32,11 @@ pub(crate) async fn run_controller(
             scope.api::<HorizontalPodAutoscaler>(&client),
             owned_watcher_config(),
         )
-        .owns(scope.api::<ConfigMap>(&client), owned_watcher_config())
         .owns(scope.api::<Deployment>(&client), owned_watcher_config())
+        .owns(
+            scope.api::<PartialObjectMeta<Secret>>(&client),
+            owned_watcher_config(),
+        )
         .owns(scope.api::<Service>(&client), owned_watcher_config());
 
     run(

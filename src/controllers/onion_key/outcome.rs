@@ -5,7 +5,7 @@ use crate::{
 };
 
 /// What a referenced `OnionKey` means for the resource that uses it: the key
-/// when it is ready, otherwise the problem.
+/// when it is ready and has a key id, otherwise the problem.
 pub(crate) fn onion_key_outcome(
     name: ResourceName<'_>,
     onion_key: Option<OnionKey>,
@@ -17,7 +17,9 @@ pub(crate) fn onion_key_outcome(
         ));
     };
     match onion_key.readiness() {
-        Readiness::NotObserved => Err(Problem::new(
+        Readiness::Ready if onion_key.key_id().is_some() => Ok(onion_key),
+        // Ready, as an older operator left it, until this one adds the key id.
+        Readiness::NotObserved | Readiness::Ready => Err(Problem::new(
             Reason::OnionKeyPending,
             format!("OnionKey \"{name}\" has not observed the latest change yet."),
         )),
@@ -29,7 +31,6 @@ pub(crate) fn onion_key_outcome(
             Reason::OnionKeyPending,
             format!("OnionKey \"{name}\" is progressing: {message}"),
         )),
-        Readiness::Ready => Ok(onion_key),
         Readiness::Stalled(message) => Err(Problem::new(
             Reason::OnionKeyStalled,
             format!("OnionKey \"{name}\" is stalled: {message}"),
@@ -43,7 +44,11 @@ mod tests {
     use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::{controllers::onion_key::OnionKeyStatus, kubernetes::condition};
+    use crate::{
+        controllers::onion_key::OnionKeyStatus,
+        kubernetes::condition,
+        tor::{ExpandedSecretKey, KeyId},
+    };
 
     fn onion_key(conditions: Vec<Condition>) -> OnionKey {
         OnionKey {
@@ -53,6 +58,7 @@ mod tests {
             },
             status: Some(OnionKeyStatus {
                 conditions,
+                key_id: Some(KeyId::from(&ExpandedSecretKey::generate())),
                 observed_generation: Some(1),
                 ..Default::default()
             }),
@@ -113,7 +119,7 @@ mod tests {
             "Ready",
             "True",
             "Ready",
-            "Secret \"web-key\" holds a valid key for example.onion.",
+            "Secret \"web-key\" holds a valid key.",
         )]);
 
         // Act
@@ -142,6 +148,32 @@ mod tests {
             Err(Problem::new(
                 Reason::OnionKeyPending,
                 "OnionKey \"web-key\" is progressing: Working on it.",
+            ))
+        );
+    }
+
+    #[test]
+    fn onion_key_outcome_ready_without_key_id_returns_onion_key_pending() {
+        // Arrange
+        let mut onion_key = onion_key(vec![condition(
+            "Ready",
+            "True",
+            "Ready",
+            "Secret \"web-key\" holds a valid key for example.onion.",
+        )]);
+        if let Some(status) = &mut onion_key.status {
+            status.key_id = None;
+        }
+
+        // Act
+        let actual = onion_key_outcome(ResourceName::new("web-key"), Some(onion_key));
+
+        // Assert
+        assert_eq!(
+            actual,
+            Err(Problem::new(
+                Reason::OnionKeyPending,
+                "OnionKey \"web-key\" has not observed the latest change yet.",
             ))
         );
     }

@@ -82,6 +82,7 @@ mod tests {
                 auto_generated: false,
                 conditions: vec![],
                 hostname: None,
+                key_id: None,
                 observed_generation: Some(1),
             }),
         };

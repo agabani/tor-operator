@@ -35,6 +35,6 @@ env:
 
 `RUST_LOG` takes a level, such as `debug`, or a level per module, such as `info,tor_operator=debug`, in [this syntax](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#example-syntax). The Kubernetes client's own logs are off, because they can hold whole responses with your keys in them. To turn them on, name the client: `info,kube_client=debug,kube_runtime=debug`.
 
-## Tor
+## Tor and Onion Balance
 
-Tor's own logs are in each resource's pods: `kubectl logs deployment/<name> -c tor`.
+Their own logs are in each resource's pods: `kubectl logs deployment/<name> -c tor`, or `-c onionbalance`. Neither shows onion addresses: tor's `SafeLogging` replaces them by default, and the Onion Balance image replaces them with `[scrubbed]`.

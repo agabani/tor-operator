@@ -3,23 +3,19 @@
 
 use std::{collections::BTreeSet, path::Path};
 
-use k8s_openapi::api::core::v1::{ConfigMap, Container, PodSpec, Secret, Volume};
+use k8s_openapi::api::core::v1::{Container, PodSpec, Secret, Volume};
 
 use super::layout::TOR_TMP_DIR_ENV;
 
 /// Panics, naming the mismatch, unless every volume the pod mounts exists, every
-/// key it projects from `config_maps` or `secrets` exists, and every absolute
+/// key it projects from `secrets` exists, and every absolute
 /// path a container is given is in one of its mounts and, in a projected
 /// volume, names a projected file. Every `emptyDir` must have a `sizeLimit`. A container with a read-only root must have
 /// a writable volume at each path it writes to.
-pub(crate) fn assert_pod_consistent(
-    pod: &PodSpec,
-    config_maps: &[&ConfigMap],
-    secrets: &[&Secret],
-) {
+pub(crate) fn assert_pod_consistent(pod: &PodSpec, secrets: &[&Secret]) {
     let volumes = pod.volumes.as_deref().unwrap_or_default();
     for volume in volumes {
-        assert_volume_keys_exist(volume, config_maps, secrets);
+        assert_volume_keys_exist(volume, secrets);
         assert!(
             volume
                 .empty_dir
@@ -146,29 +142,7 @@ fn assert_path_mounted(container: &Container, volumes: &[Volume], path: &str) {
     );
 }
 
-fn assert_volume_keys_exist(volume: &Volume, config_maps: &[&ConfigMap], secrets: &[&Secret]) {
-    if let Some(source) = &volume.config_map {
-        let config_map = config_maps
-            .iter()
-            .find(|config_map| config_map.metadata.name.as_deref() == Some(source.name.as_str()))
-            .unwrap_or_else(|| {
-                panic!(
-                    "volume {:?} mounts ConfigMap {:?}, which wasn't generated",
-                    volume.name, source.name
-                )
-            });
-        let data = config_map.data.as_ref();
-        for item in source.items.iter().flatten() {
-            assert!(
-                data.is_some_and(|data| data.contains_key(&item.key)),
-                "volume {:?} projects key {:?}, which ConfigMap {:?} doesn't have",
-                volume.name,
-                item.key,
-                source.name,
-            );
-        }
-    }
-
+fn assert_volume_keys_exist(volume: &Volume, secrets: &[&Secret]) {
     if let Some(source) = &volume.secret {
         let secret = secrets
             .iter()
@@ -247,13 +221,9 @@ fn written_paths(container: &Container) -> impl Iterator<Item = &str> {
     tmp_dir.chain(control_dir)
 }
 
-/// The files a `ConfigMap` or Secret volume projects, or `None` for any other volume.
+/// The files a Secret volume projects, or `None` for any other volume.
 fn projected_paths(volume: &Volume) -> Option<BTreeSet<&str>> {
-    let items = volume
-        .config_map
-        .as_ref()
-        .map(|source| &source.items)
-        .or_else(|| volume.secret.as_ref().map(|source| &source.items))?;
+    let items = &volume.secret.as_ref()?.items;
     Some(
         items
             .iter()

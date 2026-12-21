@@ -43,30 +43,6 @@ spec:
           spec:
             description: The desired state of the `OnionBalance`.
             properties:
-              configMap:
-                description: The `ConfigMap` that the operator creates.
-                nullable: true
-                properties:
-                  annotations:
-                    additionalProperties:
-                      type: string
-                    description: "Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>"
-                    nullable: true
-                    type: object
-                  labels:
-                    additionalProperties:
-                      type: string
-                    description: "Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>"
-                    nullable: true
-                    type: object
-                  name:
-                    description: |-
-                      Its name.
-
-                      Default: the name of the `OnionBalance`
-                    nullable: true
-                    type: string
-                type: object
               deployment:
                 description: The Deployment that the operator creates.
                 nullable: true
@@ -5205,6 +5181,32 @@ spec:
                   type: object
                 maxItems: 10
                 type: array
+              secret:
+                description: >-
+                  The Secret that the operator creates for tor's and Onion Balance's
+                  configuration.
+                nullable: true
+                properties:
+                  annotations:
+                    additionalProperties:
+                      type: string
+                    description: "Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>"
+                    nullable: true
+                    type: object
+                  labels:
+                    additionalProperties:
+                      type: string
+                    description: "Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>"
+                    nullable: true
+                    type: object
+                  name:
+                    description: |-
+                      Its name.
+
+                      Default: the name of the `OnionBalance`, then `-onionbalance`
+                    nullable: true
+                    type: string
+                type: object
               torrc:
                 description: Your own tor options.
                 nullable: true

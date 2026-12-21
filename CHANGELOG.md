@@ -11,6 +11,8 @@
 - **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`.
 - **OnionKey reasons:** `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` are now `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`.
 - **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.
+- **Configuration in a Secret:** the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as `web-onionservice`, instead of a ConfigMap, because a torrc template can hold credentials. `spec.configMap` is now `spec.secret`.
+- **Torrc templates:** the `tor` container replaces only `${NAME}` with an environment variable, not `$NAME`.
 - **At most 10 OnionServices per address:** tor clients reject an address with more.
 - **Private registries:** every tor pod now also pulls the operator's image, so set `imagePullSecrets` on its resource.
 - **Probes:** a pod is ready once tor has bootstrapped. A `livenessProbe` or `readinessProbe` you set on the `tor` container is now used, not ignored.
@@ -39,6 +41,7 @@
 - `spec.metrics`, to send tor's own metrics, and those of Onion Balance, to an OpenTelemetry collector. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
+- `status.keyId` on OnionKey, which changes with the key without revealing it.
 - `progressDeadlineSeconds` in `spec.deployment`.
 - `tests` Helm values, to place, size and time `helm test`, which no longer pulls images from Docker Hub.
 - Signed attestations, to [verify](https://agabani.github.io/tor-operator/docs/installation/container_images.html#verifying-an-image) where the images and CLI binaries were built, and what the images contain.
@@ -52,6 +55,9 @@
 - `status.hostname` keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)
 - `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)
 - The pods' `emptyDir` volumes have a size limit, which `spec.deployment.volumes` can change.
+- Onion service keys stay in memory, never on a node's disk, and an OnionBalance pod's `tor` container no longer has the key.
+- Pods restart when their configuration or key changes, and carry one `tor.agabani.co.uk/config-hash` annotation, which reveals neither, instead of one per file on the pod, its Deployment and its ConfigMap.
+- An OnionKey's `Ready` message and events no longer name its onion address.
 - Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.
 - Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
@@ -64,6 +70,8 @@
 - Resources no longer being managed, until the operator restarts, after the Kubernetes API never answered a request.
 - Changes going unnoticed for minutes after an outage of the Kubernetes API.
 - `onionbalance` restarting until tor is connected.
+- Onion Balance logging onion addresses.
+- A resource's pods joining another resource's through a `tor.agabani.co.uk/part-of` label set on it.
 - Deleting a resource being logged, and counted in the metrics, as a failed reconcile.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.
 - `onion-key generate` writing a secret key that other users can read.

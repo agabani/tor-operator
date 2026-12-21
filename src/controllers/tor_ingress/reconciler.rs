@@ -23,15 +23,14 @@ use crate::{
         onion_service::OnionService,
     },
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
-        Problem, ReadyEvent, log_read_failure, publish_event,
+        Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object, Problem,
+        ReadyEvent, log_read_failure, publish_event,
     },
 };
 
 pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Result<Action> {
     let namespace = object.try_namespace()?;
 
-    let annotations = Annotations::new();
     let labels = object.try_labels()?;
 
     let applied: Result<_, Failure> = async {
@@ -46,8 +45,7 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             reconcile_onion_balance_onion_key(&ctx.api(namespace), &object).await?;
 
         let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
-            reconcile_onion_service_onion_keys(&ctx.api(namespace), &object, &annotations, &labels)
-                .await?;
+            reconcile_onion_service_onion_keys(&ctx.api(namespace), &object, &labels).await?;
 
         let (onion_balance, onion_services) = if let Ok(onion_balance_onion_key) =
             &onion_balance_onion_key
@@ -56,7 +54,6 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             let onion_services = reconcile_onion_services(
                 &ctx.api(namespace),
                 &object,
-                &annotations,
                 &labels,
                 onion_balance_onion_key,
             )
@@ -73,19 +70,12 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
             let onion_balance = reconcile_onion_balance(
                 &ctx.api(namespace),
                 &object,
-                &annotations,
                 &labels,
                 onion_service_onion_keys,
             )
             .await?;
 
-            reconcile_horizontal_pod_autoscaler(
-                &ctx.api(namespace),
-                &object,
-                &annotations,
-                &labels,
-            )
-            .await?;
+            reconcile_horizontal_pod_autoscaler(&ctx.api(namespace), &object, &labels).await?;
 
             (onion_balance, onion_services)
         } else {
@@ -143,12 +133,11 @@ async fn reconcile_onion_balance_onion_key(
 async fn reconcile_onion_service_onion_keys(
     api: &Api<OnionKey>,
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
 ) -> Result<(Result<Vec<OnionKey>, Problem>, Vec<OnionKey>), Failure> {
     let failed = |error| Failure::for_all("OnionKeys", error);
     let onion_keys = (0..object.onion_service_replicas())
-        .map(|instance| generate_onion_service_onion_key(object, annotations, labels, instance))
+        .map(|instance| generate_onion_service_onion_key(object, labels, instance))
         .collect();
     let (onion_keys, deprecated) = api.update(object, onion_keys).await.map_err(failed)?;
 
@@ -171,21 +160,12 @@ async fn reconcile_deprecated_onion_service_onion_keys(
 async fn reconcile_onion_services(
     api: &Api<OnionService>,
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
     onion_balance_onion_key: &OnionKey,
 ) -> Result<Vec<OnionService>, Failure> {
     let failed = |error| Failure::for_all("OnionServices", error);
     let onion_services = (0..object.onion_service_replicas())
-        .map(|instance| {
-            generate_onion_service(
-                object,
-                annotations,
-                labels,
-                onion_balance_onion_key,
-                instance,
-            )
-        })
+        .map(|instance| generate_onion_service(object, labels, onion_balance_onion_key, instance))
         .collect::<Result<_>>()
         .map_err(failed)?;
     api.sync(object, onion_services).await.map_err(failed)
@@ -194,14 +174,12 @@ async fn reconcile_onion_services(
 async fn reconcile_onion_balance(
     api: &Api<OnionBalance>,
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
     onion_service_onion_keys: &[OnionKey],
 ) -> Result<Option<OnionBalance>, Failure> {
     let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
     let onion_balance =
-        generate_onion_balance(object, annotations, labels, onion_service_onion_keys)
-            .map_err(failed)?;
+        generate_onion_balance(object, labels, onion_service_onion_keys).map_err(failed)?;
     let mut onion_balances = api
         .sync(object, vec![onion_balance])
         .await
@@ -212,7 +190,6 @@ async fn reconcile_onion_balance(
 async fn reconcile_horizontal_pod_autoscaler(
     api: &Api<HorizontalPodAutoscaler>,
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
 ) -> Result<(), Failure> {
     let failed = |error| {
@@ -222,7 +199,7 @@ async fn reconcile_horizontal_pod_autoscaler(
             error,
         )
     };
-    let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, annotations, labels);
+    let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, labels);
     api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
         .await
         .map_err(failed)?;
@@ -379,7 +356,7 @@ mod tests {
             .concurrent(count, |requests| {
                 (0..replicas)
             .map(|instance| {
-                requests.echo_with_status(&apply(ONION_KEYS, instance), ready_status(json!({ "autoGenerated": true, "hostname": format!("instance-{instance}.onion") })))
+                requests.echo_with_status(&apply(ONION_KEYS, instance), ready_status(json!({ "autoGenerated": true, "hostname": format!("instance-{instance}.onion"), "keyId": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" })))
             })
             .collect::<Vec<_>>()
             })
@@ -421,8 +398,8 @@ mod tests {
         api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
         Children {
             onion_balance,
-            onion_keys,
-            onion_services,
+            onion_keys: with_uids(onion_keys),
+            onion_services: with_uids(onion_services),
         }
     }
 
@@ -437,7 +414,11 @@ mod tests {
             "kind": "OnionKey",
             "metadata": { "generation": 1, "name": "shop-balance", "namespace": "shop" },
             "spec": { "autoGenerate": true, "secret": { "name": "shop-balance" } },
-            "status": ready_status(json!({ "autoGenerated": true, "hostname": "balance.onion" })),
+            "status": ready_status(json!({
+                "autoGenerated": true,
+                "hostname": "balance.onion",
+                "keyId": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            })),
         })
     }
 
@@ -483,6 +464,18 @@ mod tests {
             },
             status: None,
         })
+    }
+
+    /// Gives each object a uid of its own, as the API server does when it creates them.
+    fn with_uids(objects: Vec<Value>) -> Vec<Value> {
+        objects
+            .into_iter()
+            .enumerate()
+            .map(|(index, mut object)| {
+                object["metadata"]["uid"] = json!(format!("00000000-0000-4000-8000-{index:012}"));
+                object
+            })
+            .collect()
     }
 
     #[tokio::test]
@@ -576,7 +569,7 @@ mod tests {
                     .concurrent(2, |requests| {
                         (0..2)
                             .map(|instance| {
-                                requests.echo_with_status(&apply(ONION_KEYS, instance), ready_status(json!({ "autoGenerated": true, "hostname": format!("instance-{instance}.onion") })))
+                                requests.echo_with_status(&apply(ONION_KEYS, instance), ready_status(json!({ "autoGenerated": true, "hostname": format!("instance-{instance}.onion"), "keyId": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" })))
                             })
                             .collect::<Vec<_>>()
                     })

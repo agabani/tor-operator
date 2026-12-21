@@ -7,15 +7,15 @@ use std::{
 use clap::Args;
 
 use super::{
-    container_setup::{copy_files, env_var, private_dir, private_dir_if_missing, substitute_file},
+    container_setup::{env_var, private_dir_if_missing, substitute_file},
     tor_check::{TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort},
     tor_wait,
 };
 use crate::{
     commands::shutdown_signal::shutdown_signal,
     kubernetes::pod::layout::{
-        CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, SECRETS_MOUNT, TMP_HIDDEN_SERVICE_DIR,
-        TMP_ONIONBALANCE_CONFIG, TOR_CONTROL_PORT_ENV, TOR_TMP_DIR_ENV,
+        CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, TMP_ONIONBALANCE_CONFIG,
+        TOR_CONTROL_PORT_ENV, TOR_TMP_DIR_ENV,
     },
 };
 
@@ -28,10 +28,6 @@ pub struct OnionbalanceRunArgs {
     /// tor's control socket, which Onion Balance controls tor through
     #[arg(long)]
     pub control_socket: PathBuf,
-
-    /// Directory of the onion service's key files, copied to `TOR_TMP_DIR`
-    #[arg(long)]
-    pub hidden_service: PathBuf,
 
     /// Tor's control port, as HOST:PORT or unix:PATH, waited on until tor has enough directory information
     #[arg(long, env = TOR_CONTROL_PORT_ENV)]
@@ -52,8 +48,6 @@ pub(crate) fn container_args() -> Vec<String> {
         &format!("{CONFIGS_MOUNT}/{CONFIG_YAML_KEY}"),
         "--control-socket",
         CONTROL_SOCKET,
-        "--hidden-service",
-        SECRETS_MOUNT,
     ]
     .map(str::to_string)
     .to_vec()
@@ -102,9 +96,6 @@ async fn prepare(
     lookup: impl Fn(&str) -> Option<String>,
 ) -> io::Result<PathBuf> {
     let tmp_dir = private_dir_if_missing(&args.tor_tmp_dir).await?;
-    let hidden_service = private_dir(&tmp_dir.join(TMP_HIDDEN_SERVICE_DIR)).await?;
-    copy_files(&args.hidden_service, &hidden_service).await?;
-
     let config = tmp_dir.join(TMP_ONIONBALANCE_CONFIG);
     substitute_file(&args.config, &config, lookup).await?;
     Ok(config)
@@ -148,7 +139,6 @@ mod tests {
             OnionbalanceRunArgs {
                 config: "/etc/configs/config.yaml".into(),
                 control_socket: "/run/tor/control/socket".into(),
-                hidden_service: "/etc/secrets".into(),
                 tor_control_port: TorCheckArgsTorControlPort::Unix(
                     "/run/tor/control/socket".into()
                 ),
@@ -158,21 +148,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prepare_config_returns_substituted_with_keys() {
+    async fn prepare_config_returns_substituted() {
         // Arrange
         let dir = TempDir::new("onionbalance-run-prepare");
-        fs::create_dir_all(dir.0.join("secrets")).unwrap();
-        fs::write(dir.0.join("secrets/hs_ed25519_secret_key"), "SEC").unwrap();
         fs::write(
             dir.0.join("config.yaml"),
-            "key: ${TOR_TMP_DIR}/var/lib/tor/hidden_service/hs_ed25519_secret_key",
+            "status-socket-location: ${TOR_TMP_DIR}/s",
         )
         .unwrap();
         let tmp_dir = dir.0.join("tmp");
         let args = OnionbalanceRunArgs {
             config: dir.0.join("config.yaml"),
             control_socket: "/run/tor/control/socket".into(),
-            hidden_service: dir.0.join("secrets"),
             tor_control_port: TorCheckArgsTorControlPort::Unix("/run/tor/control/socket".into()),
             tor_tmp_dir: tmp_dir.clone(),
         };
@@ -188,12 +175,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(&actual).unwrap(),
-            "key: /tmp/tor/var/lib/tor/hidden_service/hs_ed25519_secret_key"
-        );
-        assert_eq!(
-            fs::read_to_string(tmp_dir.join("var/lib/tor/hidden_service/hs_ed25519_secret_key"))
-                .unwrap(),
-            "SEC"
+            "status-socket-location: /tmp/tor/s"
         );
     }
 
@@ -201,12 +183,10 @@ mod tests {
     async fn run_until_told_to_stop_returns_nothing_to_start() {
         // Arrange
         let dir = TempDir::new("onionbalance-run-stop");
-        fs::create_dir_all(dir.0.join("secrets")).unwrap();
         fs::write(dir.0.join("config.yaml"), "").unwrap();
         let args = OnionbalanceRunArgs {
             config: dir.0.join("config.yaml"),
             control_socket: "/run/tor/control/socket".into(),
-            hidden_service: dir.0.join("secrets"),
             tor_control_port: TorCheckArgsTorControlPort::Unix(dir.0.join("socket")),
             tor_tmp_dir: dir.0.join("tmp"),
         };

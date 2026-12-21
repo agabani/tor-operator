@@ -31,10 +31,39 @@ RUN sed -i \
     onionbalance/hs_v3/params.py && \
     grep -qx 'INITIAL_CALLBACK_DELAY = 30' onionbalance/hs_v3/params.py && \
     grep -qx 'FETCH_DESCRIPTOR_FREQUENCY = 60' onionbalance/hs_v3/params.py && \
-    grep -qx 'PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = 30' onionbalance/hs_v3/params.py && \
-    git diff > /sources/onionbalance-${ONIONBALANCE_VERSION}-timings.patch
+    grep -qx 'PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = 30' onionbalance/hs_v3/params.py
 
-RUN /venv/bin/pip install --disable-pip-version-check .
+# Keep onion addresses out of every log line, as tor does, and what anyone who guesses one could
+# compute from it: its blinded keys and their hashes, as hex or base64, and the relays and
+# positions in the hash ring that its descriptors go to.
+RUN grep -qx 'import logging' onionbalance/common/log.py && \
+    cat >> onionbalance/common/log.py <<'EOF'
+
+
+import re
+
+_SCRUBBED = re.compile(
+    r"[a-z2-7]{56,}(?:\.onion)?|\b[0-9a-f]{64,}\b|\b[0-9a-f]{40}\b|[a-z0-9+/]{43}="
+    r"|(?<=position )\d+",
+    re.IGNORECASE,
+)
+_format = logging.Formatter.format
+
+
+def _format_scrubbed(self, record):
+    return _SCRUBBED.sub("[scrubbed]", _format(self, record))
+
+
+logging.Formatter.format = _format_scrubbed
+EOF
+
+RUN git diff > /sources/onionbalance-${ONIONBALANCE_VERSION}.patch
+
+RUN /venv/bin/pip install --disable-pip-version-check . && \
+    /venv/bin/python -c 'import logging, onionbalance.common.log; \
+    message = "a" * 56 + ".onion " + "0f" * 32 + " " + "0F" * 20 + " b\x27" + "A+/9" * 10 + "Ab0=\x27 position 3957"; \
+    record = logging.makeLogRecord({"msg": message}); \
+    assert logging.Formatter().format(record) == "[scrubbed] [scrubbed] [scrubbed] b\x27[scrubbed]\x27 position [scrubbed]"'
 
 FROM scratch AS rootfs
 

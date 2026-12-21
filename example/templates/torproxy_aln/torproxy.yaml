@@ -3,14 +3,6 @@ kind: TorProxy
 metadata:
   name: tor-proxy-example-aln
 spec:
-  configMap:
-    annotations:
-      key-a-1: value-a-1
-      key-a-2: value-a-2
-    labels:
-      key-l-1: value-l-1
-      key-l-2: value-l-2
-    name: tor-proxy-example-aln-1
   deployment:
     annotations:
       key-a-3: value-a-3
@@ -34,6 +26,14 @@ spec:
     maxReplicas: 4
     minReplicas: 2
     name: tor-proxy-example-aln-3
+  secret:
+    annotations:
+      key-a-1: value-a-1
+      key-a-2: value-a-2
+    labels:
+      key-l-1: value-l-1
+      key-l-2: value-l-2
+    name: tor-proxy-example-aln-1
   service:
     annotations:
       key-a-7: value-a-7
