@@ -58,7 +58,8 @@ fn onion_services_referencing(
         .iter()
         .filter(|onion_service| {
             onion_service.namespace() == onion_key.namespace()
-                && Some(&onion_service.spec.onion_key.name) == onion_key.metadata.name.as_ref()
+                && Some(onion_service.spec.onion_key.name.as_str())
+                    == onion_key.metadata.name.as_deref()
         })
         .map(|onion_service| ObjectRef::from_obj(onion_service.as_ref()))
         .collect()

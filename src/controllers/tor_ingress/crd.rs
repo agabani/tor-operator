@@ -8,10 +8,21 @@ use serde::{Deserialize, Serialize};
 use crate::{
     controllers::onion_balance::MAX_ONION_SERVICES,
     kubernetes::{
-        DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource, MetricsSettings,
-        Object, ResourceName, ResourceNameBuf, SecretSettings, TorrcSettings,
+        DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource, MIN_REPLICAS_RULE,
+        MetricsSettings, NAME_MAX_LENGTH, Object, RESOURCE_NAME_MAX_LENGTH, ResourceName,
+        ResourceNameBuf, SecretSettings, TorrcSettings, resource_name_rule,
     },
 };
+
+/// The most characters that a prefix's name adds: a `-` and the number of the last instance.
+const INSTANCE_SUFFIX_MAX_LENGTH: u32 = 1 + (MAX_ONION_SERVICES - 1).ilog10() + 1;
+
+/// The longest prefix of names of most kinds.
+const NAME_PREFIX_MAX_LENGTH: u32 = NAME_MAX_LENGTH - INSTANCE_SUFFIX_MAX_LENGTH;
+
+/// The longest prefix of names of custom resources, which is also the longest name of a
+/// `TorIngress`, the default prefix.
+const RESOURCE_NAME_PREFIX_MAX_LENGTH: u32 = RESOURCE_NAME_MAX_LENGTH - INSTANCE_SUFFIX_MAX_LENGTH;
 
 /// The desired state of the `TorIngress`.
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -31,6 +42,7 @@ use crate::{
     printcolumn = r#"{"name":"Message", "type":"string", "description":"Details of the Ready condition", "priority":1, "jsonPath":".status.conditions[?(@.type==\"Ready\")].message"}"#,
     scale = r#"{"specReplicasPath":".spec.onionService.replicas", "statusReplicasPath":".status.replicas", "labelSelectorPath":".status.labelSelector"}"#,
     status = "TorIngressStatus",
+    validation = resource_name_rule(RESOURCE_NAME_PREFIX_MAX_LENGTH),
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
@@ -47,11 +59,15 @@ pub(crate) struct TorIngressSpec {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[schemars(extend("x-kubernetes-validations" = [{
+    "message": "minReplicas must not be more than maxReplicas",
+    "rule": MIN_REPLICAS_RULE
+}]))]
 pub(crate) struct TorIngressSpecHorizontalPodAutoscaler {
     /// Its name.
     ///
     /// Default: the name of the `TorIngress`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     /// The most `OnionServices` to scale up to, at most 10, and not less than `minReplicas`.
     #[schemars(range(min = 1, max = MAX_ONION_SERVICES))]
@@ -64,13 +80,13 @@ pub(crate) struct TorIngressSpecHorizontalPodAutoscaler {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionBalance {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of the `OnionBalance`.
     pub annotations: Option<BTreeMap<String, String>>,
 
     /// The Deployment that the operator creates for the `OnionBalance`.
     pub deployment: Option<TorIngressSpecOnionBalanceDeployment>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of the `OnionBalance`.
     pub labels: Option<BTreeMap<String, String>>,
 
     /// Tor's own metrics.
@@ -79,7 +95,8 @@ pub(crate) struct TorIngressSpecOnionBalance {
     /// Its name.
     ///
     /// Default: the name of the `TorIngress`
-    pub name: Option<String>,
+    #[schemars(length(max = RESOURCE_NAME_MAX_LENGTH))]
+    pub name: Option<ResourceNameBuf>,
 
     /// The `OnionKey` of the address to publish. Create it yourself.
     pub onion_key: TorIngressSpecOnionBalanceOnionKey,
@@ -97,7 +114,7 @@ pub(crate) struct TorIngressSpecOnionBalanceDeployment {
     /// Its name.
     ///
     /// Default: the name of the `TorIngress`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: DeploymentSettings,
@@ -106,14 +123,8 @@ pub(crate) struct TorIngressSpecOnionBalanceDeployment {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionBalanceOnionKey {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-
     /// The name of the `OnionKey`.
-    pub name: String,
+    pub name: ResourceNameBuf,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -122,7 +133,7 @@ pub(crate) struct TorIngressSpecOnionBalanceSecret {
     /// Its name.
     ///
     /// Default: the name of the `OnionBalance`, then `-onionbalance`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: SecretSettings,
@@ -131,13 +142,13 @@ pub(crate) struct TorIngressSpecOnionBalanceSecret {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionService {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of each `OnionService`.
     pub annotations: Option<BTreeMap<String, String>>,
 
     /// The Deployment that the operator creates for each `OnionService`.
     pub deployment: Option<TorIngressSpecOnionServiceDeployment>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of each `OnionService`.
     pub labels: Option<BTreeMap<String, String>>,
 
     /// Tor's own metrics.
@@ -146,7 +157,8 @@ pub(crate) struct TorIngressSpecOnionService {
     /// The start of each name, before `-` and a number.
     ///
     /// Default: the name of the `TorIngress`
-    pub name_prefix: Option<String>,
+    #[schemars(length(max = RESOURCE_NAME_PREFIX_MAX_LENGTH))]
+    pub name_prefix: Option<ResourceNameBuf>,
 
     /// The `OnionKey` that the operator generates for each `OnionService`.
     pub onion_key: Option<TorIngressSpecOnionServiceOnionKey>,
@@ -155,8 +167,10 @@ pub(crate) struct TorIngressSpecOnionService {
     #[schemars(length(min = 1))]
     pub ports: Vec<TorIngressSpecOnionServicePort>,
 
-    /// The number of `OnionServices`, at most 10.
-    #[schemars(range(min = 0, max = MAX_ONION_SERVICES))]
+    /// The number of `OnionServices`, from 1 to 10.
+    ///
+    /// Default: 3
+    #[schemars(range(min = 1, max = MAX_ONION_SERVICES))]
     #[serde(default = "default_onion_service_replicas")]
     pub replicas: i32,
 
@@ -177,7 +191,8 @@ pub(crate) struct TorIngressSpecOnionServiceDeployment {
     /// The start of each name, before `-` and a number.
     ///
     /// Default: the name of the `TorIngress`
-    pub name_prefix: Option<String>,
+    #[schemars(length(max = NAME_PREFIX_MAX_LENGTH))]
+    pub name_prefix: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: DeploymentSettings,
@@ -186,16 +201,17 @@ pub(crate) struct TorIngressSpecOnionServiceDeployment {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionServiceOnionKey {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of each `OnionService`'s `OnionKey`.
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of each `OnionService`'s `OnionKey`.
     pub labels: Option<BTreeMap<String, String>>,
 
     /// The start of each name, before `-` and a number.
     ///
     /// Default: the name of the `TorIngress`
-    pub name_prefix: Option<String>,
+    #[schemars(length(max = RESOURCE_NAME_PREFIX_MAX_LENGTH))]
+    pub name_prefix: Option<ResourceNameBuf>,
 
     /// The Secret that holds the key.
     pub secret: Option<TorIngressSpecOnionServiceOnionKeySecret>,
@@ -204,16 +220,17 @@ pub(crate) struct TorIngressSpecOnionServiceOnionKey {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionServiceOnionKeySecret {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of the Secret of each `OnionService`'s key.
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of the Secret of each `OnionService`'s key.
     pub labels: Option<BTreeMap<String, String>>,
 
     /// The start of each name, before `-` and a number.
     ///
     /// Default: the name of the `TorIngress`
-    pub name_prefix: Option<String>,
+    #[schemars(length(max = NAME_PREFIX_MAX_LENGTH))]
+    pub name_prefix: Option<ResourceNameBuf>,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -238,7 +255,8 @@ pub(crate) struct TorIngressSpecOnionServiceSecret {
     /// The start of each name, before `-` and a number.
     ///
     /// Default: each name is the name of its `OnionService`, then `-onionservice`
-    pub name_prefix: Option<String>,
+    #[schemars(length(max = NAME_PREFIX_MAX_LENGTH))]
+    pub name_prefix: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: SecretSettings,
@@ -255,6 +273,7 @@ pub(crate) struct TorIngressStatus {
     ///
     /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(transform = crate::kubernetes::schema::kubernetes_type)]
     pub conditions: Vec<Condition>,
 
     /// The onion address being served.
@@ -340,7 +359,7 @@ impl TorIngress {
             .map_or_default(|f| &f.settings)
     }
 
-    pub(crate) fn onion_balance_secret_name(&self) -> Option<String> {
+    pub(crate) fn onion_balance_secret_name(&self) -> Option<ResourceNameBuf> {
         self.spec
             .onion_balance
             .secret
@@ -470,13 +489,13 @@ impl TorIngress {
             .map_or_default(|f| &f.settings)
     }
 
-    pub(crate) fn onion_service_secret_name(&self, instance: i32) -> Option<String> {
+    pub(crate) fn onion_service_secret_name(&self, instance: i32) -> Option<ResourceNameBuf> {
         self.spec
             .onion_service
             .secret
             .as_ref()
             .and_then(|f| f.name_prefix.as_ref())
-            .map(|prefix| format!("{prefix}-{instance}"))
+            .map(|prefix| format!("{prefix}-{instance}").into())
     }
 
     pub(crate) fn onion_service_torrc(&self) -> Option<&TorrcSettings> {

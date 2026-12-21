@@ -36,7 +36,17 @@ enum Next {
 async fn main() -> ExitCode {
     let cli = parse();
 
-    let provider = match otel::Provider::new(&cli.otel) {
+    let provider = match &cli.command {
+        CliCommands::Controller(ControllerCommands::Run(_)) => otel::Provider::new(&otel::env),
+        CliCommands::Internal(InternalCommands::Tor(TorCommands::Metrics(_))) => {
+            otel::Provider::new(&otel::env).or_else(|error| {
+                eprintln!("error: {error}");
+                Ok(otel::Provider::without_exporters())
+            })
+        }
+        _ => Ok(otel::Provider::without_exporters()),
+    };
+    let provider = match provider {
         Ok(provider) => provider,
         Err(error) => return failure(&error),
     };

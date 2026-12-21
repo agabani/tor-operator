@@ -16,6 +16,10 @@ spec:
       key-l-3: value-l-3
       key-l-4: value-l-4
     name: tor-proxy-example-aln-2
+    podAnnotations:
+      key-pa-3: value-pa-3
+    podLabels:
+      key-pl-3: value-pl-3
   horizontalPodAutoscaler:
     annotations:
       key-a-5: value-a-5

@@ -4,21 +4,25 @@ use std::{
     sync::LazyLock,
 };
 
-use k8s_openapi::api::{
-    autoscaling::v2::{
-        CrossVersionObjectReference, HorizontalPodAutoscalerBehavior, HorizontalPodAutoscalerSpec,
-        MetricSpec,
+use k8s_openapi::{
+    api::{
+        autoscaling::v2::{
+            CrossVersionObjectReference, HorizontalPodAutoscalerBehavior,
+            HorizontalPodAutoscalerSpec, MetricSpec,
+        },
+        core::v1::{
+            Affinity, Container, HostAlias, LocalObjectReference, PodDNSConfig, PodOS,
+            PodReadinessGate, PodResourceClaim, PodSecurityContext, PodSpec, ResourceRequirements,
+            Toleration, TopologySpreadConstraint, Volume,
+        },
     },
-    core::v1::{
-        Affinity, Container, LocalObjectReference, PodSecurityContext, PodSpec, Toleration,
-        TopologySpreadConstraint, Volume,
-    },
+    apimachinery::pkg::apis::meta::v1::ObjectMeta,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ImageConfig, KubernetesResource,
+    ConfigHash, ImageConfig, KubernetesResource, Labels,
     pod::{pod_security_context, tor_operator_init_containers},
 };
 
@@ -31,45 +35,128 @@ static SECRET_SETTINGS: LazyLock<SecretSettings> = LazyLock::new(SecretSettings:
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeploymentSettings {
-    /// If specified, the pod's scheduling constraints
+    /// Which nodes the pods run on, and next to which pods.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub affinity: Option<Affinity>,
 
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of the Deployment. For the pods', see `podAnnotations`.
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// Whether the pods mount a token of their namespace's default service account, for your own containers to call the Kubernetes API.
+    /// Whether the pods mount a token of their service account, for your own containers to call the Kubernetes API.
     ///
     /// Default: false
     pub automount_service_account_token: Option<bool>,
 
     /// Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes the operator's container of that name.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub containers: Option<Vec<Container>>,
 
-    /// `ImagePullSecrets` is an optional list of references to secrets in the same namespace to use for pulling any of the images used by this `PodSpec`. If specified, these secrets will be passed to individual puller implementations for them to use. More info: <https://kubernetes.io/docs/concepts/containers/images#specifying-imagepullsecrets-on-a-pod>
+    /// DNS settings of the pods, added to those that `dnsPolicy` gives.
+    #[schemars(transform = super::schema::kubernetes_type)]
+    pub dns_config: Option<PodDNSConfig>,
+
+    /// How the pods resolve names: `ClusterFirst`, `ClusterFirstWithHostNet`, `Default` or `None`.
+    ///
+    /// Default: `ClusterFirst`
+    pub dns_policy: Option<String>,
+
+    /// Whether the pods get environment variables for the Services in their namespace.
+    ///
+    /// Default: true
+    pub enable_service_links: Option<bool>,
+
+    /// Entries added to the pods' `/etc/hosts`.
+    #[schemars(transform = super::schema::kubernetes_type)]
+    pub host_aliases: Option<Vec<HostAlias>>,
+
+    /// Whether the pods use the node's user namespace. With `false`, root in a container is not root on the node.
+    ///
+    /// Default: true
+    pub host_users: Option<bool>,
+
+    /// Secrets to pull the pods' images with, the operator's included.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub image_pull_secrets: Option<Vec<LocalObjectReference>>,
 
-    /// List of initialization containers belonging to the pod. Init containers are executed in order prior to containers being started. If any init container fails, the pod is considered to have failed and is handled according to its restartPolicy. The name for an init container or normal container must be unique among all containers. Init containers may not have Lifecycle actions, Readiness probes, Liveness probes, or Startup probes. The resourceRequirements of an init container are taken into account during scheduling by finding the highest request/limit for each resource type, and then using the max of of that value or the sum of the normal containers. Limits are applied to init containers in a similar fashion. Init containers cannot currently be added or removed. Cannot be updated. More info: <https://kubernetes.io/docs/concepts/workloads/pods/init-containers/>
+    /// Your own init containers. One named `tor-operator` changes the operator's init container.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub init_containers: Option<Vec<Container>>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of the Deployment. For the pods', see `podLabels`.
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// `NodeSelector` is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: <https://kubernetes.io/docs/concepts/configuration/assign-pod-node/>
+    /// Labels that a node needs for the pods to run on it.
     pub node_selector: Option<BTreeMap<String, String>>,
 
-    /// The maximum time in seconds for a deployment to make progress before it is considered to be failed. The deployment controller will continue to process failed deployments and a condition with a `ProgressDeadlineExceeded` reason will be surfaced in the deployment status. Note that progress will not be estimated during the time a deployment is paused. Defaults to 600s.
+    /// The operating system that the pods need.
+    #[schemars(transform = super::schema::kubernetes_type)]
+    pub os: Option<PodOS>,
+
+    /// Annotations of the pods. Changing them restarts the pods.
+    pub pod_annotations: Option<BTreeMap<String, String>>,
+
+    /// Labels of the pods. Changing them restarts the pods.
+    pub pod_labels: Option<BTreeMap<String, String>>,
+
+    /// The `PriorityClass` of the pods, which decides which pods are evicted first.
+    pub priority_class_name: Option<String>,
+
+    /// How long a rollout can take before the resource reports `ProgressDeadlineExceeded`.
+    ///
+    /// Default: 600
     pub progress_deadline_seconds: Option<i32>,
 
-    /// `SecurityContext` holds pod-level security attributes and common container settings. Optional: Defaults to empty.  See type description for default values of each field.
+    /// Conditions that must also be true for the pods to be ready.
+    #[schemars(transform = super::schema::kubernetes_type)]
+    pub readiness_gates: Option<Vec<PodReadinessGate>>,
+
+    /// Claims of dynamically allocated resources, such as devices, for the pods' containers.
+    #[schemars(transform = super::schema::kubernetes_type)]
+    pub resource_claims: Option<Vec<PodResourceClaim>>,
+
+    /// Resources of the whole pod, which its containers share.
+    #[schemars(transform = super::schema::kubernetes_type)]
+    pub resources: Option<ResourceRequirements>,
+
+    /// The `RuntimeClass` that runs the pods, such as one for gVisor or Kata Containers.
+    pub runtime_class_name: Option<String>,
+
+    /// The scheduler that places the pods.
+    ///
+    /// Default: the cluster's default scheduler
+    pub scheduler_name: Option<String>,
+
+    /// Security settings of the pods.
+    ///
+    /// Default: `fsGroup: 20002`, `runAsNonRoot: true`, `runAsUser: 10001` and `seccompProfile: {type: RuntimeDefault}`, each unless you set it
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub security_context: Option<PodSecurityContext>,
 
-    /// If specified, the pod's tolerations.
+    /// The service account of the pods, whose token `automountServiceAccountToken` mounts.
+    ///
+    /// Default: the namespace's `default`
+    pub service_account_name: Option<String>,
+
+    /// Whether the pods' containers see each other's processes, and so can read tor's memory, which holds the key.
+    ///
+    /// Default: false
+    pub share_process_namespace: Option<bool>,
+
+    /// How long a stopping pod has before it is killed.
+    ///
+    /// Default: long enough for the operator's containers to finish what they serve, or 30
+    pub termination_grace_period_seconds: Option<i64>,
+
+    /// Taints of the nodes that the pods may run on.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub tolerations: Option<Vec<Toleration>>,
 
-    /// `TopologySpreadConstraints` describes how a group of pods ought to spread across topology domains. Scheduler will schedule pods in a way which abides by the constraints. All topologySpreadConstraints are `ANDed`.
+    /// How the pods spread across zones, nodes or other domains.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub topology_spread_constraints: Option<Vec<TopologySpreadConstraint>>,
 
-    /// List of volumes that can be mounted by containers belonging to the pod. More info: <https://kubernetes.io/docs/concepts/storage/volumes>
+    /// Your own volumes. One with the name of an operator's volume changes it.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub volumes: Option<Vec<Volume>>,
 }
 
@@ -86,6 +173,16 @@ impl DeploymentSettings {
         pod_security_context(self.security_context.clone().unwrap_or_default())
     }
 
+    /// The pods' metadata: yours, with the operator's labels and `config_hash`.
+    #[must_use]
+    pub(crate) fn pod_metadata(&self, labels: &Labels, config_hash: &ConfigHash) -> ObjectMeta {
+        ObjectMeta {
+            annotations: Some(config_hash.annotations(self.pod_annotations.as_ref())),
+            labels: Some(labels.merged_with(self.pod_labels.as_ref())),
+            ..Default::default()
+        }
+    }
+
     /// The pod these settings ask for, with the operator's containers and volumes.
     #[must_use]
     pub fn pod_spec(
@@ -100,10 +197,25 @@ impl DeploymentSettings {
                 self.automount_service_account_token.unwrap_or(false),
             ),
             containers,
+            dns_config: self.dns_config.clone(),
+            dns_policy: self.dns_policy.clone(),
+            enable_service_links: self.enable_service_links,
+            host_aliases: self.host_aliases.clone(),
+            host_users: self.host_users,
             image_pull_secrets: self.image_pull_secrets.clone(),
             init_containers: Some(tor_operator_init_containers(self, tor_operator_image)),
             node_selector: self.node_selector.clone(),
+            os: self.os.clone(),
+            priority_class_name: self.priority_class_name.clone(),
+            readiness_gates: self.readiness_gates.clone(),
+            resource_claims: self.resource_claims.clone(),
+            resources: self.resources.clone(),
+            runtime_class_name: self.runtime_class_name.clone(),
+            scheduler_name: self.scheduler_name.clone(),
             security_context: Some(self.pod_security_context()),
+            service_account_name: self.service_account_name.clone(),
+            share_process_namespace: self.share_process_namespace,
+            termination_grace_period_seconds: self.termination_grace_period_seconds,
             tolerations: self.tolerations.clone(),
             topology_spread_constraints: self.topology_spread_constraints.clone(),
             volumes: Some(volumes),
@@ -112,23 +224,34 @@ impl DeploymentSettings {
     }
 }
 
+/// The rule that an autoscaler's `minReplicas` is not more than its `maxReplicas`.
+pub(crate) const MIN_REPLICAS_RULE: &str =
+    "!has(self.minReplicas) || self.minReplicas <= self.maxReplicas";
+
 /// Autoscaler settings shared by every resource that can be scaled.
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HorizontalPodAutoscalerSettings {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of the `HorizontalPodAutoscaler`.
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// behavior configures the scaling behavior of the target in both Up and Down directions (scaleUp and scaleDown fields respectively). If not set, the default `HPAScalingRules` for scale up and scale down are used.
+    /// How fast it scales up and down.
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub behavior: Option<HorizontalPodAutoscalerBehavior>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of the `HorizontalPodAutoscaler`.
     pub labels: Option<BTreeMap<String, String>>,
 
-    /// metrics contains the specifications for which to use to calculate the desired replica count (the maximum replica count across all metrics will be used).  The desired replica count is calculated multiplying the ratio between the target value and the current value by the current number of pods.  Ergo, metrics used must decrease as the pod count is increased, and vice-versa.  See the individual metric source types for more information about how each type of metric must respond. If not set, the default metric will be set to 80% average CPU utilization.
+    /// What it scales on.
+    ///
+    /// Default: 80% average CPU utilization
+    #[schemars(transform = super::schema::kubernetes_type)]
     pub metrics: Option<Vec<MetricSpec>>,
 
-    /// minReplicas is the lower limit for the number of replicas to which the autoscaler can scale down.  It defaults to 1 pod.  minReplicas is allowed to be 0 if the alpha feature gate `HPAScaleToZero` is enabled and at least one Object or External metric is configured.  Scaling is active as long as at least one metric value is available.
+    /// The fewest to scale down to.
+    ///
+    /// Default: 1
+    #[schemars(range(min = 1))]
     pub min_replicas: Option<i32>,
 }
 
@@ -222,10 +345,10 @@ impl From<IpFamilyPolicy> for String {
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretSettings {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of the Secret.
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of the Secret.
     pub labels: Option<BTreeMap<String, String>>,
 }
 
@@ -260,7 +383,7 @@ pub(crate) enum TorrcTemplateEngine {
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::{api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::ObjectMeta};
+    use k8s_openapi::api::apps::v1::Deployment;
 
     use super::*;
 
@@ -330,15 +453,56 @@ mod tests {
     }
 
     #[test]
+    fn pod_metadata_pod_annotations_and_labels_returns_them_with_the_operators() {
+        // Arrange
+        let settings = DeploymentSettings {
+            annotations: Some([("deployment".into(), "a".into())].into()),
+            labels: Some([("deployment".into(), "l".into())].into()),
+            pod_annotations: Some([("pod".into(), "a".into())].into()),
+            pod_labels: Some([("pod".into(), "l".into())].into()),
+            ..Default::default()
+        };
+        let config_hash = ConfigHash::new(None, None);
+        let labels = Labels::from(BTreeMap::from([("operator".into(), "l".into())]));
+
+        // Act
+        let actual = settings.pod_metadata(&labels, &config_hash);
+
+        // Assert
+        assert_eq!(
+            (actual.annotations, actual.labels),
+            (
+                Some(config_hash.annotations(settings.pod_annotations.as_ref())),
+                Some([("operator".into(), "l".into()), ("pod".into(), "l".into())].into())
+            )
+        );
+    }
+
+    #[test]
     fn pod_spec_every_setting_returns_them() {
         // Arrange
         let settings = DeploymentSettings {
             affinity: Some(Affinity::default()),
             automount_service_account_token: Some(true),
+            dns_config: Some(PodDNSConfig::default()),
+            dns_policy: Some("None".into()),
+            enable_service_links: Some(false),
+            host_aliases: Some(vec![HostAlias::default()]),
+            host_users: Some(false),
             image_pull_secrets: Some(vec![LocalObjectReference {
                 name: "registry".into(),
             }]),
             node_selector: Some([("disk".into(), "ssd".into())].into()),
+            os: Some(PodOS::default()),
+            priority_class_name: Some("high".into()),
+            readiness_gates: Some(vec![PodReadinessGate::default()]),
+            resource_claims: Some(vec![PodResourceClaim::default()]),
+            resources: Some(ResourceRequirements::default()),
+            runtime_class_name: Some("gvisor".into()),
+            scheduler_name: Some("scheduler".into()),
+            service_account_name: Some("account".into()),
+            share_process_namespace: Some(true),
+            termination_grace_period_seconds: Some(1),
             tolerations: Some(vec![Toleration {
                 key: Some("dedicated".into()),
                 ..Default::default()
@@ -363,10 +527,25 @@ mod tests {
             PodSpec {
                 affinity: settings.affinity,
                 automount_service_account_token: Some(true),
+                dns_config: settings.dns_config,
+                dns_policy: settings.dns_policy,
+                enable_service_links: settings.enable_service_links,
+                host_aliases: settings.host_aliases,
+                host_users: settings.host_users,
                 image_pull_secrets: settings.image_pull_secrets,
                 init_containers: actual.init_containers.clone(),
                 node_selector: settings.node_selector,
+                os: settings.os,
+                priority_class_name: settings.priority_class_name,
+                readiness_gates: settings.readiness_gates,
+                resource_claims: settings.resource_claims,
+                resources: settings.resources,
+                runtime_class_name: settings.runtime_class_name,
+                scheduler_name: settings.scheduler_name,
                 security_context: actual.security_context.clone(),
+                service_account_name: settings.service_account_name,
+                share_process_namespace: settings.share_process_namespace,
+                termination_grace_period_seconds: settings.termination_grace_period_seconds,
                 tolerations: settings.tolerations,
                 topology_spread_constraints: settings.topology_spread_constraints,
                 volumes: Some(Vec::new()),

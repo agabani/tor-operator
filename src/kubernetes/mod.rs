@@ -4,6 +4,7 @@ mod api_server;
 pub(crate) mod pod;
 mod reconcile;
 mod resource;
+pub(crate) mod schema;
 mod scope;
 mod settings;
 mod status;
@@ -22,13 +23,14 @@ pub(crate) use reconcile::{
     Api, Context, REQUEUE_APPLIED, REQUEUE_WAITING, Subset, log_read_failure, run,
 };
 pub(crate) use resource::{
-    ConfigHash, KubernetesResource, Labels, Object, ResourceName, ResourceNameBuf,
-    ResourceNamespace, SelectorLabels, owned_watcher_config,
+    ConfigHash, KubernetesResource, Labels, NAME_MAX_LENGTH, Object, RESOURCE_NAME_MAX_LENGTH,
+    ResourceName, ResourceNameBuf, ResourceNamespace, SelectorLabels, owned_watcher_config,
+    resource_name_rule,
 };
 pub(crate) use scope::Scope;
 pub(crate) use settings::{
-    DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily, IpFamilyPolicy, MetricsSettings,
-    SecretSettings, TorrcSettings, TorrcTemplateEngine,
+    DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily, IpFamilyPolicy,
+    MIN_REPLICAS_RULE, MetricsSettings, SecretSettings, TorrcSettings, TorrcTemplateEngine,
 };
 #[cfg(test)]
 pub(crate) use status::condition;

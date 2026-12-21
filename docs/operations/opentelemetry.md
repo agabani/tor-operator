@@ -18,7 +18,7 @@ env:
     value: otlp
 ```
 
-The other `OTEL_*` options, such as per-signal endpoints, headers and compression, are in the [command-line help](../installation/cli_help.md#tor-operator).
+Each `OTEL_*_EXPORTER` takes `otlp`, `console` or `none`, or several separated by commas. Without an endpoint and a protocol, the operator sends to `http://localhost:4318` with `http/protobuf`. It reads the other variables of the [OpenTelemetry specification](https://opentelemetry.io/docs/specs/otel/protocol/exporter/), such as per-signal endpoints, headers and compression.
 
 ## Metrics
 

@@ -18,7 +18,7 @@ spec:
 
 On a TorIngress, set both in `spec.onionBalance`, in `spec.onionService`, or in each, as in [this example](../custom_resource_definitions/toringress.md#metrics).
 
-A `tor-metrics` container in the pod reads the metrics from tor and sends them, so no port is opened. It uses about 10 MiB of memory. It takes nothing from the [operator's own settings](opentelemetry.md): every `OTEL_*` option in the [command-line help](../installation/cli_help.md#tor-operator) can be set on it. How often metrics are sent, and delta metrics, are [set the same way](opentelemetry.md#metrics).
+A `tor-metrics` container in the pod reads the metrics from tor and sends them, so no port is opened. It uses about 10 MiB of memory. It takes nothing from the [operator's own settings](opentelemetry.md), but reads the same `OTEL_*` variables, so a collector in the pod at `http://localhost:4318` needs none. With a variable it can't use, it logs why and sends nothing, without restarting. How often metrics are sent, and delta metrics, are [set the same way](opentelemetry.md#metrics).
 
 ## Before you turn it on
 

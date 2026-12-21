@@ -40,7 +40,7 @@ fn onion_keys_referencing(
         .iter()
         .filter(|onion_key| {
             onion_key.namespace() == secret.namespace()
-                && Some(&onion_key.spec.secret.name) == secret.metadata.name.as_ref()
+                && Some(onion_key.spec.secret.name.as_str()) == secret.metadata.name.as_deref()
         })
         .map(|onion_key| ObjectRef::from_obj(onion_key.as_ref()))
         .collect()

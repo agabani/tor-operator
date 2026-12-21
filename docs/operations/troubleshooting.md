@@ -66,11 +66,12 @@ These only occur with `autoGenerate: false`. Fix the Secret from your copy of th
 
 ### OnionService, OnionBalance and TorProxy: the spec
 
-| Reason                 | Outcome | What to do                                                                                 |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `TorrcTemplateInvalid` | Stalled | Correct the template, as in [Invalid templates](../templating/torrc.md#invalid-templates). |
-| `NoPortsConfigured`    | Stalled | TorProxy from before 2.0 only. Add a port to `spec.service.ports`.                         |
-| `TooManyOnionServices` | Stalled | OnionBalance only. List at most 10 OnionServices in `spec.onionServices`.                  |
+| Reason                 | Outcome | What to do                                                                                                                              |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `TorrcTemplateInvalid` | Stalled | Correct the template, as in [Invalid templates](../templating/torrc.md#invalid-templates).                                              |
+| `NoPortsConfigured`    | Stalled | TorProxy from before 2.0 only. Add a port to `spec.service.ports`.                                                                      |
+| `TooManyOnionServices` | Stalled | OnionBalance only. List at most 10 OnionServices in `spec.onionServices`.                                                               |
+| `HostnameMalformed`    | Stalled | An onion address in the spec is not one, or has a typo; the message names the field. Copy it again from the `hostname` of its OnionKey. |
 
 ### OnionService, OnionBalance and TorProxy: the Deployment
 

@@ -1,4 +1,24 @@
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tor-operator.testServiceName" . }}
+  labels:
+    {{- include "tor-operator.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-failed,hook-succeeded
+    "helm.sh/hook-weight": "-2"
+spec:
+  ports:
+    - port: {{ .Values.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "tor-operator.selectorLabels" . | nindent 4 }}
+
+---
 apiVersion: tor.agabani.co.uk/v1
 kind: OnionKey
 metadata:
@@ -109,7 +129,7 @@ spec:
           emptyDir:
             sizeLimit: 32Mi
     ports:
-      - target: "{{ include "tor-operator.fullname" . }}:{{ .Values.service.port }}"
+      - target: "{{ include "tor-operator.testServiceName" . }}:{{ .Values.port }}"
         virtport: 80
     torrc:
       template: |

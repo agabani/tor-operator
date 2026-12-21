@@ -96,7 +96,7 @@ pub(crate) enum Reason {
     // Stalled
     /// Applying a child object was rejected by the API server.
     ApplyRejected,
-    /// The hostname in the Secret is malformed.
+    /// An onion address, in the Secret or the spec, is malformed.
     HostnameMalformed,
     /// The hostname in the Secret does not match the public key.
     HostnameMismatch,

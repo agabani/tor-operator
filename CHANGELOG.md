@@ -22,8 +22,13 @@
 - **Service account token:** pods no longer have one, unless `spec.deployment.automountServiceAccountToken` is `true`.
 - **No shell:** the Tor and Onion Balance images are distroless, so `kubectl exec`, hooks and probes can't run a shell, or tools such as `sleep`, in them.
 - **TorProxy ports:** `protocol` must be `HTTP_TUNNEL` or `SOCKS`. Correct any other value before you upgrade.
-- **Values that can't work:** `kubectl apply` refuses ports outside 1 to 65535, an empty list of ports, TorProxy ports with the same name or number, malformed onion addresses and a `maxReplicas` of 0. It also refuses an empty `target`: write `127.0.0.1:<virtport>` instead.
-- **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`.
+- **Values that can't work:** `kubectl apply` refuses ports outside 1 to 65535, an empty list of ports, TorProxy ports with the same name or number, names that Kubernetes would refuse for the objects named after them, a `maxReplicas` of 0, a `minReplicas` above `maxReplicas`, a `SingleStack` Service with two IP versions, and Secret labels or annotations on an OnionKey without `autoGenerate`. It also refuses an empty `target`: write `127.0.0.1:<virtport>` instead.
+- **Between 1 and 10 OnionServices:** a TorIngress needs at least one replica, and an OnionBalance at least one OnionService.
+- **Onion addresses:** `kubectl apply` refuses an address in `onionKey.hostname` that isn't lowercase or doesn't end in `.onion`. A resource with an address whose checksum is wrong is not ready, with the reason `HostnameMalformed`.
+- **Removed fields:** a TorIngress's `spec.onionBalance.onionKey.annotations` and `labels`, which were never applied.
+- **Pod labels:** `spec.deployment.labels` and `annotations` go on the Deployment only. `spec.deployment.podLabels` and `podAnnotations` go on the pods.
+- **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`. `clusterRole`, `clusterRoleBinding` and `roleBinding` are now `rbac.create` and `rbac.annotations`. `service.port` is now `port`, and the chart creates the Service only for `helm test`.
+- **`--otel-*` options:** removed. Set the `OTEL_*` environment variables, which they read already. Only `controller run` sends telemetry.
 - **Image pull policies:** the operator does not start if one is empty or unknown.
 - **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.
 - **`onion-key generate`:** stops instead of overwriting a key.
@@ -42,7 +47,7 @@
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
 - `status.keyId` on OnionKey, which changes with the key without revealing it.
-- `progressDeadlineSeconds` in `spec.deployment`.
+- `progressDeadlineSeconds`, `podAnnotations`, `podLabels`, `dnsConfig`, `dnsPolicy`, `enableServiceLinks`, `hostAliases`, `hostUsers`, `os`, `priorityClassName`, `readinessGates`, `resourceClaims`, `resources`, `runtimeClassName`, `schedulerName`, `serviceAccountName`, `shareProcessNamespace` and `terminationGracePeriodSeconds` in `spec.deployment`.
 - `tests` Helm values, to place, size and time `helm test`, which no longer pulls images from Docker Hub.
 - Signed attestations, to [verify](https://agabani.github.io/tor-operator/docs/installation/container_images.html#verifying-an-image) where the images and CLI binaries were built, and what the images contain.
 - CLI binary for Linux arm64. The Linux binaries are now static.
@@ -58,6 +63,8 @@
 - Onion service keys stay in memory, never on a node's disk, and an OnionBalance pod's `tor` container no longer has the key.
 - Pods restart when their configuration or key changes, and carry one `tor.agabani.co.uk/config-hash` annotation, which reveals neither, instead of one per file on the pod, its Deployment and its ConfigMap.
 - An OnionKey's `Ready` message and events no longer name its onion address.
+- Without an OTLP endpoint and protocol, telemetry goes to `http://localhost:4318` with `http/protobuf`, as OpenTelemetry specifies, instead of the operator not starting. A `tor-metrics` container with a setting it can't use logs why, and keeps running.
+- `kubectl explain` describes the Kubernetes types in `spec.deployment` and `spec.horizontalPodAutoscaler` only at their top level, which keeps the chart small enough for Helm.
 - Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.
 - Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
@@ -582,17 +589,11 @@
 <!-- next-url -->
 
 [Unreleased]: https://github.com/agabani/tor-operator/compare/v1.1.0...HEAD
-
 [1.1.0]: https://github.com/agabani/tor-operator/compare/v1.0.22...v1.1.0
-
 [1.0.22]: https://github.com/agabani/tor-operator/compare/v1.0.21...v1.0.22
-
 [1.0.21]: https://github.com/agabani/tor-operator/compare/v1.0.20...v1.0.21
-
 [1.0.20]: https://github.com/agabani/tor-operator/compare/v1.0.19...v1.0.20
-
 [1.0.19]: https://github.com/agabani/tor-operator/compare/v1.0.18...v1.0.19
-
 [1.0.18]: https://github.com/agabani/tor-operator/compare/v1.0.17...v1.0.18
 [1.0.17]: https://github.com/agabani/tor-operator/compare/v1.0.16...v1.0.17
 [1.0.16]: https://github.com/agabani/tor-operator/compare/v1.0.15...v1.0.16

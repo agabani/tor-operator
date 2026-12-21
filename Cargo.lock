@@ -3033,6 +3033,7 @@ dependencies = [
  "clap-markdown",
  "curve25519-dalek",
  "ed25519-dalek",
+ "flate2",
  "futures",
  "hmac",
  "http",

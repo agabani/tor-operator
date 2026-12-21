@@ -77,11 +77,11 @@ spec:
             - "{{ join "," .Values.podNetwork.ipFamilies }}"
 
             - "--port"
-            - "{{ .Values.service.port }}"
+            - "{{ .Values.port }}"
 
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: {{ .Values.port }}
               protocol: TCP
           livenessProbe:
             httpGet:

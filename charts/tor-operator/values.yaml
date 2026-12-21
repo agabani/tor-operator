@@ -29,34 +29,13 @@ customResourceDefinition:
   # Annotations to add to the custom resource definition
   annotations: {}
 
-clusterRole:
-  # Specifies whether a cluster role should be created
+# The operator's ClusterRole, and its binding: a ClusterRoleBinding, or with
+# scope.namespaces a RoleBinding in each. Without them, create your own. See
+# https://agabani.github.io/tor-operator/docs/security/cluster_role.html
+rbac:
   create: true
-  # Annotations to add to the cluster role
+  # Annotations of the ClusterRole and of each binding
   annotations: {}
-  # The name of the cluster role to use.
-  # If not set and create is true, a name is generated using the fullname template
-  name: ""
-
-# Grants the cluster role in every namespace. Not used with scope.namespaces
-clusterRoleBinding:
-  # Specifies whether a cluster role binding should be created
-  create: true
-  # Annotations to add to the cluster role binding
-  annotations: {}
-  # The name of the cluster role binding to use.
-  # If not set and create is true, a name is generated using the fullname template
-  name: ""
-
-# Grants the cluster role in each of scope.namespaces. Not used without them
-roleBinding:
-  # Specifies whether role bindings should be created
-  create: true
-  # Annotations to add to the role bindings
-  annotations: {}
-  # The name of the role bindings to use.
-  # If not set and create is true, a name is generated using the fullname template
-  name: ""
 
 serviceAccount:
   # Specifies whether a service account should be created
@@ -82,12 +61,12 @@ securityContext:
       - ALL
   readOnlyRootFilesystem: true
 
-service:
-  type: ClusterIP
-  port: 8080
+# The port of the operator's health checks
+port: 8080
 
-# Environment variables of the operator. Each option of `tor-operator controller
-# run`, such as TOR_IMAGE_URI or OTEL_EXPORTER_OTLP_ENDPOINT, can be set here:
+# Environment variables of the operator: RUST_LOG, the OTEL_* variables of
+# OpenTelemetry, and each option of `tor-operator controller run` that the
+# values above don't set, such as TOR_IMAGE_URI:
 # https://agabani.github.io/tor-operator/docs/installation/cli_help.html
 env:
   # Configures logging
@@ -102,8 +81,8 @@ tolerations: []
 
 affinity: {}
 
-# `helm test` publishes the operator's HTTP port at a new onion address with a
-# TorIngress, and requests /readyz through each port of a TorProxy.
+# `helm test` publishes the operator's port at a new onion address with a
+# Service and a TorIngress, and requests /readyz through each port of a TorProxy.
 tests:
   # Also wait for the test's OnionKey, TorIngress and TorProxy to report Ready,
   # before the requests. Adds a ServiceAccount, and a Role that can get those

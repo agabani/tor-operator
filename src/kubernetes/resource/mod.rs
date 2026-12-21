@@ -16,7 +16,9 @@ use crate::{Error, Result};
 
 pub(crate) use config_hash::ConfigHash;
 pub(crate) use labels::Labels;
-pub(crate) use name::{ResourceName, ResourceNameBuf};
+pub(crate) use name::{
+    NAME_MAX_LENGTH, RESOURCE_NAME_MAX_LENGTH, ResourceName, ResourceNameBuf, resource_name_rule,
+};
 pub(crate) use namespace::ResourceNamespace;
 pub(crate) use object::Object;
 pub(crate) use owned_watcher_config::owned_watcher_config;

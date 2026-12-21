@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, ValueEnum};
+use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition;
 use kube::CustomResourceExt as _;
 use tokio::io::AsyncWriteExt as _;
 
@@ -35,15 +36,7 @@ pub enum CrdGenerateArgsFormat {
 pub async fn run(
     args: &CrdGenerateArgs,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    let crds = [
-        ("onionbalance", OnionBalance::crd()),
-        ("onionkey", OnionKey::crd()),
-        ("onionservice", OnionService::crd()),
-        ("toringress", TorIngress::crd()),
-        ("torproxy", TorProxy::crd()),
-    ];
-
-    for (name, crd) in crds {
+    for (name, crd) in crds() {
         let (content, extension) = match args.format {
             CrdGenerateArgsFormat::Helm => (helmify(&serde_saphyr::to_string(&crd)?), "yaml"),
             CrdGenerateArgsFormat::Json => (serde_json::to_string_pretty(&crd)?, "json"),
@@ -70,6 +63,16 @@ pub async fn run(
     Ok(())
 }
 
+fn crds() -> [(&'static str, CustomResourceDefinition); 5] {
+    [
+        ("onionbalance", OnionBalance::crd()),
+        ("onionkey", OnionKey::crd()),
+        ("onionservice", OnionService::crd()),
+        ("toringress", TorIngress::crd()),
+        ("torproxy", TorProxy::crd()),
+    ]
+}
+
 /// Makes a CRD a template of the Helm chart, which can leave it out, label it and annotate it.
 fn helmify(content: &str) -> String {
     format!(
@@ -91,4 +94,35 @@ fn helmify(content: &str) -> String {
         ),
         "{{- end }}"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use flate2::{Compression, write::GzEncoder};
+
+    use super::*;
+
+    /// The most a Secret holds, and so a Helm release: base64 of its gzipped chart and manifest,
+    /// which each have every CRD.
+    const HELM_RELEASE_LIMIT: usize = 1024 * 1024;
+
+    #[test]
+    fn crds_size_in_a_helm_release_returns_under_a_quarter_of_its_limit() {
+        // Arrange
+        let crds = crds().map(|(_, crd)| crd);
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
+        gzip.write_all(&serde_json::to_vec(&crds).unwrap()).unwrap();
+        let gzipped = gzip.finish().unwrap().len();
+
+        // Act
+        let actual = 2 * gzipped.div_ceil(3) * 4;
+
+        // Assert
+        assert!(
+            actual < HELM_RELEASE_LIMIT / 4,
+            "{actual} bytes of a Helm release are CRDs"
+        );
+    }
 }

@@ -41,6 +41,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
+flate2 = "1.1.11"
 opentelemetry_sdk = { version = "0.33.0", features = ["testing"] }
 tokio = { version = "1.52.3", features = ["test-util"] }
 tower-test = "0.4.0"

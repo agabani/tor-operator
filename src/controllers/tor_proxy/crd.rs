@@ -1,15 +1,35 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
-use kube::CustomResource;
+use kube::{CustomResource, core::Rule};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
     DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily, IpFamilyPolicy,
-    KubernetesResource, MetricsSettings, Object, ResourceName, ResourceNameBuf, SecretSettings,
-    TorrcSettings, TorrcTemplateEngine,
+    KubernetesResource, MIN_REPLICAS_RULE, MetricsSettings, Object, RESOURCE_NAME_MAX_LENGTH,
+    ResourceName, ResourceNameBuf, SecretSettings, TorrcSettings, TorrcTemplateEngine,
+    resource_name_rule,
 };
+
+/// The longest DNS label, such as the name of a Service or of its port.
+const DNS_LABEL_MAX_LENGTH: u32 = 63;
+
+/// A DNS label, such as the name of a Service's port.
+const DNS_LABEL_PATTERN: &str = "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$";
+
+/// A DNS label that starts with a letter, such as the name of a Service.
+const SERVICE_NAME_PATTERN: &str = "^[a-z]([-a-z0-9]*[a-z0-9])?$";
+
+/// The rule that, without `spec.service.name`, the `TorProxy`'s name can name its Service.
+fn service_name_rule() -> Rule {
+    Rule::new(format!(
+        "has(self.spec.service.name) || self.metadata.name.matches('{SERVICE_NAME_PATTERN}')"
+    ))
+    .message(
+        "without spec.service.name, metadata.name names the Service, so it must start with a letter and have no dots",
+    )
+}
 
 /// The desired state of the `TorProxy`.
 #[derive(CustomResource, JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -29,6 +49,8 @@ use crate::kubernetes::{
     printcolumn = r#"{"name":"Message", "type":"string", "description":"Details of the Ready condition", "priority":1, "jsonPath":".status.conditions[?(@.type==\"Ready\")].message"}"#,
     scale = r#"{"specReplicasPath":".spec.deployment.replicas", "statusReplicasPath":".status.replicas", "labelSelectorPath":".status.labelSelector"}"#,
     status = "TorProxyStatus",
+    validation = resource_name_rule(RESOURCE_NAME_MAX_LENGTH),
+    validation = service_name_rule(),
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
@@ -58,10 +80,13 @@ pub(crate) struct TorProxySpecDeployment {
     /// Its name.
     ///
     /// Default: the name of the `TorProxy`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     /// The number of tor pods.
+    ///
+    /// Default: 3
     #[serde(default = "default_deployment_replicas")]
+    #[schemars(range(min = 0))]
     pub replicas: i32,
 
     #[serde(flatten)]
@@ -74,11 +99,15 @@ fn default_deployment_replicas() -> i32 {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[schemars(extend("x-kubernetes-validations" = [{
+    "message": "minReplicas must not be more than maxReplicas",
+    "rule": MIN_REPLICAS_RULE
+}]))]
 pub(crate) struct TorProxySpecHorizontalPodAutoscaler {
     /// Its name.
     ///
     /// Default: the name of the `TorProxy`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     /// The most tor pods to scale up to, not less than `minReplicas`.
     #[schemars(range(min = 1))]
@@ -94,7 +123,7 @@ pub(crate) struct TorProxySpecSecret {
     /// Its name.
     ///
     /// Default: the name of the `TorProxy`, then `-torproxy`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: SecretSettings,
@@ -102,11 +131,15 @@ pub(crate) struct TorProxySpecSecret {
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[schemars(extend("x-kubernetes-validations" = [{
+    "message": "a SingleStack Service has one IP version",
+    "rule": "!has(self.ipFamilyPolicy) || self.ipFamilyPolicy != 'SingleStack' || !has(self.ipFamilies) || size(self.ipFamilies) == 1"
+}]))]
 pub(crate) struct TorProxySpecService {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    /// Annotations of the Service.
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// The IP versions of the Service's addresses, the main one first. Kubernetes can't change the first of an existing Service.
+    /// The IP versions of the Service's addresses, the main one first.
     ///
     /// Default: the cluster's
     #[schemars(
@@ -120,16 +153,17 @@ pub(crate) struct TorProxySpecService {
 
     /// Whether the Service gets an address of one IP version or of both: `SingleStack`, `PreferDualStack` for both if the cluster has both, or `RequireDualStack`.
     ///
-    /// Default: `SingleStack` for a new Service. Set it to go back to one IP version.
+    /// Default: `SingleStack` for a new Service.
     pub ip_family_policy: Option<IpFamilyPolicy>,
 
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    /// Labels of the Service.
     pub labels: Option<BTreeMap<String, String>>,
 
     /// Its name.
     ///
     /// Default: the name of the `TorProxy`
-    pub name: Option<String>,
+    #[schemars(regex(pattern = SERVICE_NAME_PATTERN), length(max = DNS_LABEL_MAX_LENGTH))]
+    pub name: Option<ResourceNameBuf>,
 
     /// The ports of the Service.
     #[schemars(
@@ -154,7 +188,7 @@ pub(crate) struct TorProxySpecService {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpecServicePort {
     /// The name of the port, unique in the Service.
-    #[schemars(length(max = 63))]
+    #[schemars(regex(pattern = DNS_LABEL_PATTERN), length(max = DNS_LABEL_MAX_LENGTH))]
     pub name: String,
 
     /// The port of the Service.
@@ -183,6 +217,7 @@ pub(crate) struct TorProxyStatus {
     ///
     /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(transform = crate::kubernetes::schema::kubernetes_type)]
     pub conditions: Vec<Condition>,
 
     /// The name of the Service to connect to.
@@ -364,7 +399,10 @@ mod tests {
         let actual: TorProxySpecDeployment = serde_json::from_value(value.clone()).unwrap();
 
         // Assert
-        assert_eq!(actual.name.as_deref(), Some("proxy"));
+        assert_eq!(
+            actual.name.as_ref().map(ResourceNameBuf::as_str),
+            Some("proxy")
+        );
         assert_eq!(actual.replicas, 2);
         assert_eq!(
             serde_json::to_value(&actual.settings.containers).unwrap(),
