@@ -31,7 +31,7 @@
 
 - Clusters with only IPv6, and clusters with both IPv4 and IPv6: set the Helm value `podNetwork.ipFamilies`. On a TorProxy, `spec.service.ipFamilies` and `spec.service.ipFamilyPolicy` choose the IP versions of the Service.
 - Control socket, for your own containers to control tor.
-- `watchNamespaces` Helm value, to keep the operator out of every other namespace, and of the Secrets there.
+- `scope.namespaces` Helm value, to keep the operator out of every other namespace, and of the Secrets there.
 - Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.
 - `tor_operator.resource.condition` metric, to alert on resources that are not ready.
 - `tor_operator.watch.errors` metric, to alert when the operator misses changes.

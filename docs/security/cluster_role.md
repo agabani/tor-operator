@@ -18,19 +18,20 @@ It changes and deletes only objects that it created. If an object it would creat
 
 ### Only some namespaces
 
-To keep the operator out of every other namespace, and of the Secrets there, list those it may use:
+To keep the operator out of every other namespace, and of the Secrets there, list the namespaces it works in:
 
 ```yaml
-watchNamespaces:
-  - blog
-  - shop
+scope:
+  namespaces:
+    - blog
+    - shop
 ```
 
 The chart then grants the ClusterRole's permissions only in these namespaces, with a RoleBinding in each. Create the namespaces first. The operator ignores resources in other namespaces, so they get no status.
 
 When you take a namespace off the list, its tor pods keep running and its resources keep their last status, but the operator no longer manages them.
 
-Add the operator's own namespace to the list to use [`helm test`](../installation/helm.md#test). For more than a few dozen namespaces, let it watch all of them: it opens 20 connections for each one in the list.
+Add the operator's own namespace to the list to use [`helm test`](../installation/helm.md#test). For more than a few dozen namespaces, leave the list empty: the operator opens 20 connections for each one in it.
 
 ### Your own ClusterRole
 

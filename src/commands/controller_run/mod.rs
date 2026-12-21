@@ -110,9 +110,9 @@ pub struct ControllerRunArgs {
     )]
     tor_operator_image_uri: String,
 
-    /// Namespaces to manage resources in, separated by commas. Default: all of them
+    /// The only namespaces the operator works in, separated by commas. Default: all of them
     #[arg(long, env, value_delimiter = ',', value_parser = NonEmptyStringValueParser::new())]
-    watch_namespaces: Vec<String>,
+    scope_namespaces: Vec<String>,
 }
 
 impl ControllerRunArgs {
@@ -181,7 +181,7 @@ pub async fn run(
 
     let metrics = Metrics::new(meter);
 
-    let scopes = Scope::from_namespaces(&args.watch_namespaces);
+    let scopes = Scope::from_namespaces(&args.scope_namespaces);
     let controllers = scopes
         .iter()
         .map(|scope| Box::pin(run_controllers(args, &client, &metrics, scope)));
@@ -288,17 +288,8 @@ mod tests {
             tor_operator_image_repository: tor_operator_image_repository.map(str::to_string),
             tor_operator_image_tag: tor_operator_image_tag.map(str::to_string),
             tor_operator_image_uri: "tor-operator:tag".to_string(),
-            watch_namespaces: Vec::new(),
+            scope_namespaces: Vec::new(),
         }
-    }
-
-    #[test]
-    fn controller_run_args_empty_watch_namespace_returns_error() {
-        // Act
-        let actual = Command::try_parse_from(["test", "--watch-namespaces", ""]);
-
-        // Assert
-        assert!(actual.is_err());
     }
 
     #[test]
@@ -335,12 +326,21 @@ mod tests {
     }
 
     #[test]
-    fn controller_run_args_watch_namespaces_returns_each() {
+    fn controller_run_args_scope_namespaces_empty_returns_error() {
         // Act
-        let actual = Command::try_parse_from(["test", "--watch-namespaces", "shop,blog"]);
+        let actual = Command::try_parse_from(["test", "--scope-namespaces", ""]);
 
         // Assert
-        assert_eq!(actual.unwrap().args.watch_namespaces, ["shop", "blog"]);
+        assert!(actual.is_err());
+    }
+
+    #[test]
+    fn controller_run_args_scope_namespaces_returns_each() {
+        // Act
+        let actual = Command::try_parse_from(["test", "--scope-namespaces", "shop,blog"]);
+
+        // Assert
+        assert_eq!(actual.unwrap().args.scope_namespaces, ["shop", "blog"]);
     }
 
     #[test]
