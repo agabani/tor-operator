@@ -1,8 +1,9 @@
 # Default values for tor-operator.
 
-# The only namespaces to manage resources in, which must exist. Default: all. See
-# https://agabani.github.io/tor-operator/docs/security/cluster_role.html
-watchNamespaces: []
+# The only namespaces the operator works in and has access to, which must exist.
+# Default: all. See https://agabani.github.io/tor-operator/docs/security/cluster_role.html
+scope:
+  namespaces: []
 
 # The pod network's IP versions: [IPv4], [IPv6] or [IPv4, IPv6]. Set them in a
 # cluster with IPv6. See https://agabani.github.io/tor-operator/docs/installation/helm.html#ipv6
@@ -37,7 +38,7 @@ clusterRole:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
-# Grants the cluster role in every namespace. Not used with watchNamespaces
+# Grants the cluster role in every namespace. Not used with scope.namespaces
 clusterRoleBinding:
   # Specifies whether a cluster role binding should be created
   create: true
@@ -47,7 +48,7 @@ clusterRoleBinding:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
-# Grants the cluster role in each of the watchNamespaces. Not used without them
+# Grants the cluster role in each of scope.namespaces. Not used without them
 roleBinding:
   # Specifies whether role bindings should be created
   create: true

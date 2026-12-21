@@ -1,5 +1,5 @@
-{{- if and .Values.roleBinding.create .Values.watchNamespaces }}
-{{- range .Values.watchNamespaces | uniq }}
+{{- if and .Values.roleBinding.create .Values.scope.namespaces }}
+{{- range .Values.scope.namespaces | uniq }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

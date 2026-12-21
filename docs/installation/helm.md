@@ -17,7 +17,7 @@ Put the values you change in a file, and pass it to `helm upgrade` with `-f valu
 | `env.LOG_FORMAT`, `env.RUST_LOG`                      | [Logs](../operations/logs.md)                                             |
 | `customResourceDefinition.annotations`                | [Keeping your resources on uninstall](#uninstall)                         |
 | `clusterRole.*`, `serviceAccount.*`                   | [Your own cluster role](../security/cluster_role.md#your-own-clusterrole) |
-| `watchNamespaces`                                     | [Only some namespaces](../security/cluster_role.md#only-some-namespaces)  |
+| `scope.namespaces`                                    | [Only some namespaces](../security/cluster_role.md#only-some-namespaces)  |
 | `podNetwork.ipFamilies`                               | [IPv6](#ipv6)                                                             |
 | `tests.*`                                             | [Testing the installation](#test)                                         |
 
