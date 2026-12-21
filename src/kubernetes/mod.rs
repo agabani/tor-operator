@@ -12,9 +12,9 @@ pub(crate) use answered::{REQUEST_TIMEOUT, answered};
 #[cfg(test)]
 pub(crate) use api_server::{ApiServer, ready_condition};
 pub(crate) use pod::{
-    ImageConfig, config_map_volume, drain, drain_grace_period_seconds, empty_dir_volume,
-    read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
-    tor_metrics_container, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
+    ImageConfig, drain, drain_grace_period_seconds, empty_dir_volume, hidden_service_mount,
+    memory_volume, read_only_root_filesystem, secret_volume, secure_containers, tor_container,
+    tor_env, tor_metrics_container, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
 };
 #[cfg(test)]
 pub(crate) use pod::{assert_pod_consistent, assert_pod_hardened};
@@ -22,13 +22,13 @@ pub(crate) use reconcile::{
     Api, Context, REQUEUE_APPLIED, REQUEUE_WAITING, Subset, log_read_failure, run,
 };
 pub(crate) use resource::{
-    Annotation, Annotations, KubernetesResource, Labels, Object, ResourceName, ResourceNameBuf,
+    ConfigHash, KubernetesResource, Labels, Object, ResourceName, ResourceNameBuf,
     ResourceNamespace, SelectorLabels, owned_watcher_config,
 };
 pub(crate) use scope::Scope;
 pub(crate) use settings::{
-    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily,
-    IpFamilyPolicy, MetricsSettings, TorrcSettings, TorrcTemplateEngine,
+    DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily, IpFamilyPolicy, MetricsSettings,
+    SecretSettings, TorrcSettings, TorrcTemplateEngine,
 };
 #[cfg(test)]
 pub(crate) use status::condition;

@@ -31,7 +31,12 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
           or (.spec.onionServices // [] | length) > 10
         then "More than 10 OnionServices" else empty end),
       (if any((.spec.ports, .spec.onionService.ports)[]?; .target == "")
-        then "Empty target" else empty end)
+        then "Empty target" else empty end),
+      (if .spec.configMap or .spec.onionBalance.configMap or .spec.onionService.configMap
+        then "Configuration Secret" else empty end),
+      (if any((.spec.torrc, .spec.onionBalance.torrc, .spec.onionService.torrc) | .template? | strings;
+          test("\\$[A-Za-z_]"))
+        then "Environment variables" else empty end)
     )
   | "\(.)\t\($name)"' | sort
 ```
@@ -156,6 +161,26 @@ Tor clients reject an address with more than 10 OnionServices behind it, so 2.0 
 **On 1.1:** write `127.0.0.1:<virtport>`, which means the same.
 
 It also refuses values that never worked, such as a port above 65535. A resource that already has one can still be changed, and reports what is wrong as before.
+
+## Configuration Secret
+
+The configuration that the operator generates for tor and Onion Balance is now in a Secret instead of a ConfigMap, because a torrc template can hold credentials, such as a bridge's. Its name ends in the kind, such as `web-onionservice` for the OnionService `web`, so that it no longer clashes with the Secret of an OnionKey with the same name. The operator deletes the ConfigMaps.
+
+| 1.1                                           | 2.0                        |
+| --------------------------------------------- | -------------------------- |
+| `spec.configMap`                              | `spec.secret`              |
+| `spec.onionBalance.configMap` on a TorIngress | `spec.onionBalance.secret` |
+| `spec.onionService.configMap` on a TorIngress | `spec.onionService.secret` |
+
+**After upgrading:** rename the field. Until then, Kubernetes ignores `configMap`, so a name, annotations or labels that you set there are back to their defaults, and `kubectl apply` refuses it. A name that you set must not be the name of an OnionKey's Secret.
+
+If you roll back to 1.1, it creates the ConfigMaps again, and the Secrets stay until you delete their resource.
+
+## Environment variables
+
+The `tor` container replaces only `${NAME}` in a torrc template, not `$NAME`, so that a relay's fingerprint, such as `$A1B2…`, is kept.
+
+**On 1.1:** write `${NAME}` instead of `$NAME`. 1.1 replaces both.
 
 ## Private registry
 

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     kubernetes::{KubernetesResource, Object, ResourceName, Subset},
-    tor::Hostname,
+    tor::{Hostname, KeyId},
 };
 
 /// The desired state of the `OnionKey`.
@@ -74,6 +74,11 @@ pub(crate) struct OnionKeyStatus {
     /// Present only while `Ready` is `True`.
     pub hostname: Option<Hostname>,
 
+    /// Identifies the key without revealing it or its onion address, and changes with the key.
+    ///
+    /// Present only while `Ready` is `True`.
+    pub key_id: Option<KeyId>,
+
     /// The `metadata.generation` that this status describes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_generation: Option<i64>,
@@ -88,6 +93,12 @@ impl OnionKey {
         self.status
             .as_ref()
             .and_then(|status| status.hostname.as_ref())
+    }
+
+    pub(crate) fn key_id(&self) -> Option<&KeyId> {
+        self.status
+            .as_ref()
+            .and_then(|status| status.key_id.as_ref())
     }
 
     pub(crate) fn secret_annotations(&self) -> Option<&BTreeMap<String, String>> {

@@ -5,12 +5,19 @@ use kube::{ResourceExt, core::ObjectMeta};
 
 use super::{crd::OnionKey, error::SecretError};
 use crate::{
-    kubernetes::{Annotations, Labels, Subset},
+    kubernetes::{Labels, Subset},
     tor::{
         ExpandedSecretKey, HOSTNAME_FILE, HiddenServicePublicKey, HiddenServiceSecretKey, Hostname,
-        PUBLIC_KEY_FILE, PublicKey, SECRET_KEY_FILE,
+        KeyId, PUBLIC_KEY_FILE, PublicKey, SECRET_KEY_FILE,
     },
 };
+
+/// What the `OnionKey`'s status says about its key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Key {
+    pub(super) hostname: Hostname,
+    pub(super) id: KeyId,
+}
 
 /// A change to make to the `OnionKey`'s Secret.
 pub(super) enum SecretChange {
@@ -21,15 +28,14 @@ pub(super) enum SecretChange {
     Updated(Secret),
 }
 
-/// The onion address of the `OnionKey`, and the change its Secret needs, if any.
+/// The `OnionKey`'s key, and the change its Secret needs, if any.
 ///
 /// The secret key decides everything: the public key and the hostname follow from it.
 pub(super) fn generate_secret(
     object: &OnionKey,
     secret: Option<&Secret>,
-    annotations: &Annotations,
     labels: &Labels,
-) -> Result<(Hostname, Option<SecretChange>), SecretError> {
+) -> Result<(Key, Option<SecretChange>), SecretError> {
     let stored = secret
         .ok_or(SecretError::NotFound)
         .and_then(|secret| Ok((secret, stored_secret_key(secret)?)));
@@ -37,9 +43,8 @@ pub(super) fn generate_secret(
     let (secret, secret_key) = match stored {
         Ok(stored) => stored,
         Err(cause) if object.auto_generate() => {
-            let (hostname, desired) =
-                desired_secret(object, annotations, labels, &ExpandedSecretKey::generate());
-            return Ok((hostname, Some(SecretChange::Generated(desired, cause))));
+            let (key, desired) = desired_secret(object, labels, &ExpandedSecretKey::generate());
+            return Ok((key, Some(SecretChange::Generated(desired, cause))));
         }
         Err(error) => return Err(error),
     };
@@ -47,35 +52,38 @@ pub(super) fn generate_secret(
     let stored_hostname = stored_hostname(secret, &secret_key);
 
     if !object.auto_generate() {
-        return Ok((stored_hostname?, None));
+        let key = Key {
+            hostname: stored_hostname?,
+            id: KeyId::from(&secret_key),
+        };
+        return Ok((key, None));
     }
 
-    let (hostname, desired) = desired_secret(object, annotations, labels, &secret_key);
+    let (key, desired) = desired_secret(object, labels, &secret_key);
 
     if stored_hostname.is_ok()
         && desired.annotations().is_subset(secret.annotations())
         && desired.labels().is_subset(secret.labels())
     {
-        return Ok((hostname, None));
+        return Ok((key, None));
     }
 
-    Ok((hostname, Some(SecretChange::Updated(desired))))
+    Ok((key, Some(SecretChange::Updated(desired))))
 }
 
-/// The Secret for a secret key, and the onion address it holds.
+/// The Secret for a secret key, and the key it holds.
 fn desired_secret(
     object: &OnionKey,
-    annotations: &Annotations,
     labels: &Labels,
     secret_key: &ExpandedSecretKey,
-) -> (Hostname, Secret) {
+) -> (Key, Secret) {
     let public_key = PublicKey::from(secret_key);
     let hostname = Hostname::from(&public_key);
 
     let secret = Secret {
         metadata: ObjectMeta {
             name: Some(object.secret_name().into()),
-            annotations: Some(annotations.merged_with(object.secret_annotations())),
+            annotations: object.secret_annotations().cloned(),
             labels: Some(labels.merged_with(object.secret_labels())),
             ..Default::default()
         },
@@ -93,7 +101,11 @@ fn desired_secret(
         ..Default::default()
     };
 
-    (hostname, secret)
+    let key = Key {
+        hostname,
+        id: KeyId::from(secret_key),
+    };
+    (key, secret)
 }
 
 fn stored_file<'a>(secret: &'a Secret, name: &str) -> Option<&'a Vec<u8>> {
@@ -134,7 +146,7 @@ fn stored_secret_key(secret: &Secret) -> Result<ExpandedSecretKey, SecretError> 
 pub(crate) fn generated_secret(object: &OnionKey) -> Secret {
     let mut object = object.clone();
     object.spec.auto_generate = true;
-    match generate_secret(&object, None, &Annotations::default(), &Labels::default()) {
+    match generate_secret(&object, None, &Labels::default()) {
         Ok((_, Some(SecretChange::Generated(secret, _)))) => secret,
         _ => panic!("a new OnionKey generates a Secret"),
     }
@@ -194,13 +206,8 @@ mod tests {
     fn run(
         object: &OnionKey,
         secret: Option<&Secret>,
-    ) -> Result<(Hostname, Option<SecretChange>), SecretError> {
-        generate_secret(
-            object,
-            secret,
-            &Annotations::new(),
-            &object.try_labels().unwrap(),
-        )
+    ) -> Result<(Key, Option<SecretChange>), SecretError> {
+        generate_secret(object, secret, &object.try_labels().unwrap())
     }
 
     fn secret(entries: &[(&str, Vec<u8>)]) -> Secret {
@@ -265,10 +272,10 @@ mod tests {
         let actual = run(&object, Some(&secret));
 
         // Assert
-        let Ok((hostname, Some(SecretChange::Updated(secret)))) = actual else {
+        let Ok((key, Some(SecretChange::Updated(secret)))) = actual else {
             panic!("expected the Secret rewritten with the same key");
         };
-        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(key.hostname.to_string(), fixture_hostname());
         assert_eq!(secret.labels()["team"], "shop");
         assert_eq!(
             secret_data(&secret, "hs_ed25519_secret_key"),
@@ -290,17 +297,15 @@ mod tests {
         let actual = run(&object, Some(&secret));
 
         // Assert
-        let Ok((
-            hostname,
-            Some(SecretChange::Generated(secret, SecretError::SecretKeyMalformed(_))),
-        )) = actual
+        let Ok((key, Some(SecretChange::Generated(secret, SecretError::SecretKeyMalformed(_))))) =
+            actual
         else {
             panic!("expected a new key for the malformed secret key");
         };
-        assert_ne!(hostname.to_string(), fixture_hostname());
+        assert_ne!(key.hostname.to_string(), fixture_hostname());
         assert_eq!(
             secret_data(&secret, "hostname"),
-            hostname.to_string().into_bytes()
+            key.hostname.to_string().into_bytes()
         );
     }
 
@@ -319,10 +324,10 @@ mod tests {
         let actual = run(&object, Some(&secret));
 
         // Assert
-        let Ok((hostname, Some(SecretChange::Updated(secret)))) = actual else {
+        let Ok((key, Some(SecretChange::Updated(secret)))) = actual else {
             panic!("expected the Secret rewritten with the same key");
         };
-        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(key.hostname.to_string(), fixture_hostname());
         assert_eq!(
             secret_data(&secret, "hs_ed25519_public_key"),
             fixture("hs_ed25519_public_key")
@@ -338,10 +343,10 @@ mod tests {
         let actual = run(&object, Some(&written_secret(&object)));
 
         // Assert
-        let Ok((hostname, None)) = actual else {
+        let Ok((key, None)) = actual else {
             panic!("expected the Secret left unchanged");
         };
-        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(key.hostname.to_string(), fixture_hostname());
     }
 
     #[test]
@@ -353,15 +358,32 @@ mod tests {
         let actual = run(&object, None);
 
         // Assert
-        let Ok((hostname, Some(SecretChange::Generated(secret, SecretError::NotFound)))) = actual
-        else {
+        let Ok((key, Some(SecretChange::Generated(secret, SecretError::NotFound)))) = actual else {
             panic!("expected a new key for the missing Secret");
         };
         assert_eq!(secret.metadata.name.as_deref(), Some("web-key"));
         assert_eq!(
             secret_data(&secret, "hostname"),
-            hostname.to_string().into_bytes()
+            key.hostname.to_string().into_bytes()
         );
+    }
+
+    #[test]
+    fn generate_secret_auto_generate_without_secret_returns_the_id_of_the_new_key() {
+        // Arrange
+        let object = onion_key(true);
+
+        // Act
+        let actual = run(&object, None);
+
+        // Assert
+        let Ok((key, Some(SecretChange::Generated(secret, SecretError::NotFound)))) = actual else {
+            panic!("expected a new key");
+        };
+        let secret_key =
+            HiddenServiceSecretKey::try_from(&secret_data(&secret, "hs_ed25519_secret_key"))
+                .unwrap();
+        assert_eq!(key.id, KeyId::from(&ExpandedSecretKey::from(&secret_key)));
     }
 
     #[test]
@@ -380,10 +402,10 @@ mod tests {
         let actual = run(&object, Some(&secret));
 
         // Assert
-        let Ok((hostname, Some(SecretChange::Updated(secret)))) = actual else {
+        let Ok((key, Some(SecretChange::Updated(secret)))) = actual else {
             panic!("expected the Secret rewritten with the same key");
         };
-        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(key.hostname.to_string(), fixture_hostname());
         assert_eq!(
             secret_data(&secret, "hs_ed25519_secret_key"),
             fixture("hs_ed25519_secret_key")
@@ -474,10 +496,27 @@ mod tests {
         let actual = run(&object, Some(&valid_secret()));
 
         // Assert
-        let Ok((hostname, None)) = actual else {
+        let Ok((key, None)) = actual else {
             panic!("expected the valid Secret left unchanged");
         };
-        assert_eq!(hostname.to_string(), fixture_hostname());
+        assert_eq!(key.hostname.to_string(), fixture_hostname());
+    }
+
+    #[test]
+    fn generate_secret_valid_secret_returns_the_id_of_its_secret_key() {
+        // Arrange
+        let object = onion_key(false);
+
+        // Act
+        let actual = run(&object, Some(&valid_secret()));
+
+        // Assert
+        let Ok((key, None)) = actual else {
+            panic!("expected the valid Secret left unchanged");
+        };
+        let secret_key =
+            HiddenServiceSecretKey::try_from(&fixture("hs_ed25519_secret_key")).unwrap();
+        assert_eq!(key.id, KeyId::from(&ExpandedSecretKey::from(&secret_key)));
     }
 
     #[test]

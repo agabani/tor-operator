@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     controllers::onion_balance::MAX_ONION_SERVICES,
     kubernetes::{
-        ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource,
-        MetricsSettings, Object, ResourceName, ResourceNameBuf, TorrcSettings,
+        DeploymentSettings, HorizontalPodAutoscalerSettings, KubernetesResource, MetricsSettings,
+        Object, ResourceName, ResourceNameBuf, SecretSettings, TorrcSettings,
     },
 };
 
@@ -67,9 +67,6 @@ pub(crate) struct TorIngressSpecOnionBalance {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
 
-    /// The `ConfigMap` that the operator creates for the `OnionBalance`.
-    pub config_map: Option<TorIngressSpecOnionBalanceConfigMap>,
-
     /// The Deployment that the operator creates for the `OnionBalance`.
     pub deployment: Option<TorIngressSpecOnionBalanceDeployment>,
 
@@ -87,20 +84,11 @@ pub(crate) struct TorIngressSpecOnionBalance {
     /// The `OnionKey` of the address to publish. Create it yourself.
     pub onion_key: TorIngressSpecOnionBalanceOnionKey,
 
+    /// The Secret that the operator creates for the `OnionBalance`'s configuration.
+    pub secret: Option<TorIngressSpecOnionBalanceSecret>,
+
     /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TorIngressSpecOnionBalanceConfigMap {
-    /// Its name.
-    ///
-    /// Default: the name of the `TorIngress`
-    pub name: Option<String>,
-
-    #[serde(flatten)]
-    pub settings: ConfigMapSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -128,14 +116,23 @@ pub(crate) struct TorIngressSpecOnionBalanceOnionKey {
     pub name: String,
 }
 
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TorIngressSpecOnionBalanceSecret {
+    /// Its name.
+    ///
+    /// Default: the name of the `OnionBalance`, then `-onionbalance`
+    pub name: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: SecretSettings,
+}
+
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressSpecOnionService {
     /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
     pub annotations: Option<BTreeMap<String, String>>,
-
-    /// The `ConfigMap` that the operator creates for each `OnionService`.
-    pub config_map: Option<TorIngressSpecOnionServiceConfigMap>,
 
     /// The Deployment that the operator creates for each `OnionService`.
     pub deployment: Option<TorIngressSpecOnionServiceDeployment>,
@@ -163,24 +160,15 @@ pub(crate) struct TorIngressSpecOnionService {
     #[serde(default = "default_onion_service_replicas")]
     pub replicas: i32,
 
+    /// The Secret that the operator creates for each `OnionService`'s configuration.
+    pub secret: Option<TorIngressSpecOnionServiceSecret>,
+
     /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
 }
 
 fn default_onion_service_replicas() -> i32 {
     3
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TorIngressSpecOnionServiceConfigMap {
-    /// The start of each name, before `-` and a number.
-    ///
-    /// Default: the name of the `TorIngress`
-    pub name_prefix: Option<String>,
-
-    #[serde(flatten)]
-    pub settings: ConfigMapSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -244,6 +232,18 @@ pub(crate) struct TorIngressSpecOnionServicePort {
     pub virtport: i32,
 }
 
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TorIngressSpecOnionServiceSecret {
+    /// The start of each name, before `-` and a number.
+    ///
+    /// Default: each name is the name of its `OnionService`, then `-onionservice`
+    pub name_prefix: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: SecretSettings,
+}
+
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorIngressStatus {
@@ -275,26 +275,10 @@ pub(crate) struct TorIngressStatus {
 }
 
 impl TorIngress {
-    pub(crate) fn onion_balance_config_map(&self) -> &ConfigMapSettings {
-        self.spec
-            .onion_balance
-            .config_map
-            .as_ref()
-            .map_or_default(|f| &f.settings)
-    }
-
     pub(crate) fn onion_balance_deployment(&self) -> &DeploymentSettings {
         self.spec
             .onion_balance
             .deployment
-            .as_ref()
-            .map_or_default(|f| &f.settings)
-    }
-
-    pub(crate) fn onion_service_config_map(&self) -> &ConfigMapSettings {
-        self.spec
-            .onion_service
-            .config_map
             .as_ref()
             .map_or_default(|f| &f.settings)
     }
@@ -317,15 +301,6 @@ impl TorIngress {
 
     pub(crate) fn onion_balance_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.onion_balance.annotations.as_ref()
-    }
-
-    pub(crate) fn onion_balance_config_map_name(&self) -> ResourceName<'_> {
-        self.spec
-            .onion_balance
-            .config_map
-            .as_ref()
-            .and_then(|f| f.name.as_ref())
-            .map_or_else(|| self.default_name(), Into::into)
     }
 
     pub(crate) fn onion_balance_deployment_name(&self) -> ResourceName<'_> {
@@ -357,25 +332,28 @@ impl TorIngress {
         self.spec.onion_balance.metrics.as_ref()
     }
 
+    pub(crate) fn onion_balance_secret(&self) -> &SecretSettings {
+        self.spec
+            .onion_balance
+            .secret
+            .as_ref()
+            .map_or_default(|f| &f.settings)
+    }
+
+    pub(crate) fn onion_balance_secret_name(&self) -> Option<String> {
+        self.spec
+            .onion_balance
+            .secret
+            .as_ref()
+            .and_then(|f| f.name.clone())
+    }
+
     pub(crate) fn onion_balance_torrc(&self) -> Option<&TorrcSettings> {
         self.spec.onion_balance.torrc.as_ref()
     }
 
     pub(crate) fn onion_service_annotations(&self) -> Option<&BTreeMap<String, String>> {
         self.spec.onion_service.annotations.as_ref()
-    }
-
-    pub(crate) fn onion_service_config_map_name(&self, instance: i32) -> ResourceNameBuf {
-        format!("{}-{instance}", self.onion_service_config_map_name_prefix()).into()
-    }
-
-    pub(crate) fn onion_service_config_map_name_prefix(&self) -> ResourceName<'_> {
-        self.spec
-            .onion_service
-            .config_map
-            .as_ref()
-            .and_then(|f| f.name_prefix.as_ref())
-            .map_or_else(|| self.default_name(), Into::into)
     }
 
     pub(crate) fn onion_service_deployment_name(&self, instance: i32) -> ResourceNameBuf {
@@ -482,6 +460,23 @@ impl TorIngress {
 
     pub(crate) fn onion_service_metrics(&self) -> Option<&MetricsSettings> {
         self.spec.onion_service.metrics.as_ref()
+    }
+
+    pub(crate) fn onion_service_secret(&self) -> &SecretSettings {
+        self.spec
+            .onion_service
+            .secret
+            .as_ref()
+            .map_or_default(|f| &f.settings)
+    }
+
+    pub(crate) fn onion_service_secret_name(&self, instance: i32) -> Option<String> {
+        self.spec
+            .onion_service
+            .secret
+            .as_ref()
+            .and_then(|f| f.name_prefix.as_ref())
+            .map(|prefix| format!("{prefix}-{instance}"))
     }
 
     pub(crate) fn onion_service_torrc(&self) -> Option<&TorrcSettings> {

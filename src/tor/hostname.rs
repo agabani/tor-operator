@@ -2,8 +2,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
 
-use crate::kubernetes::Annotation;
-
 use super::{Error, PublicKey};
 
 const ONION_DOMAIN_LENGTH: usize = 56;
@@ -26,10 +24,6 @@ impl Hostname {
 pub(crate) fn contains_onion_address(text: &str) -> bool {
     text.split(|c: char| !c.is_ascii_alphabetic() && !('2'..='7').contains(&c))
         .any(|word| word.len() >= ONION_DOMAIN_LENGTH)
-}
-
-impl Annotation for Hostname {
-    const NAME: &'static str = "hostname";
 }
 
 impl std::fmt::Display for Hostname {

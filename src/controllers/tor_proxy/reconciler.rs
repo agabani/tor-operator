@@ -4,7 +4,7 @@ use k8s_openapi::{
     api::{
         apps::v1::Deployment,
         autoscaling::v2::HorizontalPodAutoscaler,
-        core::v1::{ConfigMap, Service},
+        core::v1::{ConfigMap, Secret, Service},
     },
     jiff::Timestamp,
 };
@@ -17,18 +17,17 @@ use super::{
     controller::Config,
     crd::{TorProxy, TorProxyStatus},
     generate::{
-        generate_config_map, generate_deployment, generate_horizontal_pod_autoscaler,
-        generate_service, generate_torrc,
+        generate_deployment, generate_horizontal_pod_autoscaler, generate_secret, generate_service,
+        generate_torrc,
     },
     state::{PortError, State},
 };
 use crate::{
     Result,
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
+        Api, ConditionsExt, ConfigHash, Context, Failure, KubernetesResource, Labels, Object,
         ReadyEvent, SelectorLabels, log_read_failure, publish_event,
     },
-    tor::Torrc,
 };
 
 pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>) -> Result<Action> {
@@ -50,38 +49,27 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
     let deployment: Result<_, Failure> = if port.is_ok()
         && let Ok(torrc) = &torrc
     {
-        let annotations = Annotations::new().add(torrc);
+        let secret = generate_secret(&object, &labels, torrc);
+        let config_hash = ConfigHash::new(secret.data.as_ref(), None);
 
         async {
-            reconcile_config_map(&ctx.api(namespace), &object, &annotations, &labels, torrc)
-                .await?;
+            reconcile_secret(&ctx.api(namespace), &object, secret).await?;
 
             let deployment = reconcile_deployment(
                 &ctx.api(namespace),
                 &ctx.config,
                 &object,
-                &annotations,
+                &config_hash,
                 &labels,
                 &selector_labels,
             )
             .await?;
 
-            reconcile_horizontal_pod_autoscaler(
-                &ctx.api(namespace),
-                &object,
-                &annotations,
-                &labels,
-            )
-            .await?;
+            reconcile_config_maps(&ctx.api(namespace), &object).await?;
 
-            reconcile_service(
-                &ctx.api(namespace),
-                &object,
-                &annotations,
-                &labels,
-                &selector_labels,
-            )
-            .await?;
+            reconcile_horizontal_pod_autoscaler(&ctx.api(namespace), &object, &labels).await?;
+
+            reconcile_service(&ctx.api(namespace), &object, &labels, &selector_labels).await?;
 
             Ok(deployment)
         }
@@ -117,16 +105,10 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
     Ok(action)
 }
 
-async fn reconcile_config_map(
-    api: &Api<ConfigMap>,
-    object: &TorProxy,
-    annotations: &Annotations,
-    labels: &Labels,
-    torrc: &Torrc,
-) -> Result<(), Failure> {
-    let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
-    let config_map = generate_config_map(object, annotations, labels, torrc);
-    api.sync(object, vec![config_map]).await.map_err(failed)?;
+/// Deletes the `ConfigMaps` that held the configuration before it moved to a Secret.
+async fn reconcile_config_maps(api: &Api<ConfigMap>, object: &TorProxy) -> Result<(), Failure> {
+    let failed = |error| Failure::for_all("ConfigMaps", error);
+    api.sync(object, Vec::new()).await.map_err(failed)?;
     Ok(())
 }
 
@@ -134,12 +116,12 @@ async fn reconcile_deployment(
     api: &Api<Deployment>,
     config: &Config,
     object: &TorProxy,
-    annotations: &Annotations,
+    config_hash: &ConfigHash,
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<Option<Deployment>, Failure> {
     let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
-    let deployment = generate_deployment(object, config, annotations, labels, selector_labels);
+    let deployment = generate_deployment(object, config, config_hash, labels, selector_labels);
     let mut deployments = api.sync(object, vec![deployment]).await.map_err(failed)?;
     Ok(deployments.pop())
 }
@@ -147,7 +129,6 @@ async fn reconcile_deployment(
 async fn reconcile_horizontal_pod_autoscaler(
     api: &Api<HorizontalPodAutoscaler>,
     object: &TorProxy,
-    annotations: &Annotations,
     labels: &Labels,
 ) -> Result<(), Failure> {
     let failed = |error| {
@@ -157,22 +138,32 @@ async fn reconcile_horizontal_pod_autoscaler(
             error,
         )
     };
-    let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, annotations, labels);
+    let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, labels);
     api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
         .await
         .map_err(failed)?;
     Ok(())
 }
 
+async fn reconcile_secret(
+    api: &Api<Secret>,
+    object: &TorProxy,
+    secret: Secret,
+) -> Result<(), Failure> {
+    let name = object.secret_name();
+    let failed = |error| Failure::new("Secret", (&name).into(), error);
+    api.sync(object, vec![secret]).await.map_err(failed)?;
+    Ok(())
+}
+
 async fn reconcile_service(
     api: &Api<Service>,
     object: &TorProxy,
-    annotations: &Annotations,
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<(), Failure> {
     let failed = |error| Failure::new("Service", object.service_name(), error);
-    let service = generate_service(object, annotations, labels, selector_labels);
+    let service = generate_service(object, labels, selector_labels);
     api.sync(object, vec![service]).await.map_err(failed)?;
     Ok(())
 }
@@ -241,13 +232,10 @@ mod tests {
             TorProxySpec, TorProxySpecService, TorProxySpecServicePort,
             TorProxySpecServicePortProtocol,
         },
-        kubernetes::{ApiServer, ImageConfig, IpFamily, ready_condition},
+        kubernetes::{ApiServer, ImageConfig, IpFamily, pod::layout::TORRC_KEY, ready_condition},
         telemetry::TestMetrics,
     };
 
-    const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/proxy";
-    const CONFIG_MAP_APPLY: &str =
-        "/api/v1/namespaces/shop/configmaps/proxy?&force=true&fieldManager=tor-operator";
     const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
     const DEPLOYMENT: &str = "/apis/apps/v1/namespaces/shop/deployments/proxy";
     const DEPLOYMENT_APPLY: &str =
@@ -261,20 +249,25 @@ mod tests {
     const SERVICES_OWNED: &str = "/api/v1/namespaces/shop/services?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
     const TOR_PROXY_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/torproxies/proxy/status?&fieldManager=tor-operator";
 
+    const SECRET: &str = "/api/v1/namespaces/shop/secrets/proxy-torproxy";
+    const SECRET_APPLY: &str =
+        "/api/v1/namespaces/shop/secrets/proxy-torproxy?&force=true&fieldManager=tor-operator";
+    const SECRETS_OWNED: &str = "/api/v1/namespaces/shop/secrets?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D9c2d6e1a-5b3f-4e8a-8d7c-1f0e2b3a4c5d";
+
     struct Children {
-        config_map: Value,
         deployment: Value,
+        secret: Value,
         service: Value,
     }
 
     /// Answers a first reconcile's requests for its children, creating each
     /// one, and returns them as created, with the Deployment available.
     async fn create_children(api_server: &mut ApiServer) -> Children {
-        api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+        api_server.list(SECRETS_OWNED, &[]).await;
         api_server
-            .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+            .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
             .await;
-        let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+        let secret = api_server.echo(Method::PATCH, SECRET_APPLY).await;
         api_server.list(DEPLOYMENTS_OWNED, &[]).await;
         api_server
             .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
@@ -290,6 +283,7 @@ mod tests {
                 }),
             )
             .await;
+        api_server.list(CONFIG_MAPS_OWNED, &[]).await;
         api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
         api_server.list(SERVICES_OWNED, &[]).await;
         api_server
@@ -297,8 +291,8 @@ mod tests {
             .await;
         let service = api_server.echo(Method::PATCH, SERVICE_APPLY).await;
         Children {
-            config_map,
             deployment,
+            secret,
             service,
         }
     }
@@ -359,7 +353,7 @@ mod tests {
             api_server
                 .error(
                     Method::GET,
-                    CONFIG_MAPS_OWNED,
+                    SECRETS_OWNED,
                     StatusCode::INTERNAL_SERVER_ERROR,
                 )
                 .await;
@@ -378,7 +372,7 @@ mod tests {
         let object = tor_proxy(socks());
 
         // Act
-        let (actual, (config_map, status, ready_event)) =
+        let (actual, (secret, status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
@@ -386,17 +380,14 @@ mod tests {
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
-                (children.config_map, status, ready_event)
+                (children.secret, status, ready_event)
             });
 
         // Assert
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
-        assert!(
-            config_map["data"]["torrc"]
-                .as_str()
-                .unwrap()
-                .contains("SocksPort 0.0.0.0:9050")
-        );
+        let secret: Secret = serde_json::from_value(secret).unwrap();
+        let torrc = &secret.data.unwrap()[TORRC_KEY].0;
+        assert!(String::from_utf8_lossy(torrc).contains("SocksPort 0.0.0.0:9050"));
         assert_eq!(
             (
                 &status["status"]["availableReplicas"],
@@ -447,14 +438,14 @@ mod tests {
         // Act
         let (actual, (status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
-                api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+                api_server.list(SECRETS_OWNED, &[]).await;
                 api_server
-                    .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                    .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
                 api_server
                     .error(
                         Method::PATCH,
-                        CONFIG_MAP_APPLY,
+                        SECRET_APPLY,
                         StatusCode::UNPROCESSABLE_ENTITY,
                     )
                     .await;
@@ -501,12 +492,11 @@ mod tests {
 
         // Act
         let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
-            api_server
-                .list(CONFIG_MAPS_OWNED, &[&children.config_map])
-                .await;
+            api_server.list(SECRETS_OWNED, &[&children.secret]).await;
             api_server
                 .list(DEPLOYMENTS_OWNED, &[&children.deployment])
                 .await;
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
             api_server.list(SERVICES_OWNED, &[&children.service]).await;
             api_server.no_more_requests().await;

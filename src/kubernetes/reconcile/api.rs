@@ -1,6 +1,9 @@
 use std::{collections::BTreeMap, time::Instant};
 
-use kube::core::{ObjectList, Status};
+use kube::{
+    api::{DeleteParams, Preconditions},
+    core::{ObjectList, Status},
+};
 use tracing::field;
 
 use super::Subset;
@@ -31,7 +34,7 @@ where
 {
     pub(crate) async fn delete_many<O>(&self, object: &O, resources: Vec<R>) -> Result<()>
     where
-        O: Object,
+        O: Object + KubernetesResource,
     {
         futures::future::try_join_all(
             resources
@@ -56,15 +59,28 @@ where
         Ok(())
     }
 
+    /// Deletes `resource` if `object` owns it, and only as long as it is the same resource, not
+    /// another created with its name since.
     async fn delete<O>(&self, object: &O, resource: R) -> Result<()>
     where
-        O: Object,
+        O: Object + KubernetesResource,
     {
+        if !resource.belongs_to(object)? {
+            return Ok(());
+        }
+
         let name = resource.try_name()?;
+        let params = DeleteParams {
+            preconditions: Some(Preconditions {
+                resource_version: None,
+                uid: Some(resource.try_uid()?.to_string()),
+            }),
+            ..Default::default()
+        };
         self.request(
             "delete",
             Some(name),
-            self.api.delete(name.as_str(), &object.delete_params()),
+            self.api.delete(name.as_str(), &params),
         )
         .await?;
         log_change(&resource, "deleted");
@@ -319,6 +335,7 @@ mod tests {
         let mut live = json!(config_map.try_with_owner(&owner()).unwrap());
         live["metadata"]["labels"]["team"] = json!("shop");
         live["metadata"]["resourceVersion"] = json!("7");
+        live["metadata"]["uid"] = json!("0e5d7c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6");
         live
     }
 
@@ -584,6 +601,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_unwanted_owned_resource_returns_it_deleted_only_if_its_uid_is_unchanged() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let stale = live(config_map("stale", "SocksPort 0"));
+
+        // Act
+        let (_, actual) = tokio::join!(api.sync(&owner, Vec::new()), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
+            api_server
+                .ok(Method::DELETE, STALE_CONFIG_MAP, &stale)
+                .await
+        });
+
+        // Assert
+        assert_eq!(
+            actual["preconditions"],
+            json!({ "uid": "0e5d7c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6" })
+        );
+    }
+
+    #[tokio::test]
     async fn sync_unwanted_owned_resource_returns_without_it_after_deleting_it() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -612,6 +652,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_unwanted_resource_labelled_as_owned_returns_it_kept() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let mut labelled = live(config_map("stale", "SocksPort 0"));
+        labelled["metadata"]["ownerReferences"] = json!([]);
+
+        // Act
+        let (actual, ()) = tokio::join!(api.sync(&owner, Vec::new()), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&labelled]).await;
+            api_server.no_more_requests().await;
+        });
+
+        // Assert
+        assert_eq!(actual.unwrap(), []);
+    }
+
+    #[tokio::test]
     async fn sync_without_resources_returns_nothing_after_deleting_every_owned_resource() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -633,26 +692,30 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_orphaned_resource_returns_it_adopted() {
+    async fn update_orphaned_resource_returns_name_conflict() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
         let owner = owner();
         let resources = vec![config_map("web", "SocksPort 0")];
         let mut orphan = json!(config_map("web", "SocksPort 0"));
-        orphan["metadata"]["labels"] = json!({ "app.kubernetes.io/managed-by": "tor-operator" });
+        orphan["metadata"]["labels"] = json!({
+            "app.kubernetes.io/managed-by": "tor-operator",
+            "tor.agabani.co.uk/owned-by": "4b1f5ed4-1c0b-4c32-9d3e-2a0f6f1c7e11",
+        });
 
         // Act
         let (actual, ()) = tokio::join!(api.update(&owner, resources), async {
             api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.ok(Method::GET, CONFIG_MAP, &orphan).await;
-            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
             api_server.no_more_requests().await;
         });
 
         // Assert
-        let (actual, _) = actual.unwrap();
-        assert!(actual[0].belongs_to(&owner).unwrap());
+        let Err(Error::NameConflict(actual)) = actual else {
+            panic!("expected NameConflict, got {actual:?}");
+        };
+        assert_eq!(actual, "web");
     }
 
     #[tokio::test]

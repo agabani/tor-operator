@@ -70,6 +70,10 @@ pub struct ControllerRunArgs {
     #[arg(long, env)]
     pub port: Option<u16>,
 
+    /// The only namespaces the operator works in, separated by commas. Default: all of them
+    #[arg(long, env, value_delimiter = ',', value_parser = NonEmptyStringValueParser::new())]
+    scope_namespaces: Vec<String>,
+
     /// Tor image pull policy
     #[arg(long, env, default_value = "IfNotPresent")]
     tor_image_pull_policy: ImagePullPolicy,
@@ -86,7 +90,7 @@ pub struct ControllerRunArgs {
     #[arg(
         long,
         env,
-        default_value = "ghcr.io/agabani/tor-operator:tor-0.4.9.18.0"
+        default_value = "ghcr.io/agabani/tor-operator:tor-0.4.9.18.1"
     )]
     tor_image_uri: String,
 
@@ -109,10 +113,6 @@ pub struct ControllerRunArgs {
         default_value = concat!("ghcr.io/agabani/tor-operator:", env!("CARGO_PKG_VERSION"))
     )]
     tor_operator_image_uri: String,
-
-    /// The only namespaces the operator works in, separated by commas. Default: all of them
-    #[arg(long, env, value_delimiter = ',', value_parser = NonEmptyStringValueParser::new())]
-    scope_namespaces: Vec<String>,
 }
 
 impl ControllerRunArgs {

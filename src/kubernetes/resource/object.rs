@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{Condition, OwnerReference};
-use kube::api::{DeleteParams, ListParams, Patch, PatchParams};
+use kube::api::{ListParams, Patch, PatchParams};
 
 use super::{
     KubernetesResource, Labels, SelectorLabels,
@@ -24,10 +24,6 @@ pub(crate) trait Object: kube::ResourceExt<DynamicType = ()> {
     type Status: PartialEq + serde::Serialize;
 
     fn conditions(&self) -> &[Condition];
-
-    fn delete_params(&self) -> DeleteParams {
-        DeleteParams::default()
-    }
 
     /// The generation that the status describes.
     fn observed_generation(&self) -> Option<i64>;
@@ -104,14 +100,7 @@ pub(crate) trait Object: kube::ResourceExt<DynamicType = ()> {
                 TOR_AGABANI_CO_UK_OWNED_BY_KEY.into(),
                 self.try_uid()?.into(),
             ),
-            (
-                TOR_AGABANI_CO_UK_PART_OF_KEY.into(),
-                if let Some(part_of) = self.labels().get(TOR_AGABANI_CO_UK_PART_OF_KEY) {
-                    part_of.into()
-                } else {
-                    self.try_uid()?.into()
-                },
-            ),
+            (TOR_AGABANI_CO_UK_PART_OF_KEY.into(), self.try_part_of()?),
         ])
         .into())
     }
@@ -125,6 +114,24 @@ pub(crate) trait Object: kube::ResourceExt<DynamicType = ()> {
             O::APP_KUBERNETES_IO_COMPONENT_VALUE,
             self.try_uid()?
         ))
+    }
+
+    /// The uid of the object of this operator that controls this one, such as the `TorIngress` of
+    /// an `OnionService`, or else this one's own. Not a label, which anyone who can change this
+    /// could set to join another's pods.
+    fn try_part_of(&self) -> Result<String>
+    where
+        Self: KubernetesResource,
+    {
+        let prefix = format!("{}/", Self::group(&()));
+        if let Some(owner) = self
+            .owner_references()
+            .iter()
+            .find(|owner| owner.controller == Some(true) && owner.api_version.starts_with(&prefix))
+        {
+            return Ok(owner.uid.clone());
+        }
+        Ok(self.try_uid()?.into())
     }
 
     fn try_selector_labels(&self) -> Result<SelectorLabels>
@@ -166,9 +173,23 @@ fn nullify_removed(mut patch: serde_json::Value, stored: &serde_json::Value) -> 
 
 #[cfg(test)]
 mod tests {
+    use kube::core::ObjectMeta;
     use serde_json::json;
 
     use super::*;
+    use crate::controllers::onion_service::OnionService;
+
+    fn onion_service(owner_references: Vec<OwnerReference>) -> OnionService {
+        OnionService {
+            metadata: ObjectMeta {
+                name: Some("web".into()),
+                owner_references: Some(owner_references),
+                uid: Some("service-uid".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn nullify_removed_missing_fields_returns_null_for_them() {
@@ -210,5 +231,85 @@ mod tests {
 
         // Assert
         assert_eq!(actual, patch);
+    }
+
+    #[test]
+    fn try_label_selector_returns_part_of_its_uid() {
+        // Arrange
+        let object = onion_service(vec![]);
+
+        // Act
+        let actual = object.try_label_selector::<OnionService>().unwrap();
+
+        // Assert
+        assert_eq!(
+            actual,
+            "app.kubernetes.io/component=onion-service,tor.agabani.co.uk/part-of=service-uid"
+        );
+    }
+
+    #[test]
+    fn try_labels_controlled_by_another_kind_returns_part_of_its_uid() {
+        // Arrange
+        let object = onion_service(vec![OwnerReference {
+            api_version: "apps/v1".into(),
+            controller: Some(true),
+            uid: "deployment-uid".into(),
+            ..Default::default()
+        }]);
+
+        // Act
+        let actual = BTreeMap::from(object.try_labels().unwrap());
+
+        // Assert
+        assert_eq!(
+            actual
+                .get(TOR_AGABANI_CO_UK_PART_OF_KEY)
+                .map(String::as_str),
+            Some("service-uid")
+        );
+    }
+
+    #[test]
+    fn try_labels_controlled_by_tor_ingress_returns_part_of_its_uid() {
+        // Arrange
+        let object = onion_service(vec![OwnerReference {
+            api_version: "tor.agabani.co.uk/v1".into(),
+            controller: Some(true),
+            uid: "ingress-uid".into(),
+            ..Default::default()
+        }]);
+
+        // Act
+        let actual = BTreeMap::from(object.try_labels().unwrap());
+
+        // Assert
+        assert_eq!(
+            actual
+                .get(TOR_AGABANI_CO_UK_PART_OF_KEY)
+                .map(String::as_str),
+            Some("ingress-uid")
+        );
+    }
+
+    #[test]
+    fn try_labels_part_of_label_returns_part_of_its_own_uid() {
+        // Arrange
+        let mut object = onion_service(vec![]);
+        object.metadata.labels = Some(BTreeMap::from([(
+            TOR_AGABANI_CO_UK_PART_OF_KEY.into(),
+            "other-uid".into(),
+        )]));
+
+        // Act
+        let actual = BTreeMap::from(object.try_labels().unwrap());
+
+        // Assert
+        assert_eq!(
+            actual
+                .get(TOR_AGABANI_CO_UK_PART_OF_KEY)
+                .map(String::as_str),
+            Some("service-uid")
+        );
     }
 }

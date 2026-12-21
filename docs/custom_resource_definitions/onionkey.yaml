@@ -142,6 +142,13 @@ spec:
                   Present only while `Ready` is `True`.
                 nullable: true
                 type: string
+              keyId:
+                description: |-
+                  Identifies the key without revealing it or its onion address, and changes with the key.
+
+                  Present only while `Ready` is `True`.
+                nullable: true
+                type: string
               observedGeneration:
                 description: The `metadata.generation` that this status describes.
                 format: int64

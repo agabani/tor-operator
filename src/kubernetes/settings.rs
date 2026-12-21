@@ -22,27 +22,10 @@ use super::{
     pod::{pod_security_context, tor_operator_init_containers},
 };
 
-static CONFIG_MAP_SETTINGS: LazyLock<ConfigMapSettings> = LazyLock::new(ConfigMapSettings::default);
-
 static DEPLOYMENT_SETTINGS: LazyLock<DeploymentSettings> =
     LazyLock::new(DeploymentSettings::default);
 
-/// Config Map settings shared by every resource that owns a Config Map.
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ConfigMapSettings {
-    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
-    pub annotations: Option<BTreeMap<String, String>>,
-
-    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
-    pub labels: Option<BTreeMap<String, String>>,
-}
-
-impl Default for &ConfigMapSettings {
-    fn default() -> Self {
-        &CONFIG_MAP_SETTINGS
-    }
-}
+static SECRET_SETTINGS: LazyLock<SecretSettings> = LazyLock::new(SecretSettings::default);
 
 /// Deployment settings shared by every resource that owns a Deployment.
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -232,6 +215,23 @@ impl From<IpFamilyPolicy> for String {
             IpFamilyPolicy::RequireDual => "RequireDualStack",
         }
         .into()
+    }
+}
+
+/// Settings of the Secret that holds a resource's configuration.
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SecretSettings {
+    /// Annotations is an unstructured key value map stored with a resource that may be set by external tools to store and retrieve arbitrary metadata. They are not queryable and should be preserved when modifying objects. More info: <http://kubernetes.io/docs/user-guide/annotations>
+    pub annotations: Option<BTreeMap<String, String>>,
+
+    /// Map of string keys and values that can be used to organize and categorize (scope and select) objects. May match selectors of replication controllers and services. More info: <http://kubernetes.io/docs/user-guide/labels>
+    pub labels: Option<BTreeMap<String, String>>,
+}
+
+impl Default for &SecretSettings {
+    fn default() -> Self {
+        &SECRET_SETTINGS
     }
 }
 

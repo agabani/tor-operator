@@ -53,7 +53,7 @@ spec:
 
 ### Environment variables
 
-When the `tor` container starts, it replaces `$NAME` and `${NAME}` with the value of that environment variable, or with nothing if it isn't set. Any other `$` is kept. To use your own variables, set them on the `tor` container:
+When the `tor` container starts, it replaces `${NAME}` with the value of that environment variable, or with nothing if it isn't set. Any other `$` is kept, such as in a relay's fingerprint. To use your own variables, set them on the `tor` container:
 
 ```yaml
 spec:

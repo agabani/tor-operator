@@ -1,20 +1,19 @@
 use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
 use kube::{Resource, runtime::controller::Action};
 
-use super::{crd::OnionKey, error::SecretError};
+use super::{crd::OnionKey, error::SecretError, generate::Key};
 use crate::{
     Result,
     kubernetes::{Failure, REQUEUE_APPLIED, REQUEUE_WAITING, conditions},
-    tor::Hostname,
 };
 
 pub(super) struct State {
-    pub(super) hostname: Result<Result<Hostname, SecretError>, Failure>,
+    pub(super) key: Result<Result<Key, SecretError>, Failure>,
 }
 
 impl State {
     pub(super) fn action(&self) -> Action {
-        match self.hostname {
+        match self.key {
             Ok(Ok(_)) => Action::requeue(REQUEUE_APPLIED),
             Ok(Err(_)) | Err(_) => Action::requeue(REQUEUE_WAITING),
         }
@@ -24,10 +23,10 @@ impl State {
         let generation = object.meta().generation;
         let secret_name = object.secret_name();
 
-        match &self.hostname {
-            Ok(Ok(hostname)) => conditions(
+        match &self.key {
+            Ok(Ok(_)) => conditions(
                 &[],
-                &format!("Secret \"{secret_name}\" holds a valid key for {hostname}."),
+                &format!("Secret \"{secret_name}\" holds a valid key."),
                 generation,
                 now,
             ),
@@ -45,13 +44,17 @@ mod tests {
     use crate::{
         controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret},
         kubernetes::condition,
+        tor::{ExpandedSecretKey, Hostname, KeyId},
     };
 
     #[test]
     fn conditions_valid_key_returns_ready_true() {
         // Arrange
         let state = State {
-            hostname: Ok(Ok(Hostname::new("example.onion".into()))),
+            key: Ok(Ok(Key {
+                hostname: Hostname::new("example.onion".into()),
+                id: KeyId::from(&ExpandedSecretKey::generate()),
+            })),
         };
         let object = OnionKey {
             metadata: ObjectMeta {
@@ -79,7 +82,7 @@ mod tests {
                 "Ready",
                 "True",
                 "Ready",
-                "Secret \"web-key\" holds a valid key for example.onion."
+                "Secret \"web-key\" holds a valid key."
             )]
         );
     }

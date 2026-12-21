@@ -59,6 +59,12 @@ impl From<String> for ResourceNameBuf {
     }
 }
 
+impl<'a> From<&'a ResourceNameBuf> for ResourceName<'a> {
+    fn from(value: &'a ResourceNameBuf) -> Self {
+        Self(&value.0)
+    }
+}
+
 impl From<ResourceNameBuf> for String {
     fn from(value: ResourceNameBuf) -> Self {
         value.0

@@ -6,9 +6,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    ConfigMapSettings, DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily,
-    IpFamilyPolicy, KubernetesResource, MetricsSettings, Object, ResourceName, TorrcSettings,
-    TorrcTemplateEngine,
+    DeploymentSettings, HorizontalPodAutoscalerSettings, IpFamily, IpFamilyPolicy,
+    KubernetesResource, MetricsSettings, Object, ResourceName, ResourceNameBuf, SecretSettings,
+    TorrcSettings, TorrcTemplateEngine,
 };
 
 /// The desired state of the `TorProxy`.
@@ -33,9 +33,6 @@ use crate::kubernetes::{
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpec {
-    /// The `ConfigMap` that the operator creates.
-    pub config_map: Option<TorProxySpecConfigMap>,
-
     /// The Deployment that the operator creates.
     pub deployment: Option<TorProxySpecDeployment>,
 
@@ -45,23 +42,14 @@ pub(crate) struct TorProxySpec {
     /// Tor's own metrics.
     pub metrics: Option<MetricsSettings>,
 
+    /// The Secret that the operator creates for tor's configuration.
+    pub secret: Option<TorProxySpecSecret>,
+
     /// The Service that workloads send their traffic to.
     pub service: TorProxySpecService,
 
     /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TorProxySpecConfigMap {
-    /// Its name.
-    ///
-    /// Default: the name of the `TorProxy`
-    pub name: Option<String>,
-
-    #[serde(flatten)]
-    pub settings: ConfigMapSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -98,6 +86,18 @@ pub(crate) struct TorProxySpecHorizontalPodAutoscaler {
 
     #[serde(flatten)]
     pub settings: HorizontalPodAutoscalerSettings,
+}
+
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TorProxySpecSecret {
+    /// Its name.
+    ///
+    /// Default: the name of the `TorProxy`, then `-torproxy`
+    pub name: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: SecretSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -203,26 +203,11 @@ pub(crate) struct TorProxyStatus {
 }
 
 impl TorProxy {
-    pub(crate) fn config_map(&self) -> &ConfigMapSettings {
-        self.spec
-            .config_map
-            .as_ref()
-            .map_or_default(|f| &f.settings)
-    }
-
     pub(crate) fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
             .as_ref()
             .map_or_default(|f| &f.settings)
-    }
-
-    pub(crate) fn config_map_name(&self) -> ResourceName<'_> {
-        self.spec
-            .config_map
-            .as_ref()
-            .and_then(|f| f.name.as_ref())
-            .map_or_else(|| self.default_name(), Into::into)
     }
 
     pub(crate) fn deployment_name(&self) -> ResourceName<'_> {
@@ -246,6 +231,18 @@ impl TorProxy {
             .as_ref()
             .and_then(|f| f.name.as_ref())
             .map_or_else(|| self.default_name(), Into::into)
+    }
+
+    pub(crate) fn secret(&self) -> &SecretSettings {
+        self.spec.secret.as_ref().map_or_default(|f| &f.settings)
+    }
+
+    pub(crate) fn secret_name(&self) -> ResourceNameBuf {
+        self.spec
+            .secret
+            .as_ref()
+            .and_then(|f| f.name.clone())
+            .map_or_else(|| self.default_secret_name(), Into::into)
     }
 
     pub(crate) fn service_annotations(&self) -> Option<&BTreeMap<String, String>> {

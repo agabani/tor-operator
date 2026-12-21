@@ -5,6 +5,7 @@ pub mod cli;
 pub mod commands;
 mod controllers;
 mod error;
+mod hex;
 mod kubernetes;
 pub mod telemetry;
 #[cfg(test)]

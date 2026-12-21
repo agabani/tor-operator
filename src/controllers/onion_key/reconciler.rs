@@ -10,37 +10,28 @@ use super::{
     crd::{OnionKey, OnionKeyStatus},
     error::SecretError,
     event::KeyEvent,
-    generate::{SecretChange, generate_secret},
+    generate::{Key, SecretChange, generate_secret},
     state::State,
 };
 use crate::{
     Result,
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
-        ReadyEvent, publish_event,
+        Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object, ReadyEvent,
+        publish_event,
     },
-    tor::Hostname,
 };
 
 pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Result<Action> {
     let namespace = object.try_namespace()?;
 
-    let annotations = Annotations::new();
     let labels = object.try_labels()?;
 
-    let hostname = reconcile_secret(
-        &ctx.api(namespace),
-        &ctx.recorder,
-        &object,
-        &annotations,
-        &labels,
-    )
-    .await;
+    let key = reconcile_secret(&ctx.api(namespace), &ctx.recorder, &object, &labels).await;
 
-    let state = State { hostname };
+    let state = State { key };
 
     if state
-        .hostname
+        .key
         .as_ref()
         .err()
         .is_none_or(|failure| ctx.should_report(object.as_ref(), failure))
@@ -49,7 +40,7 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
     }
 
     let action = state.action();
-    ctx.finish(object.as_ref(), state.hostname)?;
+    ctx.finish(object.as_ref(), state.key)?;
 
     Ok(action)
 }
@@ -58,14 +49,13 @@ async fn reconcile_secret(
     api: &Api<Secret>,
     recorder: &Recorder,
     object: &OnionKey,
-    annotations: &Annotations,
     labels: &Labels,
-) -> Result<Result<Hostname, SecretError>, Failure> {
+) -> Result<Result<Key, SecretError>, Failure> {
     let failed = |error| Failure::new("Secret", object.secret_name(), error);
 
     let secret = api.get_opt(object.secret_name()).await.map_err(failed)?;
 
-    let (hostname, change) = match generate_secret(object, secret.as_ref(), annotations, labels) {
+    let (key, change) = match generate_secret(object, secret.as_ref(), labels) {
         Ok(result) => result,
         Err(error) => return Ok(Err(error)),
     };
@@ -73,7 +63,7 @@ async fn reconcile_secret(
     let (secret, cause) = match change {
         Some(SecretChange::Generated(secret, cause)) => (secret, Some(cause)),
         Some(SecretChange::Updated(secret)) => (secret, None),
-        None => return Ok(Ok(hostname)),
+        None => return Ok(Ok(key)),
     };
 
     api.sync(object, vec![secret]).await.map_err(failed)?;
@@ -82,7 +72,7 @@ async fn reconcile_secret(
         publish_event(recorder, object, &KeyEvent::new(object, &cause).into()).await;
     }
 
-    Ok(Ok(hostname))
+    Ok(Ok(key))
 }
 
 async fn reconcile_onion_key(
@@ -96,8 +86,12 @@ async fn reconcile_onion_key(
     let status = OnionKeyStatus {
         auto_generated: object.auto_generate(),
         conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
-        hostname: match &state.hostname {
-            Ok(Ok(hostname)) => Some(hostname.clone()),
+        hostname: match &state.key {
+            Ok(Ok(key)) => Some(key.hostname.clone()),
+            Ok(Err(_)) | Err(_) => None,
+        },
+        key_id: match &state.key {
+            Ok(Ok(key)) => Some(key.id.clone()),
             Ok(Err(_)) | Err(_) => None,
         },
         observed_generation: object.meta().generation,

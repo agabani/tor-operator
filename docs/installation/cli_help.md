@@ -138,6 +138,7 @@ Run the operator
   Possible values: `IPv4`, `IPv6`
 
 * `--port <PORT>` — Port of the web server for Kubernetes' probes, on every address of the pod. Without it, the web server doesn't run
+* `--scope-namespaces <SCOPE_NAMESPACES>` — The only namespaces the operator works in, separated by commas. Default: all of them
 * `--tor-image-pull-policy <TOR_IMAGE_PULL_POLICY>` — Tor image pull policy
 
   Default value: `IfNotPresent`
@@ -148,7 +149,7 @@ Run the operator
 * `--tor-image-tag <TOR_IMAGE_TAG>` — Tor image tag
 * `--tor-image-uri <TOR_IMAGE_URI>` — Tor image uri
 
-  Default value: `ghcr.io/agabani/tor-operator:tor-0.4.9.18.0`
+  Default value: `ghcr.io/agabani/tor-operator:tor-0.4.9.18.1`
 * `--tor-operator-image-pull-policy <TOR_OPERATOR_IMAGE_PULL_POLICY>` — Tor Operator image pull policy
 
   Default value: `IfNotPresent`
@@ -160,7 +161,6 @@ Run the operator
 * `--tor-operator-image-uri <TOR_OPERATOR_IMAGE_URI>` — Tor Operator image uri
 
   Default value: `ghcr.io/agabani/tor-operator:1.1.0`
-* `--scope-namespaces <SCOPE_NAMESPACES>` — The only namespaces the operator works in, separated by commas. Default: all of them
 
 
 

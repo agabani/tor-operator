@@ -1,34 +1,23 @@
-/// Replaces `$NAME` and `${NAME}` with the value `lookup` gives, or nothing,
-/// as GNU `envsubst` does: one pass, and any other text, such as `$1`,
-/// `${NAME:-default}` or an unclosed `${NAME`, is kept as it is.
+/// Replaces `${NAME}` with the value `lookup` gives, or nothing, in one pass. Any other text is
+/// kept as it is, such as `$NAME`, which tor uses for relay fingerprints, `${NAME:-default}` or an
+/// unclosed `${NAME`.
 pub(crate) fn envsubst(input: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
     let mut output = String::with_capacity(input.len());
     let mut rest = input;
 
-    while let Some(index) = rest.find('$') {
+    while let Some(index) = rest.find("${") {
         output.push_str(&rest[..index]);
-        let after = &rest[index + 1..];
+        let after = &rest[index + 2..];
+        let name = name_prefix(after);
 
-        let (name, consumed) = if let Some(braced) = after.strip_prefix('{') {
-            let name = name_prefix(braced);
-            if name.is_empty() || !braced[name.len()..].starts_with('}') {
-                ("", 0)
-            } else {
-                (name, name.len() + 2)
-            }
-        } else {
-            let name = name_prefix(after);
-            (name, name.len())
-        };
-
-        if name.is_empty() {
-            output.push('$');
+        if name.is_empty() || !after[name.len()..].starts_with('}') {
+            output.push_str("${");
             rest = after;
             continue;
         }
 
         output.push_str(&lookup(name).unwrap_or_default());
-        rest = &after[consumed..];
+        rest = &after[name.len() + 1..];
     }
 
     output.push_str(rest);
@@ -54,37 +43,31 @@ mod tests {
     fn lookup(name: &str) -> Option<String> {
         match name {
             "EMPTY" => Some(String::new()),
-            "NESTED" => Some("$SET".to_string()),
+            "NESTED" => Some("${SET}".to_string()),
             "SET" => Some("v".to_string()),
             _ => None,
         }
     }
 
-    /// Each input, and what GNU `envsubst` printed for it in the tor image.
     #[test]
-    fn envsubst_gnu_cases_returns_gnu_output() {
+    fn envsubst_cases_returns_expected_output() {
         // Arrange
         let cases = [
-            ("a$SET b", "av b"),
-            ("${SET}", "v"),
-            ("$UNSET|", "|"),
+            ("a${SET} b", "av b"),
             ("${UNSET}|", "|"),
-            ("$$SET", "$v"),
+            ("${EMPTY}e", "e"),
+            ("$${SET}", "$v"),
+            ("é${SET}é", "évé"),
+            ("${NESTED}", "${SET}"),
+            ("$SET", "$SET"),
+            ("ExcludeNodes $A1B2,$DEAD", "ExcludeNodes $A1B2,$DEAD"),
             ("${SET", "${SET"),
             ("${SET:-d}", "${SET:-d}"),
-            ("$1x", "$1x"),
-            ("$_SET", ""),
-            ("$SET_x", ""),
             ("${ SET}", "${ SET}"),
-            ("$", "$"),
-            ("x$", "x$"),
-            ("\\$SET", "\\v"),
             ("${}", "${}"),
-            ("$9", "$9"),
-            ("${EMPTY}e", "e"),
-            ("$SETv$SET", "v"),
-            ("é${SET}é", "évé"),
-            ("${NESTED}", "$SET"),
+            ("${1}", "${1}"),
+            ("$", "$"),
+            ("x${", "x${"),
         ];
 
         // Act

@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::{
+    ByteString,
     api::{
         apps::v1::{Deployment, DeploymentSpec},
-        core::v1::{ConfigMap, Container, PodSpec, PodTemplateSpec, Volume},
+        core::v1::{Container, PodSpec, PodTemplateSpec, Secret, Volume},
     },
     apimachinery::pkg::apis::meta::v1::LabelSelector,
 };
@@ -14,13 +15,14 @@ use crate::{
     commands::internal::tor_run,
     controllers::onion_key::OnionKey,
     kubernetes::{
-        Annotations, Labels, SelectorLabels, config_map_volume, drain, drain_grace_period_seconds,
-        empty_dir_volume,
+        ConfigHash, Labels, SelectorLabels, drain, drain_grace_period_seconds, empty_dir_volume,
+        hidden_service_mount, memory_volume,
         pod::layout::{
-            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
-            OB_CONFIG_KEY, RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME,
-            TMP_DATA_DIR, TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
-            TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
+            CONFIGS_MOUNT, CONFIGS_VOLUME, CONTROL_SOCKET, COOKIE_AUTH_FILE,
+            HIDDEN_SERVICE_SIZE_LIMIT, HIDDEN_SERVICE_VOLUME, METRICS_ADDRESS, OB_CONFIG_KEY,
+            RUN_TOR_MOUNT, RUN_TOR_VOLUME, SECRETS_MOUNT, SECRETS_VOLUME, TMP_DATA_DIR,
+            TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT,
+            TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
         secret_volume, secure_containers, tor_container, tor_metrics_container, volume_mount,
     },
@@ -55,31 +57,6 @@ pub(super) fn generate_torrc(
     torrc.render(object.torrc_template_engine(), object.torrc_template())
 }
 
-pub(super) fn generate_config_map(
-    object: &OnionService,
-    annotations: &Annotations,
-    labels: &Labels,
-    ob_config: Option<&OBConfig>,
-    torrc: &Torrc,
-) -> ConfigMap {
-    ConfigMap {
-        metadata: ObjectMeta {
-            name: Some(object.config_map_name().into()),
-            annotations: Some(annotations.merged_with(object.config_map().annotations.as_ref())),
-            labels: Some(labels.merged_with(object.config_map().labels.as_ref())),
-            ..Default::default()
-        },
-        data: Some({
-            let mut data = BTreeMap::from([(TORRC_KEY.into(), torrc.to_string())]);
-            if let Some(ob_config) = ob_config {
-                data.insert(OB_CONFIG_KEY.into(), ob_config.to_string());
-            }
-            data
-        }),
-        ..Default::default()
-    }
-}
-
 /// How long the tor container keeps serving after its pod is told to stop, while the `OnionBalance`
 /// publishes a descriptor without it.
 const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
@@ -87,7 +64,7 @@ const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
 pub(super) fn generate_deployment(
     object: &OnionService,
     config: &Config,
-    annotations: &Annotations,
+    config_hash: &ConfigHash,
     labels: &Labels,
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
@@ -95,7 +72,7 @@ pub(super) fn generate_deployment(
     Deployment {
         metadata: ObjectMeta {
             name: Some(object.deployment_name().into()),
-            annotations: Some(annotations.merged_with(object.deployment().annotations.as_ref())),
+            annotations: object.deployment().annotations.clone(),
             labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
             ..Default::default()
         },
@@ -109,7 +86,7 @@ pub(super) fn generate_deployment(
             template: PodTemplateSpec {
                 metadata: Some(ObjectMeta {
                     annotations: Some(
-                        annotations.merged_with(object.deployment().annotations.as_ref()),
+                        config_hash.annotations(object.deployment().annotations.as_ref()),
                     ),
                     labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
                     ..Default::default()
@@ -149,6 +126,7 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         volume_mount(container, CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
+        hidden_service_mount(container, HIDDEN_SERVICE_VOLUME);
     }
 
     tor_metrics_container(
@@ -170,15 +148,20 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
         onion_key.secret_name().into(),
         &HIDDEN_SERVICE_FILES,
     );
-    config_map_volume(
+    secret_volume(
         &mut volumes,
         CONFIGS_VOLUME,
-        object.config_map_name().into(),
+        object.secret_name().into(),
         if object.onion_balanced() {
             &[TORRC_KEY, OB_CONFIG_KEY]
         } else {
             &[TORRC_KEY]
         },
+    );
+    memory_volume(
+        &mut volumes,
+        HIDDEN_SERVICE_VOLUME,
+        HIDDEN_SERVICE_SIZE_LIMIT,
     );
     empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
     empty_dir_volume(&mut volumes, RUN_TOR_VOLUME, VOLUME_SIZE_LIMIT);
@@ -186,9 +169,39 @@ fn generate_deployment_volumes(object: &OnionService, onion_key: &OnionKey) -> V
     volumes
 }
 
+pub(super) fn generate_secret(
+    object: &OnionService,
+    labels: &Labels,
+    ob_config: Option<&OBConfig>,
+    torrc: &Torrc,
+) -> Secret {
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(object.secret_name().into()),
+            annotations: object.secret().annotations.clone(),
+            labels: Some(labels.merged_with(object.secret().labels.as_ref())),
+            ..Default::default()
+        },
+        data: Some({
+            let mut data =
+                BTreeMap::from([(TORRC_KEY.into(), ByteString(torrc.to_string().into()))]);
+            if let Some(ob_config) = ob_config {
+                data.insert(
+                    OB_CONFIG_KEY.into(),
+                    ByteString(ob_config.to_string().into()),
+                );
+            }
+            data
+        }),
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::{ExecAction, Lifecycle, LifecycleHandler, SleepAction};
+    use k8s_openapi::api::core::v1::{
+        EnvVar, ExecAction, Lifecycle, LifecycleHandler, SleepAction,
+    };
 
     use super::*;
     use crate::{
@@ -218,6 +231,74 @@ mod tests {
                 uri: "tor-operator:tag".into(),
             },
         }
+    }
+
+    fn hidden_service(deployment: Deployment) -> (Option<String>, Option<String>) {
+        let pod = deployment.spec.unwrap().template.spec.unwrap();
+        let medium = pod
+            .volumes
+            .unwrap()
+            .into_iter()
+            .find(|volume| volume.name == HIDDEN_SERVICE_VOLUME)
+            .and_then(|volume| volume.empty_dir?.medium);
+        let mount_path = pod
+            .containers
+            .into_iter()
+            .find(|container| container.name == "tor")
+            .and_then(|container| container.volume_mounts)
+            .unwrap()
+            .into_iter()
+            .find(|mount| mount.name == HIDDEN_SERVICE_VOLUME)
+            .map(|mount| mount.mount_path);
+        (medium, mount_path)
+    }
+
+    fn onion_service() -> OnionService {
+        OnionService {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                namespace: Some("n".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn generate_deployment_config_hash_returns_it_on_the_pods_only() {
+        // Arrange
+        let mut object = onion_service();
+        object.spec.deployment = Some(OnionServiceSpecDeployment {
+            settings: DeploymentSettings {
+                annotations: Some([("team".into(), "shop".into())].into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let config_hash = ConfigHash::new(None, None);
+
+        // Act
+        let actual = generate_deployment(
+            &object,
+            &config(),
+            &config_hash,
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            &OnionKey::default(),
+        );
+
+        // Assert
+        assert_eq!(
+            (
+                actual.metadata.annotations,
+                actual.spec.unwrap().template.metadata.unwrap().annotations
+            ),
+            (
+                Some([("team".into(), "shop".into())].into()),
+                Some(config_hash.annotations(Some(&[("team".into(), "shop".into())].into())))
+            )
+        );
     }
 
     #[test]
@@ -367,7 +448,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
@@ -381,6 +462,43 @@ mod tests {
                 Some(true),
                 Some([("disk".to_string(), "ssd".to_string())].into())
             )
+        );
+    }
+
+    #[test]
+    fn generate_deployment_customer_tor_tmp_dir_returns_hidden_service_in_memory_in_it() {
+        // Arrange
+        let mut object = onion_service();
+        object.spec.deployment = Some(OnionServiceSpecDeployment {
+            settings: DeploymentSettings {
+                containers: Some(vec![Container {
+                    env: Some(vec![EnvVar {
+                        name: "TOR_TMP_DIR".into(),
+                        value: Some("/scratch".into()),
+                        value_from: None,
+                    }]),
+                    name: "tor".into(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+        // Act
+        let actual = generate_deployment(
+            &object,
+            &config(),
+            &ConfigHash::new(None, None),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            &OnionKey::default(),
+        );
+
+        // Assert
+        assert_eq!(
+            hidden_service(actual),
+            (Some("Memory".into()), Some("/scratch/var/lib/tor".into()))
         );
     }
 
@@ -401,9 +519,8 @@ mod tests {
             metadata,
             ..Default::default()
         };
-        let config_map = generate_config_map(
+        let config_secret = generate_secret(
             object,
-            &Annotations::default(),
             &Labels::default(),
             generate_ob_config(object).as_ref(),
             &generate_torrc(object, &config()).unwrap(),
@@ -414,7 +531,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
@@ -423,8 +540,7 @@ mod tests {
         // Assert
         assert_pod_consistent(
             actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
-            &[&config_map],
-            &[&secret],
+            &[&config_secret, &secret],
         );
     }
 
@@ -450,7 +566,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
@@ -458,6 +574,25 @@ mod tests {
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
+    }
+
+    #[test]
+    fn generate_deployment_default_returns_hidden_service_in_memory() {
+        // Act
+        let actual = generate_deployment(
+            &onion_service(),
+            &config(),
+            &ConfigHash::new(None, None),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            &OnionKey::default(),
+        );
+
+        // Assert
+        assert_eq!(
+            hidden_service(actual),
+            (Some("Memory".into()), Some("/tmp/tor/var/lib/tor".into()))
+        );
     }
 
     #[test]
@@ -485,9 +620,8 @@ mod tests {
             metadata,
             ..Default::default()
         };
-        let config_map = generate_config_map(
+        let config_secret = generate_secret(
             object,
-            &Annotations::default(),
             &Labels::default(),
             generate_ob_config(object).as_ref(),
             &generate_torrc(object, &config()).unwrap(),
@@ -498,7 +632,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,
@@ -507,8 +641,7 @@ mod tests {
         // Assert
         assert_pod_consistent(
             actual.spec.and_then(|f| f.template.spec).as_ref().unwrap(),
-            &[&config_map],
-            &[&secret],
+            &[&config_secret, &secret],
         );
     }
 
@@ -542,7 +675,7 @@ mod tests {
         let actual = generate_deployment(
             object,
             &config(),
-            &Annotations::default(),
+            &ConfigHash::new(None, None),
             &Labels::default(),
             &SelectorLabels::from(BTreeMap::new()),
             onion_key,

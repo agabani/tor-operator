@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use k8s_openapi::{
-    api::{apps::v1::Deployment, core::v1::ConfigMap},
+    api::{
+        apps::v1::Deployment,
+        core::v1::{ConfigMap, Secret},
+    },
     jiff::Timestamp,
 };
 use kube::{
@@ -12,7 +15,7 @@ use kube::{
 use super::{
     controller::Config,
     crd::{MAX_ONION_SERVICES, OnionBalance, OnionBalanceStatus},
-    generate::{generate_config_map, generate_config_yaml, generate_deployment, generate_torrc},
+    generate::{generate_config_yaml, generate_deployment, generate_secret, generate_torrc},
 };
 use crate::{
     Error, Result,
@@ -21,10 +24,9 @@ use crate::{
         state::{Applied, State},
     },
     kubernetes::{
-        Annotations, Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object,
+        Api, ConditionsExt, ConfigHash, Context, Failure, KubernetesResource, Labels, Object,
         Problem, ReadyEvent, SelectorLabels, log_read_failure, publish_event,
     },
-    tor::{ConfigYaml, Torrc},
 };
 
 pub(super) async fn reconciler(
@@ -50,33 +52,28 @@ pub(super) async fn reconciler(
         let onion_key = reconcile_onion_key(&ctx.api(namespace), &object).await?;
 
         let deployment = if let Ok(onion_key) = &onion_key
+            && let Some(key_id) = onion_key.key_id()
             && let Ok(torrc) = &torrc
         {
-            let annotations = Annotations::new()
-                .add(&config_yaml)
-                .add_opt(onion_key.hostname())
-                .add(torrc);
+            let secret = generate_secret(&object, &labels, torrc, &config_yaml);
+            let config_hash = ConfigHash::new(secret.data.as_ref(), Some(key_id));
 
-            reconcile_config_map(
-                &ctx.api(namespace),
-                &object,
-                &annotations,
-                &labels,
-                torrc,
-                &config_yaml,
-            )
-            .await?;
+            reconcile_secret(&ctx.api(namespace), &object, secret).await?;
 
-            reconcile_deployment(
+            let deployment = reconcile_deployment(
                 &ctx.api(namespace),
                 &ctx.config,
                 &object,
-                &annotations,
+                &config_hash,
                 &labels,
                 &selector_labels,
                 onion_key,
             )
-            .await?
+            .await?;
+
+            reconcile_config_maps(&ctx.api(namespace), &object).await?;
+
+            deployment
         } else {
             ctx.api::<Deployment>(namespace)
                 .get_opt(object.deployment_name())
@@ -125,17 +122,10 @@ async fn reconcile_onion_key(
     Ok(onion_key_outcome(object.onion_key_name(), onion_key))
 }
 
-async fn reconcile_config_map(
-    api: &Api<ConfigMap>,
-    object: &OnionBalance,
-    annotations: &Annotations,
-    labels: &Labels,
-    torrc: &Torrc,
-    config_yaml: &ConfigYaml,
-) -> Result<(), Failure> {
-    let failed = |error| Failure::new("ConfigMap", object.config_map_name(), error);
-    let config_map = generate_config_map(object, annotations, labels, torrc, config_yaml);
-    api.sync(object, vec![config_map]).await.map_err(failed)?;
+/// Deletes the `ConfigMaps` that held the configuration before it moved to a Secret.
+async fn reconcile_config_maps(api: &Api<ConfigMap>, object: &OnionBalance) -> Result<(), Failure> {
+    let failed = |error| Failure::for_all("ConfigMaps", error);
+    api.sync(object, Vec::new()).await.map_err(failed)?;
     Ok(())
 }
 
@@ -143,7 +133,7 @@ async fn reconcile_deployment(
     api: &Api<Deployment>,
     config: &Config,
     object: &OnionBalance,
-    annotations: &Annotations,
+    config_hash: &ConfigHash,
     labels: &Labels,
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
@@ -152,13 +142,24 @@ async fn reconcile_deployment(
     let deployment = generate_deployment(
         object,
         config,
-        annotations,
+        config_hash,
         labels,
         selector_labels,
         onion_key,
     );
     let mut deployments = api.sync(object, vec![deployment]).await.map_err(failed)?;
     Ok(deployments.pop())
+}
+
+async fn reconcile_secret(
+    api: &Api<Secret>,
+    object: &OnionBalance,
+    secret: Secret,
+) -> Result<(), Failure> {
+    let name = object.secret_name();
+    let failed = |error| Failure::new("Secret", (&name).into(), error);
+    api.sync(object, vec![secret]).await.map_err(failed)?;
+    Ok(())
 }
 
 async fn reconcile_onion_balance(
@@ -215,13 +216,12 @@ mod tests {
             OnionBalanceSpec, OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
             OnionBalanceSpecOnionServiceOnionKey,
         },
-        kubernetes::{ApiServer, ImageConfig, IpFamily, ready_condition},
+        kubernetes::{
+            ApiServer, ImageConfig, IpFamily, pod::layout::CONFIG_YAML_KEY, ready_condition,
+        },
         telemetry::TestMetrics,
     };
 
-    const CONFIG_MAP: &str = "/api/v1/namespaces/shop/configmaps/web";
-    const CONFIG_MAP_APPLY: &str =
-        "/api/v1/namespaces/shop/configmaps/web?&force=true&fieldManager=tor-operator";
     const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D7a1c3e5b-8d2f-4b6a-9c0e-5f4d3b2a1c8e";
     const DEPLOYMENT: &str = "/apis/apps/v1/namespaces/shop/deployments/web";
     const DEPLOYMENT_APPLY: &str =
@@ -231,9 +231,14 @@ mod tests {
     const ONION_KEY: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionkeys/web-key";
     const ONION_BALANCE_STATUS: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionbalances/web/status?&fieldManager=tor-operator";
 
+    const SECRET: &str = "/api/v1/namespaces/shop/secrets/web-onionbalance";
+    const SECRET_APPLY: &str =
+        "/api/v1/namespaces/shop/secrets/web-onionbalance?&force=true&fieldManager=tor-operator";
+    const SECRETS_OWNED: &str = "/api/v1/namespaces/shop/secrets?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D7a1c3e5b-8d2f-4b6a-9c0e-5f4d3b2a1c8e";
+
     struct Children {
-        config_map: Value,
         deployment: Value,
+        secret: Value,
     }
 
     /// Answers a first reconcile's requests for its `OnionKey` and children,
@@ -241,11 +246,11 @@ mod tests {
     /// available.
     async fn create_children(api_server: &mut ApiServer) -> Children {
         api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
-        api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+        api_server.list(SECRETS_OWNED, &[]).await;
         api_server
-            .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+            .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
             .await;
-        let config_map = api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
+        let secret = api_server.echo(Method::PATCH, SECRET_APPLY).await;
         api_server.list(DEPLOYMENTS_OWNED, &[]).await;
         api_server
             .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
@@ -261,10 +266,8 @@ mod tests {
                 }),
             )
             .await;
-        Children {
-            config_map,
-            deployment,
-        }
+        api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+        Children { deployment, secret }
     }
 
     fn context(client: kube::Client) -> Arc<Context<Config>> {
@@ -301,6 +304,7 @@ mod tests {
                     "type": "Ready",
                 }],
                 "hostname": "example.onion",
+                "keyId": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
                 "observedGeneration": 1,
             },
         })
@@ -388,7 +392,7 @@ mod tests {
         let object = onion_balance();
 
         // Act
-        let (actual, (config_map, deployment, status, ready_event)) =
+        let (actual, (deployment, secret, status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 let children = create_children(&mut api_server).await;
                 let status = api_server
@@ -396,22 +400,14 @@ mod tests {
                     .await;
                 let ready_event = api_server.echo(Method::POST, EVENTS).await;
                 api_server.no_more_requests().await;
-                (
-                    children.config_map,
-                    children.deployment,
-                    status,
-                    ready_event,
-                )
+                (children.deployment, children.secret, status, ready_event)
             });
 
         // Assert
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
-        assert!(
-            config_map["data"]["config.yaml"]
-                .as_str()
-                .unwrap()
-                .contains("address: instance.onion")
-        );
+        let secret: Secret = serde_json::from_value(secret).unwrap();
+        let config_yaml = &secret.data.unwrap()[CONFIG_YAML_KEY].0;
+        assert!(String::from_utf8_lossy(config_yaml).contains("address: instance.onion"));
         let deployment: Deployment = serde_json::from_value(deployment).unwrap();
         let secret_names = deployment
             .spec
@@ -421,7 +417,10 @@ mod tests {
             .into_iter()
             .filter_map(|volume| volume.secret?.secret_name)
             .collect::<Vec<_>>();
-        assert_eq!(secret_names, ["web-secret"]);
+        assert_eq!(
+            secret_names,
+            ["web-secret", "web-onionbalance", "web-onionbalance"]
+        );
         assert_eq!(status["status"]["hostname"], "example.onion");
         assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
@@ -438,14 +437,14 @@ mod tests {
         let (actual, (status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
-                api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+                api_server.list(SECRETS_OWNED, &[]).await;
                 api_server
-                    .error(Method::GET, CONFIG_MAP, StatusCode::NOT_FOUND)
+                    .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
                     .await;
                 api_server
                     .error(
                         Method::PATCH,
-                        CONFIG_MAP_APPLY,
+                        SECRET_APPLY,
                         StatusCode::UNPROCESSABLE_ENTITY,
                     )
                     .await;
@@ -525,12 +524,11 @@ mod tests {
         // Act
         let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
             api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
-            api_server
-                .list(CONFIG_MAPS_OWNED, &[&children.config_map])
-                .await;
+            api_server.list(SECRETS_OWNED, &[&children.secret]).await;
             api_server
                 .list(DEPLOYMENTS_OWNED, &[&children.deployment])
                 .await;
+            api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.no_more_requests().await;
         });
 

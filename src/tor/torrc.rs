@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use crate::kubernetes::{Annotation, IpFamily, TorrcTemplateEngine};
+use crate::kubernetes::{IpFamily, TorrcTemplateEngine};
 
 const TORRC_TEMPLATE_PLACEHOLDER: &str = "%{generated}";
 const TORRC_TEMPLATE_RESERVED_PREFIX: &str = "%{";
@@ -11,10 +11,6 @@ impl Torrc {
     pub(crate) fn builder() -> TorrcBuilder {
         TorrcBuilder(Vec::new())
     }
-}
-
-impl Annotation for Torrc {
-    const NAME: &'static str = "torrc";
 }
 
 impl std::fmt::Display for Torrc {

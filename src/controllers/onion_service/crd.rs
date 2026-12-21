@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     kubernetes::{
-        ConfigMapSettings, DeploymentSettings, KubernetesResource, MetricsSettings, Object,
-        ResourceName, Subset, TorrcSettings, TorrcTemplateEngine,
+        DeploymentSettings, KubernetesResource, MetricsSettings, Object, ResourceName,
+        ResourceNameBuf, SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
     },
     tor::Hostname,
 };
@@ -31,9 +31,6 @@ use crate::{
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpec {
-    /// The `ConfigMap` that the operator creates.
-    pub config_map: Option<OnionServiceSpecConfigMap>,
-
     /// The Deployment that the operator creates.
     pub deployment: Option<OnionServiceSpecDeployment>,
 
@@ -52,20 +49,11 @@ pub(crate) struct OnionServiceSpec {
     #[schemars(length(min = 1))]
     pub ports: Vec<OnionServiceSpecHiddenServicePort>,
 
+    /// The Secret that the operator creates for tor's configuration.
+    pub secret: Option<OnionServiceSpecSecret>,
+
     /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct OnionServiceSpecConfigMap {
-    /// Its name.
-    ///
-    /// Default: the name of the `OnionService`
-    pub name: Option<String>,
-
-    #[serde(flatten)]
-    pub settings: ConfigMapSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -120,6 +108,18 @@ pub(crate) struct OnionServiceSpecHiddenServicePort {
     pub virtport: i32,
 }
 
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OnionServiceSpecSecret {
+    /// Its name.
+    ///
+    /// Default: the name of the `OnionService`, then `-onionservice`
+    pub name: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: SecretSettings,
+}
+
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceStatus {
@@ -140,26 +140,11 @@ pub(crate) struct OnionServiceStatus {
 }
 
 impl OnionService {
-    pub(crate) fn config_map(&self) -> &ConfigMapSettings {
-        self.spec
-            .config_map
-            .as_ref()
-            .map_or_default(|f| &f.settings)
-    }
-
     pub(crate) fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
             .as_ref()
             .map_or_default(|f| &f.settings)
-    }
-
-    pub(crate) fn config_map_name(&self) -> ResourceName<'_> {
-        self.spec
-            .config_map
-            .as_ref()
-            .and_then(|f| f.name.as_ref())
-            .map_or_else(|| self.default_name(), Into::into)
     }
 
     pub(crate) fn deployment_name(&self) -> ResourceName<'_> {
@@ -191,6 +176,18 @@ impl OnionService {
 
     pub(crate) fn metrics_enabled(&self) -> bool {
         self.spec.metrics.as_ref().is_some_and(|f| f.enabled)
+    }
+
+    pub(crate) fn secret(&self) -> &SecretSettings {
+        self.spec.secret.as_ref().map_or_default(|f| &f.settings)
+    }
+
+    pub(crate) fn secret_name(&self) -> ResourceNameBuf {
+        self.spec
+            .secret
+            .as_ref()
+            .and_then(|f| f.name.clone())
+            .map_or_else(|| self.default_secret_name(), Into::into)
     }
 
     pub(crate) fn torrc_template(&self) -> Option<&str> {

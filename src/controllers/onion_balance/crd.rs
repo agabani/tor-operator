@@ -4,8 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::kubernetes::{
-    ConfigMapSettings, DeploymentSettings, KubernetesResource, MetricsSettings, Object,
-    ResourceName, Subset, TorrcSettings, TorrcTemplateEngine,
+    DeploymentSettings, KubernetesResource, MetricsSettings, Object, ResourceName, ResourceNameBuf,
+    SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
 };
 
 /// The most `OnionServices` an `OnionBalance` can balance: it publishes 2 introduction points for
@@ -32,9 +32,6 @@ pub(crate) const MAX_ONION_SERVICES: u8 = 10;
 )]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpec {
-    /// The `ConfigMap` that the operator creates.
-    pub config_map: Option<OnionBalanceSpecConfigMap>,
-
     /// The Deployment that the operator creates.
     pub deployment: Option<OnionBalanceSpecDeployment>,
 
@@ -48,20 +45,11 @@ pub(crate) struct OnionBalanceSpec {
     #[schemars(length(max = MAX_ONION_SERVICES))]
     pub onion_services: Vec<OnionBalanceSpecOnionService>,
 
+    /// The Secret that the operator creates for tor's and Onion Balance's configuration.
+    pub secret: Option<OnionBalanceSpecSecret>,
+
     /// Your own tor options.
     pub torrc: Option<TorrcSettings>,
-}
-
-#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct OnionBalanceSpecConfigMap {
-    /// Its name.
-    ///
-    /// Default: the name of the `OnionBalance`
-    pub name: Option<String>,
-
-    #[serde(flatten)]
-    pub settings: ConfigMapSettings,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
@@ -100,6 +88,18 @@ pub(crate) struct OnionBalanceSpecOnionServiceOnionKey {
     pub hostname: String,
 }
 
+#[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OnionBalanceSpecSecret {
+    /// Its name.
+    ///
+    /// Default: the name of the `OnionBalance`, then `-onionbalance`
+    pub name: Option<String>,
+
+    #[serde(flatten)]
+    pub settings: SecretSettings,
+}
+
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceStatus {
@@ -123,21 +123,6 @@ pub(crate) struct OnionBalanceStatus {
 }
 
 impl OnionBalance {
-    pub(crate) fn config_map(&self) -> &ConfigMapSettings {
-        self.spec
-            .config_map
-            .as_ref()
-            .map_or_default(|f| &f.settings)
-    }
-
-    pub(crate) fn config_map_name(&self) -> ResourceName<'_> {
-        self.spec
-            .config_map
-            .as_ref()
-            .and_then(|f| f.name.as_ref())
-            .map_or_else(|| self.default_name(), Into::into)
-    }
-
     pub(crate) fn deployment(&self) -> &DeploymentSettings {
         self.spec
             .deployment
@@ -159,6 +144,18 @@ impl OnionBalance {
 
     pub(crate) fn metrics_enabled(&self) -> bool {
         self.spec.metrics.as_ref().is_some_and(|f| f.enabled)
+    }
+
+    pub(crate) fn secret(&self) -> &SecretSettings {
+        self.spec.secret.as_ref().map_or_default(|f| &f.settings)
+    }
+
+    pub(crate) fn secret_name(&self) -> ResourceNameBuf {
+        self.spec
+            .secret
+            .as_ref()
+            .and_then(|f| f.name.clone())
+            .map_or_else(|| self.default_secret_name(), Into::into)
     }
 
     pub(crate) fn torrc_template(&self) -> Option<&str> {

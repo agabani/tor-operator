@@ -1,40 +1,33 @@
 use k8s_openapi::{
-    api::core::v1::{
-        ConfigMapVolumeSource, Container, EmptyDirVolumeSource, KeyToPath, SecretVolumeSource,
-        Volume,
-    },
+    api::core::v1::{Container, EmptyDirVolumeSource, KeyToPath, SecretVolumeSource, Volume},
     apimachinery::pkg::api::resource::Quantity,
 };
 
 use super::vec_get_or_insert;
 
-/// Sets the volume `name` to the `ConfigMap`'s `keys`, each readable only by its owner.
-pub(crate) fn config_map_volume(
-    volumes: &mut Vec<Volume>,
+/// The `medium` of an `emptyDir` volume that is in the node's memory, not on its disk.
+const MEMORY_MEDIUM: &str = "Memory";
+
+fn empty_dir<'a>(
+    volumes: &'a mut Vec<Volume>,
     name: &str,
-    config_map_name: String,
-    keys: &[&str],
-) {
+    size_limit: &str,
+) -> &'a mut EmptyDirVolumeSource {
     let volume = vec_get_or_insert(volumes, |f| f.name == name);
     volume.name = name.to_string();
-    volume.config_map = Some(ConfigMapVolumeSource {
-        default_mode: Some(0o400),
-        items: Some(key_to_paths(keys)),
-        name: config_map_name,
-        optional: Some(false),
-    });
+    let empty_dir = volume
+        .empty_dir
+        .get_or_insert_with(EmptyDirVolumeSource::default);
+    empty_dir
+        .size_limit
+        .get_or_insert_with(|| Quantity(size_limit.to_string()));
+    empty_dir
 }
 
 /// Sets the volume `name` to an empty directory, limited to `size_limit` unless the volume sets
 /// its own limit.
 pub(crate) fn empty_dir_volume(volumes: &mut Vec<Volume>, name: &str, size_limit: &str) {
-    let volume = vec_get_or_insert(volumes, |f| f.name == name);
-    volume.name = name.to_string();
-    volume
-        .empty_dir
-        .get_or_insert_with(EmptyDirVolumeSource::default)
-        .size_limit
-        .get_or_insert_with(|| Quantity(size_limit.to_string()));
+    empty_dir(volumes, name, size_limit);
 }
 
 fn key_to_paths(keys: &[&str]) -> Vec<KeyToPath> {
@@ -45,6 +38,13 @@ fn key_to_paths(keys: &[&str]) -> Vec<KeyToPath> {
             path: (*key).to_string(),
         })
         .collect()
+}
+
+/// Sets the volume `name` to an empty directory in memory, whatever medium the volume sets, so
+/// that what is written to it never reaches the node's disk. Limited to `size_limit` unless the
+/// volume sets its own limit, which also counts towards its containers' memory.
+pub(crate) fn memory_volume(volumes: &mut Vec<Volume>, name: &str, size_limit: &str) {
+    empty_dir(volumes, name, size_limit).medium = Some(MEMORY_MEDIUM.to_string());
 }
 
 /// Sets the volume `name` to the Secret's `keys`, each readable only by its owner.
@@ -83,47 +83,6 @@ mod tests {
     use k8s_openapi::api::core::v1::VolumeMount;
 
     use super::*;
-
-    #[test]
-    fn config_map_volume_empty_returns_keys_owner_read_only() {
-        // Arrange
-        let mut volumes = vec![];
-
-        // Act
-        config_map_volume(
-            &mut volumes,
-            "etc-configs",
-            "a".to_string(),
-            &["torrc", "ob_config"],
-        );
-
-        // Assert
-        let actual = volumes;
-        assert_eq!(
-            actual,
-            vec![Volume {
-                config_map: Some(ConfigMapVolumeSource {
-                    default_mode: Some(0o400),
-                    items: Some(vec![
-                        KeyToPath {
-                            key: "torrc".to_string(),
-                            mode: Some(0o400),
-                            path: "torrc".to_string(),
-                        },
-                        KeyToPath {
-                            key: "ob_config".to_string(),
-                            mode: Some(0o400),
-                            path: "ob_config".to_string(),
-                        },
-                    ]),
-                    name: "a".to_string(),
-                    optional: Some(false),
-                }),
-                name: "etc-configs".to_string(),
-                ..Default::default()
-            }]
-        );
-    }
 
     #[test]
     fn empty_dir_volume_customer_size_limit_returns_kept() {
@@ -206,6 +165,59 @@ mod tests {
                     ..Default::default()
                 }),
                 name: "run-tor".to_string(),
+                ..Default::default()
+            }]
+        );
+    }
+
+    #[test]
+    fn memory_volume_customer_disk_volume_returns_in_memory() {
+        // Arrange
+        let mut volumes = vec![Volume {
+            empty_dir: Some(EmptyDirVolumeSource {
+                medium: Some(String::new()),
+                size_limit: Some(Quantity("2Mi".to_string())),
+            }),
+            name: "var-lib-tor".to_string(),
+            ..Default::default()
+        }];
+
+        // Act
+        memory_volume(&mut volumes, "var-lib-tor", "1Mi");
+
+        // Assert
+        let actual = volumes;
+        assert_eq!(
+            actual,
+            vec![Volume {
+                empty_dir: Some(EmptyDirVolumeSource {
+                    medium: Some("Memory".to_string()),
+                    size_limit: Some(Quantity("2Mi".to_string())),
+                }),
+                name: "var-lib-tor".to_string(),
+                ..Default::default()
+            }]
+        );
+    }
+
+    #[test]
+    fn memory_volume_empty_returns_appended_in_memory() {
+        // Arrange
+        let mut volumes = vec![];
+
+        // Act
+        memory_volume(&mut volumes, "var-lib-tor", "1Mi");
+
+        // Assert
+        let actual = volumes;
+        assert_eq!(
+            actual,
+            vec![Volume {
+                empty_dir: Some(EmptyDirVolumeSource {
+                    medium: Some("Memory".to_string()),
+                    size_limit: Some(Quantity("1Mi".to_string())),
+                }),
+                name: "var-lib-tor".to_string(),
                 ..Default::default()
             }]
         );

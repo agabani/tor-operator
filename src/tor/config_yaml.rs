@@ -1,5 +1,3 @@
-use crate::kubernetes::Annotation;
-
 #[derive(serde::Deserialize, serde:: Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConfigYaml {
@@ -26,10 +24,6 @@ pub(crate) struct ConfigYamlServiceInstance {
     pub address: String,
 
     pub name: String,
-}
-
-impl Annotation for ConfigYaml {
-    const NAME: &'static str = "config-yaml";
 }
 
 impl std::fmt::Display for ConfigYaml {

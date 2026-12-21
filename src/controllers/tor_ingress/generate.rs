@@ -6,53 +6,37 @@ use crate::{
     Error, Result,
     controllers::{
         onion_balance::{
-            OnionBalance, OnionBalanceSpec, OnionBalanceSpecConfigMap, OnionBalanceSpecDeployment,
-            OnionBalanceSpecOnionKey, OnionBalanceSpecOnionService,
-            OnionBalanceSpecOnionServiceOnionKey,
+            OnionBalance, OnionBalanceSpec, OnionBalanceSpecDeployment, OnionBalanceSpecOnionKey,
+            OnionBalanceSpecOnionService, OnionBalanceSpecOnionServiceOnionKey,
+            OnionBalanceSpecSecret,
         },
         onion_key::{OnionKey, OnionKeySpec, OnionKeySpecSecret},
         onion_service::{
-            OnionService, OnionServiceSpec, OnionServiceSpecConfigMap, OnionServiceSpecDeployment,
+            OnionService, OnionServiceSpec, OnionServiceSpecDeployment,
             OnionServiceSpecHiddenServicePort, OnionServiceSpecOnionBalance,
-            OnionServiceSpecOnionBalanceOnionKey, OnionServiceSpecOnionKey,
+            OnionServiceSpecOnionBalanceOnionKey, OnionServiceSpecOnionKey, OnionServiceSpecSecret,
         },
     },
-    kubernetes::{Annotations, ConfigMapSettings, DeploymentSettings, Labels},
+    kubernetes::{DeploymentSettings, Labels, SecretSettings},
 };
 
 pub(super) fn generate_onion_balance(
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
     onion_service_onion_keys: &[OnionKey],
 ) -> Result<OnionBalance> {
     Ok(OnionBalance {
         metadata: ObjectMeta {
             name: Some(object.onion_balance_name().into()),
-            annotations: Some(annotations.merged_with(object.onion_balance_annotations())),
+            annotations: object.onion_balance_annotations().cloned(),
             labels: Some(labels.merged_with(object.onion_balance_labels())),
             ..Default::default()
         },
         spec: OnionBalanceSpec {
-            config_map: Some(OnionBalanceSpecConfigMap {
-                name: Some(object.onion_balance_config_map_name().into()),
-                settings: ConfigMapSettings {
-                    annotations: Some(
-                        annotations
-                            .merged_with(object.onion_balance_config_map().annotations.as_ref()),
-                    ),
-                    labels: Some(
-                        labels.merged_with(object.onion_balance_config_map().labels.as_ref()),
-                    ),
-                },
-            }),
             deployment: Some(OnionBalanceSpecDeployment {
                 name: Some(object.onion_balance_deployment_name().into()),
                 settings: DeploymentSettings {
-                    annotations: Some(
-                        annotations
-                            .merged_with(object.onion_balance_deployment().annotations.as_ref()),
-                    ),
+                    annotations: object.onion_balance_deployment().annotations.clone(),
                     labels: Some(
                         labels.merged_with(object.onion_balance_deployment().labels.as_ref()),
                     ),
@@ -77,6 +61,13 @@ pub(super) fn generate_onion_balance(
                     })
                 })
                 .collect::<Result<_>>()?,
+            secret: Some(OnionBalanceSpecSecret {
+                name: object.onion_balance_secret_name(),
+                settings: SecretSettings {
+                    annotations: object.onion_balance_secret().annotations.clone(),
+                    labels: Some(labels.merged_with(object.onion_balance_secret().labels.as_ref())),
+                },
+            }),
             metrics: object.onion_balance_metrics().cloned(),
             torrc: object.onion_balance_torrc().cloned(),
         },
@@ -86,25 +77,20 @@ pub(super) fn generate_onion_balance(
 
 pub(super) fn generate_onion_service_onion_key(
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
     instance: i32,
 ) -> OnionKey {
     OnionKey {
         metadata: ObjectMeta {
             name: Some(object.onion_service_onion_key_name(instance).into()),
-            annotations: Some(
-                annotations.merged_with(object.onion_service_onion_key_annotations()),
-            ),
+            annotations: object.onion_service_onion_key_annotations().cloned(),
             labels: Some(labels.merged_with(object.onion_service_onion_key_labels())),
             ..Default::default()
         },
         spec: OnionKeySpec {
             auto_generate: true,
             secret: OnionKeySpecSecret {
-                annotations: Some(
-                    annotations.merged_with(object.onion_service_onion_key_secret_annotations()),
-                ),
+                annotations: object.onion_service_onion_key_secret_annotations().cloned(),
                 labels: Some(labels.merged_with(object.onion_service_onion_key_secret_labels())),
                 name: object.onion_service_onion_key_secret_name(instance).into(),
             },
@@ -115,7 +101,6 @@ pub(super) fn generate_onion_service_onion_key(
 
 pub(super) fn generate_onion_service(
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
     onion_balance_onion_key: &OnionKey,
     instance: i32,
@@ -123,30 +108,15 @@ pub(super) fn generate_onion_service(
     Ok(OnionService {
         metadata: ObjectMeta {
             name: Some(object.onion_service_name(instance).into()),
-            annotations: Some(annotations.merged_with(object.onion_service_annotations())),
+            annotations: object.onion_service_annotations().cloned(),
             labels: Some(labels.merged_with(object.onion_service_labels())),
             ..Default::default()
         },
         spec: OnionServiceSpec {
-            config_map: Some(OnionServiceSpecConfigMap {
-                name: Some(object.onion_service_config_map_name(instance).into()),
-                settings: ConfigMapSettings {
-                    annotations: Some(
-                        annotations
-                            .merged_with(object.onion_service_config_map().annotations.as_ref()),
-                    ),
-                    labels: Some(
-                        labels.merged_with(object.onion_service_config_map().labels.as_ref()),
-                    ),
-                },
-            }),
             deployment: Some(OnionServiceSpecDeployment {
                 name: Some(object.onion_service_deployment_name(instance).into()),
                 settings: DeploymentSettings {
-                    annotations: Some(
-                        annotations
-                            .merged_with(object.onion_service_deployment().annotations.as_ref()),
-                    ),
+                    annotations: object.onion_service_deployment().annotations.clone(),
                     labels: Some(
                         labels.merged_with(object.onion_service_deployment().labels.as_ref()),
                     ),
@@ -177,6 +147,13 @@ pub(super) fn generate_onion_service(
                     virtport: f.virtport,
                 })
                 .collect(),
+            secret: Some(OnionServiceSpecSecret {
+                name: object.onion_service_secret_name(instance),
+                settings: SecretSettings {
+                    annotations: object.onion_service_secret().annotations.clone(),
+                    labels: Some(labels.merged_with(object.onion_service_secret().labels.as_ref())),
+                },
+            }),
             metrics: object.onion_service_metrics().cloned(),
             torrc: object.onion_service_torrc().cloned(),
         },
@@ -186,7 +163,6 @@ pub(super) fn generate_onion_service(
 
 pub(super) fn generate_horizontal_pod_autoscaler(
     object: &TorIngress,
-    annotations: &Annotations,
     labels: &Labels,
 ) -> Option<HorizontalPodAutoscaler> {
     let autoscaler = object.spec.horizontal_pod_autoscaler.as_ref()?;
@@ -195,7 +171,7 @@ pub(super) fn generate_horizontal_pod_autoscaler(
     Some(HorizontalPodAutoscaler {
         metadata: ObjectMeta {
             name: Some(object.horizontal_pod_autoscaler_name().into()),
-            annotations: Some(annotations.merged_with(settings.annotations.as_ref())),
+            annotations: settings.annotations.clone(),
             labels: Some(labels.merged_with(settings.labels.as_ref())),
             ..Default::default()
         },
@@ -217,7 +193,7 @@ mod tests {
             tor_ingress::crd::{
                 TorIngressSpec, TorIngressSpecHorizontalPodAutoscaler, TorIngressSpecOnionService,
                 TorIngressSpecOnionServiceOnionKey, TorIngressSpecOnionServiceOnionKeySecret,
-                TorIngressSpecOnionServicePort,
+                TorIngressSpecOnionServicePort, TorIngressSpecOnionServiceSecret,
             },
         },
         kubernetes::{HorizontalPodAutoscalerSettings, MetricsSettings, Object},
@@ -272,11 +248,10 @@ mod tests {
         });
 
         // Act
-        let actual =
-            generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object))
-                .unwrap()
-                .spec
-                .unwrap();
+        let actual = generate_horizontal_pod_autoscaler(&object, &labels(&object))
+            .unwrap()
+            .spec
+            .unwrap();
 
         // Assert
         assert_eq!(actual.max_replicas, 5);
@@ -306,10 +281,9 @@ mod tests {
         object.spec.horizontal_pod_autoscaler = Some(autoscaler);
 
         // Act
-        let actual =
-            generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object))
-                .unwrap()
-                .metadata;
+        let actual = generate_horizontal_pod_autoscaler(&object, &labels(&object))
+            .unwrap()
+            .metadata;
 
         // Assert
         assert_eq!(actual.annotations, Some(user));
@@ -322,8 +296,7 @@ mod tests {
         let object = tor_ingress();
 
         // Act
-        let actual =
-            generate_horizontal_pod_autoscaler(&object, &Annotations::new(), &labels(&object));
+        let actual = generate_horizontal_pod_autoscaler(&object, &labels(&object));
 
         // Assert
         assert!(actual.is_none());
@@ -336,8 +309,7 @@ mod tests {
         let onion_keys = [onion_key(Some("a.onion")), onion_key(None)];
 
         // Act
-        let actual =
-            generate_onion_balance(&object, &Annotations::new(), &labels(&object), &onion_keys);
+        let actual = generate_onion_balance(&object, &labels(&object), &onion_keys);
 
         // Assert
         let Err(Error::MissingObjectKey(key)) = actual else {
@@ -353,9 +325,7 @@ mod tests {
         let onion_keys = [onion_key(Some("a.onion")), onion_key(Some("b.onion"))];
 
         // Act
-        let actual =
-            generate_onion_balance(&object, &Annotations::new(), &labels(&object), &onion_keys)
-                .unwrap();
+        let actual = generate_onion_balance(&object, &labels(&object), &onion_keys).unwrap();
 
         // Assert
         let hostnames: Vec<_> = actual
@@ -374,8 +344,7 @@ mod tests {
         object.spec.onion_balance.metrics = Some(MetricsSettings { enabled: true });
 
         // Act
-        let actual =
-            generate_onion_balance(&object, &Annotations::new(), &labels(&object), &[]).unwrap();
+        let actual = generate_onion_balance(&object, &labels(&object), &[]).unwrap();
 
         // Assert
         assert_eq!(actual.spec.metrics, object.spec.onion_balance.metrics);
@@ -389,7 +358,6 @@ mod tests {
         // Act
         let actual = generate_onion_service(
             &object,
-            &Annotations::new(),
             &labels(&object),
             &onion_key(Some("balance.onion")),
             1,
@@ -400,11 +368,10 @@ mod tests {
         assert_eq!(
             (
                 actual.metadata.name.as_deref(),
-                actual.spec.config_map.unwrap().name.as_deref(),
                 actual.spec.deployment.unwrap().name.as_deref(),
                 actual.spec.onion_key.name.as_str(),
             ),
-            (Some("shop-1"), Some("shop-1"), Some("shop-1"), "shop-1")
+            (Some("shop-1"), Some("shop-1"), "shop-1")
         );
     }
 
@@ -417,7 +384,6 @@ mod tests {
         // Act
         let actual = generate_onion_service(
             &object,
-            &Annotations::new(),
             &labels(&object),
             &onion_key(Some("balance.onion")),
             0,
@@ -436,7 +402,6 @@ mod tests {
         // Act
         let actual = generate_onion_service(
             &object,
-            &Annotations::new(),
             &labels(&object),
             &onion_key(Some("balance.onion")),
             1,
@@ -456,13 +421,7 @@ mod tests {
         let object = tor_ingress();
 
         // Act
-        let actual = generate_onion_service(
-            &object,
-            &Annotations::new(),
-            &labels(&object),
-            &onion_key(None),
-            0,
-        );
+        let actual = generate_onion_service(&object, &labels(&object), &onion_key(None), 0);
 
         // Assert
         let Err(Error::MissingObjectKey(key)) = actual else {
@@ -477,8 +436,7 @@ mod tests {
         let object = tor_ingress();
 
         // Act
-        let actual =
-            generate_onion_service_onion_key(&object, &Annotations::new(), &labels(&object), 2);
+        let actual = generate_onion_service_onion_key(&object, &labels(&object), 2);
 
         // Assert
         assert_eq!(actual.metadata.name.as_deref(), Some("shop-2"));
@@ -500,8 +458,7 @@ mod tests {
         });
 
         // Act
-        let actual =
-            generate_onion_service_onion_key(&object, &Annotations::new(), &labels(&object), 2);
+        let actual = generate_onion_service_onion_key(&object, &labels(&object), 2);
 
         // Assert
         assert_eq!(actual.metadata.name.as_deref(), Some("key-2"));
@@ -516,7 +473,6 @@ mod tests {
         // Act
         let actual = generate_onion_service(
             &object,
-            &Annotations::new(),
             &labels(&object),
             &onion_key(Some("balance.onion")),
             1,
@@ -534,6 +490,31 @@ mod tests {
     }
 
     #[test]
+    fn generate_onion_service_secret_name_prefix_returns_it_numbered() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_service.secret = Some(TorIngressSpecOnionServiceSecret {
+            name_prefix: Some("config".into()),
+            ..Default::default()
+        });
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            2,
+        )
+        .unwrap();
+
+        // Assert
+        assert_eq!(
+            actual.spec.secret.and_then(|secret| secret.name).as_deref(),
+            Some("config-2")
+        );
+    }
+
+    #[test]
     fn generate_onion_service_user_labels_returns_them_under_operator_labels() {
         // Arrange
         let mut object = tor_ingress();
@@ -545,7 +526,6 @@ mod tests {
         // Act
         let actual = generate_onion_service(
             &object,
-            &Annotations::new(),
             &labels(&object),
             &onion_key(Some("balance.onion")),
             0,

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use k8s_openapi::api::{apps::v1::Deployment, core::v1::ConfigMap};
+use k8s_openapi::api::{apps::v1::Deployment, core::v1::Secret};
 use kube::{
     Client, ResourceExt,
     core::PartialObjectMeta,
@@ -30,8 +30,11 @@ pub(crate) async fn run_controller(
     let store = controller.store();
 
     let controller = controller
-        .owns(scope.api::<ConfigMap>(&client), owned_watcher_config())
         .owns(scope.api::<Deployment>(&client), owned_watcher_config())
+        .owns(
+            scope.api::<PartialObjectMeta<Secret>>(&client),
+            owned_watcher_config(),
+        )
         .watches(
             scope.api::<PartialObjectMeta<OnionKey>>(&client),
             WatcherConfig::default(),
