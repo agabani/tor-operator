@@ -11,6 +11,10 @@ spec:
       key-l-3: value-l-3
       key-l-4: value-l-4
     name: onion-service-example-aln
+    podAnnotations:
+      key-pa-3: value-pa-3
+    podLabels:
+      key-pl-3: value-pl-3
   onionKey:
     name: onion-service-example-aln
   ports:

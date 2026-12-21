@@ -100,7 +100,7 @@ Sets the pods' `securityContext` in the Deployments that the operator creates, f
 
 ### Annotations, Labels and Names
 
-Sets your own annotations, labels and names on the resources that the operator creates. Each OnionService has its own resources, so those take a `namePrefix`.
+Sets your own annotations, labels and names on the resources that the operator creates. `podAnnotations` and `podLabels` go on the pods, the others on the object that holds them. Each OnionService has its own resources, so those take a `namePrefix`.
 
 ```yaml
 spec:
@@ -111,6 +111,8 @@ spec:
       labels:
         example.com/tier: edge
       name: web-balancer
+      podLabels:
+        example.com/tier: edge
   onionService:
     deployment:
       namePrefix: web-instance

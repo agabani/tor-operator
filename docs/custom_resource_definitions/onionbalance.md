@@ -72,7 +72,7 @@ Sets the pod's `securityContext` in the Deployment that the operator creates. `s
 
 ### Annotations, Labels and Names
 
-Sets your own annotations, labels and names on the resources that the operator creates.
+Sets your own annotations, labels and names on the resources that the operator creates. `podAnnotations` and `podLabels` go on the pods, the others on the object that holds them.
 
 ```yaml
 # onionbalance.yaml

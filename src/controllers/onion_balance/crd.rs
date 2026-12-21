@@ -3,9 +3,13 @@ use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::kubernetes::{
-    DeploymentSettings, KubernetesResource, MetricsSettings, Object, ResourceName, ResourceNameBuf,
-    SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
+use crate::{
+    kubernetes::{
+        DeploymentSettings, KubernetesResource, MetricsSettings, Object, RESOURCE_NAME_MAX_LENGTH,
+        ResourceName, ResourceNameBuf, SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
+        resource_name_rule,
+    },
+    tor::Hostname,
 };
 
 /// The most `OnionServices` an `OnionBalance` can balance: it publishes 2 introduction points for
@@ -22,12 +26,12 @@ pub(crate) const MAX_ONION_SERVICES: u8 = 10;
     kind = "OnionBalance",
     namespaced,
     printcolumn = r#"{"name":"Hostname", "type":"string", "description":"The hostname of the OnionBalance", "jsonPath":".status.hostname"}"#,
-    printcolumn = r#"{"name":"OnionServices", "type":"number", "description":"Number of OnionServices", "jsonPath":".status.onionServices"}"#,
     printcolumn = r#"{"name":"Ready", "type":"string", "description":"Whether the OnionBalance is ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].status"}"#,
     printcolumn = r#"{"name":"Reason", "type":"string", "description":"Why the OnionBalance is or isn't ready", "jsonPath":".status.conditions[?(@.type==\"Ready\")].reason"}"#,
     printcolumn = r#"{"name":"Age", "type":"date", "jsonPath":".metadata.creationTimestamp"}"#,
     printcolumn = r#"{"name":"Message", "type":"string", "description":"Details of the Ready condition", "priority":1, "jsonPath":".status.conditions[?(@.type==\"Ready\")].message"}"#,
     status = "OnionBalanceStatus",
+    validation = resource_name_rule(RESOURCE_NAME_MAX_LENGTH),
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
@@ -41,8 +45,8 @@ pub(crate) struct OnionBalanceSpec {
     /// The `OnionKey` of the address to publish.
     pub onion_key: OnionBalanceSpecOnionKey,
 
-    /// The `OnionServices` to balance, at most 10.
-    #[schemars(length(max = MAX_ONION_SERVICES))]
+    /// The `OnionServices` to balance, from 1 to 10.
+    #[schemars(length(min = 1, max = MAX_ONION_SERVICES))]
     pub onion_services: Vec<OnionBalanceSpecOnionService>,
 
     /// The Secret that the operator creates for tor's and Onion Balance's configuration.
@@ -58,7 +62,7 @@ pub(crate) struct OnionBalanceSpecDeployment {
     /// Its name.
     ///
     /// Default: the name of the `OnionBalance`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: DeploymentSettings,
@@ -68,7 +72,7 @@ pub(crate) struct OnionBalanceSpecDeployment {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecOnionKey {
     /// The name of the `OnionKey`.
-    pub name: String,
+    pub name: ResourceNameBuf,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -82,10 +86,7 @@ pub(crate) struct OnionBalanceSpecOnionService {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionBalanceSpecOnionServiceOnionKey {
     /// The `OnionService`'s onion address.
-    ///
-    /// Example: `abcdefg.onion`
-    #[schemars(regex(pattern = r"^[a-zA-Z2-7]{56}(\.onion)?$"))]
-    pub hostname: String,
+    pub hostname: Hostname,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -94,7 +95,7 @@ pub(crate) struct OnionBalanceSpecSecret {
     /// Its name.
     ///
     /// Default: the name of the `OnionBalance`, then `-onionbalance`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: SecretSettings,
@@ -107,6 +108,7 @@ pub(crate) struct OnionBalanceStatus {
     ///
     /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(transform = crate::kubernetes::schema::kubernetes_type)]
     pub conditions: Vec<Condition>,
 
     /// The onion address being served.
@@ -118,7 +120,7 @@ pub(crate) struct OnionBalanceStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_generation: Option<i64>,
 
-    /// The number of `OnionServices` it balances.
+    /// Only for rolling back to 1.1, which needs it.
     pub onion_services: i32,
 }
 

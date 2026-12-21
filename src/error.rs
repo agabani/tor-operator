@@ -7,6 +7,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 /// Why a resource could not be reconciled.
 #[derive(Debug)]
 pub enum Error {
+    /// The spec's field, at this path, is not an onion address.
+    HostnameMalformed(String),
     Kube(kube::Error),
     MissingObjectKey(&'static str),
     NameConflict(String),
@@ -20,6 +22,7 @@ impl Error {
     /// The `error.type` of metrics and spans: the status code, when the Kubernetes API answered.
     pub(crate) fn error_type(&self) -> Cow<'static, str> {
         match self {
+            Self::HostnameMalformed(_) => "hostname_malformed".into(),
             Self::Kube(kube::Error::Api(status)) => status.code.to_string().into(),
             Self::Kube(_) => "kubernetes_client".into(),
             Self::MissingObjectKey(_) => "missing_object_key".into(),
@@ -42,6 +45,7 @@ impl From<kube::Error> for Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::HostnameMalformed(field) => write!(f, "{field} is not an onion address"),
             Self::Kube(kube::Error::Api(status)) if !status.message.is_empty() => {
                 write!(f, "kubernetes error: {} ({})", status.message, status.code)
             }

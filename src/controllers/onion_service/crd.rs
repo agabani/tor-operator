@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     kubernetes::{
-        DeploymentSettings, KubernetesResource, MetricsSettings, Object, ResourceName,
-        ResourceNameBuf, SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
+        DeploymentSettings, KubernetesResource, MetricsSettings, Object, RESOURCE_NAME_MAX_LENGTH,
+        ResourceName, ResourceNameBuf, SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
+        resource_name_rule,
     },
     tor::Hostname,
 };
@@ -27,6 +28,7 @@ use crate::{
     printcolumn = r#"{"name":"Age", "type":"date", "jsonPath":".metadata.creationTimestamp"}"#,
     printcolumn = r#"{"name":"Message", "type":"string", "description":"Details of the Ready condition", "priority":1, "jsonPath":".status.conditions[?(@.type==\"Ready\")].message"}"#,
     status = "OnionServiceStatus",
+    validation = resource_name_rule(RESOURCE_NAME_MAX_LENGTH),
     version = "v1"
 )]
 #[serde(rename_all = "camelCase")]
@@ -62,7 +64,7 @@ pub(crate) struct OnionServiceSpecDeployment {
     /// Its name.
     ///
     /// Default: the name of the `OnionService`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: DeploymentSettings,
@@ -79,9 +81,6 @@ pub(crate) struct OnionServiceSpecOnionBalance {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecOnionBalanceOnionKey {
     /// The `OnionBalance`'s onion address.
-    ///
-    /// Example: `abcdefg.onion`
-    #[schemars(regex(pattern = r"^[a-zA-Z2-7]{56}\.onion$"))]
     pub hostname: Hostname,
 }
 
@@ -89,7 +88,7 @@ pub(crate) struct OnionServiceSpecOnionBalanceOnionKey {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OnionServiceSpecOnionKey {
     /// The name of the `OnionKey`.
-    pub name: String,
+    pub name: ResourceNameBuf,
 }
 
 #[derive(JsonSchema, Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq)]
@@ -114,7 +113,7 @@ pub(crate) struct OnionServiceSpecSecret {
     /// Its name.
     ///
     /// Default: the name of the `OnionService`, then `-onionservice`
-    pub name: Option<String>,
+    pub name: Option<ResourceNameBuf>,
 
     #[serde(flatten)]
     pub settings: SecretSettings,
@@ -127,6 +126,7 @@ pub(crate) struct OnionServiceStatus {
     ///
     /// The reasons, and what to do about each: <https://agabani.github.io/tor-operator/docs/operations/troubleshooting.html>
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(transform = crate::kubernetes::schema::kubernetes_type)]
     pub conditions: Vec<Condition>,
 
     /// The onion address being served.

@@ -84,17 +84,16 @@ pub(super) fn generate_deployment(
                 ..Default::default()
             },
             template: PodTemplateSpec {
-                metadata: Some(ObjectMeta {
-                    annotations: Some(
-                        config_hash.annotations(object.deployment().annotations.as_ref()),
-                    ),
-                    labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
-                    ..Default::default()
-                }),
+                metadata: Some(object.deployment().pod_metadata(labels, config_hash)),
                 spec: Some(PodSpec {
                     termination_grace_period_seconds: object
-                        .onion_balanced()
-                        .then(|| drain_grace_period_seconds(TOR_CONTAINER_DRAIN_SECONDS)),
+                        .deployment()
+                        .termination_grace_period_seconds
+                        .or_else(|| {
+                            object
+                                .onion_balanced()
+                                .then(|| drain_grace_period_seconds(TOR_CONTAINER_DRAIN_SECONDS))
+                        }),
                     ..object.deployment().pod_spec(
                         generate_deployment_containers(object, config),
                         &config.tor_operator_image,
@@ -266,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_deployment_config_hash_returns_it_on_the_pods_only() {
+    fn generate_deployment_annotations_returns_them_on_the_deployment_only() {
         // Arrange
         let mut object = onion_service();
         object.spec.deployment = Some(OnionServiceSpecDeployment {
@@ -296,7 +295,7 @@ mod tests {
             ),
             (
                 Some([("team".into(), "shop".into())].into()),
-                Some(config_hash.annotations(Some(&[("team".into(), "shop".into())].into())))
+                Some(config_hash.annotations(None))
             )
         );
     }

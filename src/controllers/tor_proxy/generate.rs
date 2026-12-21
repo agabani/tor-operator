@@ -100,17 +100,14 @@ pub(super) fn generate_deployment(
                 ..Default::default()
             },
             template: PodTemplateSpec {
-                metadata: Some(ObjectMeta {
-                    annotations: Some(
-                        config_hash.annotations(object.deployment().annotations.as_ref()),
-                    ),
-                    labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
-                    ..Default::default()
-                }),
+                metadata: Some(object.deployment().pod_metadata(labels, config_hash)),
                 spec: Some(PodSpec {
-                    termination_grace_period_seconds: Some(drain_grace_period_seconds(
-                        DRAIN_SECONDS,
-                    )),
+                    termination_grace_period_seconds: Some(
+                        object
+                            .deployment()
+                            .termination_grace_period_seconds
+                            .unwrap_or_else(|| drain_grace_period_seconds(DRAIN_SECONDS)),
+                    ),
                     ..object.deployment().pod_spec(
                         generate_deployment_containers(object, config),
                         &config.tor_operator_image,
@@ -379,6 +376,43 @@ mod tests {
                 Some([("disk".to_string(), "ssd".to_string())].into())
             )
         );
+    }
+
+    #[test]
+    fn generate_deployment_customer_termination_grace_period_returns_it() {
+        // Arrange
+        let object = &TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                namespace: Some("n".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
+            spec: TorProxySpec {
+                deployment: Some(TorProxySpecDeployment {
+                    settings: DeploymentSettings {
+                        termination_grace_period_seconds: Some(5),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &ConfigHash::new(None, None),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        );
+
+        // Assert
+        let pod = actual.spec.unwrap().template.spec.unwrap();
+        assert_eq!(pod.termination_grace_period_seconds, Some(5));
     }
 
     #[test]

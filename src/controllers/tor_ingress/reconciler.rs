@@ -448,7 +448,6 @@ mod tests {
                 onion_balance: TorIngressSpecOnionBalance {
                     onion_key: TorIngressSpecOnionBalanceOnionKey {
                         name: "shop-balance".into(),
-                        ..Default::default()
                     },
                     ..Default::default()
                 },

@@ -51,39 +51,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Create the name of the cluster role to use
-*/}}
-{{- define "tor-operator.clusterRoleName" -}}
-{{- if .Values.clusterRole.create }}
-{{- default (include "tor-operator.fullname" .) .Values.clusterRole.name }}
-{{- else }}
-{{- default "default" .Values.clusterRole.name }}
-{{- end }}
-{{- end }}
-
-{{/*
-Create the name of the cluster role binding to use
-*/}}
-{{- define "tor-operator.clusterRoleBindingName" -}}
-{{- if .Values.clusterRoleBinding.create }}
-{{- default (include "tor-operator.fullname" .) .Values.clusterRoleBinding.name }}
-{{- else }}
-{{- default "default" .Values.clusterRoleBinding.name }}
-{{- end }}
-{{- end }}
-
-{{/*
-Create the name of the role bindings to use
-*/}}
-{{- define "tor-operator.roleBindingName" -}}
-{{- if .Values.roleBinding.create }}
-{{- default (include "tor-operator.fullname" .) .Values.roleBinding.name }}
-{{- else }}
-{{- default "default" .Values.roleBinding.name }}
-{{- end }}
-{{- end }}
-
-{{/*
 Create the name of the service account to use
 */}}
 {{- define "tor-operator.serviceAccountName" -}}
@@ -97,6 +64,10 @@ Create the name of the service account to use
 {{/*
 Names of the test's resources
 */}}
+{{- define "tor-operator.testServiceName" -}}
+{{ include "tor-operator.fullname" . }}-test
+{{- end }}
+
 {{- define "tor-operator.testOnionKeyName" -}}
 {{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
 {{- end }}

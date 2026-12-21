@@ -15,6 +15,7 @@ This lists your resources that another change affects, and the section to read. 
 kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq -r '
   .items[]
   | "\(.kind) \(.metadata.namespace)/\(.metadata.name)" as $name
+  | any(.metadata.ownerReferences[]?; .kind == "TorIngress") as $managed
   | (.spec.deployment.containers // []) as $containers
   | ($containers + (.spec.deployment.initContainers // [])) as $all
   | ($containers | map(select(.name == "tor" or .name == "onionbalance"))) as $ours
@@ -27,16 +28,25 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
         then "ControlPort" else empty end),
       (if .kind == "TorProxy" and any(.spec.service.ports[]?; .protocol != "SOCKS" and .protocol != "HTTP_TUNNEL")
         then "TorProxy protocol" else empty end),
-      (if (.kind == "TorIngress" and ([.spec.onionService.replicas, .spec.horizontalPodAutoscaler.maxReplicas] | max) > 10)
-          or (.spec.onionServices // [] | length) > 10
-        then "More than 10 OnionServices" else empty end),
+      (if (.kind == "TorIngress" and (.spec.onionService.replicas == 0
+            or ([.spec.onionService.replicas, .spec.horizontalPodAutoscaler.maxReplicas] | max) > 10))
+          or (.kind == "OnionBalance" and (.spec.onionServices | length | . == 0 or . > 10))
+        then "Number of OnionServices" else empty end),
       (if any((.spec.ports, .spec.onionService.ports)[]?; .target == "")
         then "Empty target" else empty end),
       (if .spec.configMap or .spec.onionBalance.configMap or .spec.onionService.configMap
         then "Configuration Secret" else empty end),
       (if any((.spec.torrc, .spec.onionBalance.torrc, .spec.onionService.torrc) | .template? | strings;
           test("\\$[A-Za-z_]"))
-        then "Environment variables" else empty end)
+        then "Environment variables" else empty end),
+      (if any((.spec.onionBalance.onionKey.hostname, .spec.onionServices[]?.onionKey.hostname) | strings;
+          test("^[a-z2-7]{56}\\.onion$") | not)
+        then "Onion addresses" else empty end),
+      (if .kind == "TorIngress" and (.spec.onionBalance.onionKey.annotations or .spec.onionBalance.onionKey.labels)
+        then "Removed fields" else empty end),
+      (if ($managed | not) and any((.spec.deployment, .spec.onionBalance.deployment, .spec.onionService.deployment)
+          | objects; .labels or .annotations)
+        then "Pod labels" else empty end)
     )
   | "\(.)\t\($name)"' | sort
 ```
@@ -45,15 +55,17 @@ A TorIngress manages the OnionBalance and OnionServices with its name: change th
 
 ## Check your installation
 
-| If you                                                           | Read                                                      |
-| ---------------------------------------------------------------- | --------------------------------------------------------- |
-| Pull the operator's image from a private registry                | [Private registry](#private-registry)                     |
-| Set `onionBalance`, `tor` or an image pull policy in Helm values | [Helm values](#helm-values)                               |
-| Use your own Tor or Onion Balance image                          | [Your own images](#your-own-images)                       |
-| Manage the operator's cluster role yourself                      | [Your own cluster role](#your-own-cluster-role)           |
-| Run `onion-key generate` in a script                             | [Generating a key](#generating-a-key)                     |
-| Use the operator's metrics in a dashboard or alert               | [Metrics](#metrics)                                       |
-| Create resources in a script or with GitOps                      | [Objects that already exist](#objects-that-already-exist) |
+| If you                                                              | Read                                                      |
+| ------------------------------------------------------------------- | --------------------------------------------------------- |
+| Pull the operator's image from a private registry                   | [Private registry](#private-registry)                     |
+| Set `onionBalance`, `tor` or an image pull policy in Helm values    | [Helm values](#helm-values)                               |
+| Set `clusterRole`, `clusterRoleBinding`, `roleBinding` or `service` | [Helm values](#helm-values)                               |
+| Pass `--otel-*` options to the CLI                                  | [OpenTelemetry options](#opentelemetry-options)           |
+| Use your own Tor or Onion Balance image                             | [Your own images](#your-own-images)                       |
+| Manage the operator's cluster role yourself                         | [Your own cluster role](#your-own-cluster-role)           |
+| Run `onion-key generate` in a script                                | [Generating a key](#generating-a-key)                     |
+| Use the operator's metrics in a dashboard or alert                  | [Metrics](#metrics)                                       |
+| Create resources in a script or with GitOps                         | [Objects that already exist](#objects-that-already-exist) |
 
 ## Status
 
@@ -148,11 +160,11 @@ Each port's `protocol` must be exactly `HTTP_TUNNEL` or `SOCKS`. 1.1 ignored a p
 
 **On 1.1:** correct it, which opens the port, or remove the port. **One TorProxy that you miss stops the operator from updating every TorProxy in the cluster.** Pods that already run keep running.
 
-## More than 10 OnionServices
+## Number of OnionServices
 
-Tor clients reject an address with more than 10 OnionServices behind it, so 2.0 doesn't accept more. A resource that has more keeps its pods, but is `Stalled` until you lower the number.
+Tor clients reject an address with more than 10 OnionServices behind it, so 2.0 doesn't accept more. A resource that has more keeps its pods, but is `Stalled` until you lower the number. 2.0 doesn't accept none either: a TorIngress with `replicas: 0` can't update its OnionBalance.
 
-**On 1.1:** lower it to 10 or less, also in a HorizontalPodAutoscaler that you manage yourself.
+**On 1.1:** set it between 1 and 10, also in a HorizontalPodAutoscaler that you manage yourself. To stop publishing an address, delete its TorIngress or OnionBalance.
 
 ## Empty target
 
@@ -175,6 +187,24 @@ The configuration that the operator generates for tor and Onion Balance is now i
 **After upgrading:** rename the field. Until then, Kubernetes ignores `configMap`, so a name, annotations or labels that you set there are back to their defaults, and `kubectl apply` refuses it. A name that you set must not be the name of an OnionKey's Secret.
 
 If you roll back to 1.1, it creates the ConfigMaps again, and the Secrets stay until you delete their resource.
+
+## Onion addresses
+
+An onion address in `onionKey.hostname` must now be exactly as tor writes it: lowercase, with `.onion` at the end, and the right checksum. A resource with another is not ready, with the reason `HostnameMalformed`, and its pods keep running.
+
+**On 1.1:** copy the address again from the `hostname` of its OnionKey.
+
+## Removed fields
+
+A TorIngress's `spec.onionBalance.onionKey.annotations` and `labels` are removed: they were never applied, and `kubectl apply` refuses them.
+
+**On 1.1:** remove them.
+
+## Pod labels
+
+`spec.deployment.labels` and `annotations` now go on the Deployment only. `spec.deployment.podLabels` and `podAnnotations` go on the pods, and changing them restarts the pods.
+
+**After upgrading:** copy those that something selects or reads the pods by, such as a NetworkPolicy or a monitor, into `podLabels` or `podAnnotations`. Until then, the pods don't have them.
 
 ## Environment variables
 
@@ -210,6 +240,14 @@ spec:
   ```
 
 - An image pull policy must be `Always`, `IfNotPresent` or `Never`. The operator doesn't start with an empty one.
+- `clusterRole`, `clusterRoleBinding` and `roleBinding` are now one `rbac.create`, and one `rbac.annotations` for all of them. Each is named after the release, such as `tor-operator`.
+  - If you set `clusterRole.name`, delete the chart's ClusterRoleBinding, or with `scope.namespaces` its RoleBindings, just before upgrading: Kubernetes can't change the role that a binding grants. The operator can't reach the Kubernetes API until the upgrade is done.
+  - If you created your own ClusterRole with `clusterRole.create: false`, the chart no longer binds it. Set `rbac.create: false`, and create the binding too.
+- `service.port` is now `port`, and `service.type` is removed: the chart creates the Service only for `helm test`.
+
+## OpenTelemetry options
+
+The CLI's `--otel-*` options are removed: set the `OTEL_*` environment variables, which they read already. Only `controller run` sends telemetry.
 
 ## Your own images
 

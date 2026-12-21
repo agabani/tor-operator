@@ -49,6 +49,18 @@ pub(super) async fn reconciler(
             ));
         }
 
+        if let Some(index) = object
+            .spec
+            .onion_services
+            .iter()
+            .position(|onion_service| !onion_service.onion_key.hostname.is_valid())
+        {
+            return Err(Failure::for_all(
+                "Deployment",
+                Error::HostnameMalformed(format!("spec.onionServices[{index}].onionKey.hostname")),
+            ));
+        }
+
         let onion_key = reconcile_onion_key(&ctx.api(namespace), &object).await?;
 
         let deployment = if let Ok(onion_key) = &onion_key
@@ -220,6 +232,7 @@ mod tests {
             ApiServer, ImageConfig, IpFamily, pod::layout::CONFIG_YAML_KEY, ready_condition,
         },
         telemetry::TestMetrics,
+        tor::Hostname,
     };
 
     const CONFIG_MAPS_OWNED: &str = "/api/v1/namespaces/shop/configmaps?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D7a1c3e5b-8d2f-4b6a-9c0e-5f4d3b2a1c8e";
@@ -325,7 +338,7 @@ mod tests {
                 },
                 onion_services: vec![OnionBalanceSpecOnionService {
                     onion_key: OnionBalanceSpecOnionServiceOnionKey {
-                        hostname: "instance.onion".into(),
+                        hostname: Hostname::example(),
                     },
                 }],
                 ..Default::default()
@@ -351,6 +364,42 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
+    }
+
+    #[tokio::test]
+    async fn reconciler_malformed_onion_service_hostname_returns_hostname_malformed_status() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = onion_balance();
+        let onion_services = &mut Arc::make_mut(&mut object).spec.onion_services;
+        onion_services.push(OnionBalanceSpecOnionService {
+            onion_key: OnionBalanceSpecOnionServiceOnionKey {
+                hostname: Hostname::new("instance.onion".into()),
+            },
+        });
+
+        // Act
+        let (_, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            let status = api_server
+                .patch_status(ONION_BALANCE_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        let actual = &status["status"]["conditions"][0];
+        assert_eq!(
+            (&actual["reason"], &actual["message"]),
+            (
+                &json!("HostnameMalformed"),
+                &json!(
+                    "Failed to reconcile Deployment: spec.onionServices[1].onionKey.hostname is not an onion address."
+                )
+            )
+        );
     }
 
     #[tokio::test]
@@ -407,7 +456,10 @@ mod tests {
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         let secret: Secret = serde_json::from_value(secret).unwrap();
         let config_yaml = &secret.data.unwrap()[CONFIG_YAML_KEY].0;
-        assert!(String::from_utf8_lossy(config_yaml).contains("address: instance.onion"));
+        assert!(
+            String::from_utf8_lossy(config_yaml)
+                .contains(&format!("address: {}", Hostname::example()))
+        );
         let deployment: Deployment = serde_json::from_value(deployment).unwrap();
         let secret_names = deployment
             .spec

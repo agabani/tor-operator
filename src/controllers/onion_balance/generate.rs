@@ -58,8 +58,8 @@ pub(super) fn generate_config_yaml(object: &OnionBalance) -> ConfigYaml {
                 .onion_services
                 .iter()
                 .map(|service| ConfigYamlServiceInstance {
-                    address: service.onion_key.hostname.clone(),
-                    name: service.onion_key.hostname.clone(),
+                    address: service.onion_key.hostname.to_string(),
+                    name: service.onion_key.hostname.to_string(),
                 })
                 .collect(),
             key: format!("{SECRETS_MOUNT}/{SECRET_KEY_FILE}"),
@@ -93,13 +93,7 @@ pub(super) fn generate_deployment(
                 ..Default::default()
             },
             template: PodTemplateSpec {
-                metadata: Some(ObjectMeta {
-                    annotations: Some(
-                        config_hash.annotations(object.deployment().annotations.as_ref()),
-                    ),
-                    labels: Some(labels.merged_with(object.deployment().labels.as_ref())),
-                    ..Default::default()
-                }),
+                metadata: Some(object.deployment().pod_metadata(labels, config_hash)),
                 spec: Some(object.deployment().pod_spec(
                     generate_deployment_containers(object, config),
                     &config.tor_operator_image,
@@ -231,7 +225,6 @@ pub(super) fn generate_secret(
 
 #[cfg(test)]
 mod tests {
-
     use super::*;
     use crate::{
         controllers::{
@@ -245,6 +238,7 @@ mod tests {
             DeploymentSettings, ImageConfig, IpFamily, MetricsSettings, TorrcSettings,
             TorrcTemplateEngine, assert_pod_consistent, assert_pod_hardened,
         },
+        tor::Hostname,
     };
 
     fn config() -> Config {
@@ -294,17 +288,17 @@ mod tests {
                 onion_services: vec![
                     OnionBalanceSpecOnionService {
                         onion_key: OnionBalanceSpecOnionServiceOnionKey {
-                            hostname: "hostname1.onion".into(),
+                            hostname: Hostname::new("hostname1.onion".into()),
                         },
                     },
                     OnionBalanceSpecOnionService {
                         onion_key: OnionBalanceSpecOnionServiceOnionKey {
-                            hostname: "hostname2.onion".into(),
+                            hostname: Hostname::new("hostname2.onion".into()),
                         },
                     },
                     OnionBalanceSpecOnionService {
                         onion_key: OnionBalanceSpecOnionServiceOnionKey {
-                            hostname: "hostname3.onion".into(),
+                            hostname: Hostname::new("hostname3.onion".into()),
                         },
                     },
                 ],

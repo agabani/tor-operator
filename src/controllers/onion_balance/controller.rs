@@ -59,7 +59,8 @@ fn onion_balances_referencing(
         .iter()
         .filter(|onion_balance| {
             onion_balance.namespace() == onion_key.namespace()
-                && Some(&onion_balance.spec.onion_key.name) == onion_key.metadata.name.as_ref()
+                && Some(onion_balance.spec.onion_key.name.as_str())
+                    == onion_key.metadata.name.as_deref()
         })
         .map(|onion_balance| ObjectRef::from_obj(onion_balance.as_ref()))
         .collect()

@@ -1,20 +1,20 @@
-{{- if and .Values.roleBinding.create .Values.scope.namespaces }}
+{{- if and .Values.rbac.create .Values.scope.namespaces }}
 {{- range .Values.scope.namespaces | uniq }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "tor-operator.roleBindingName" $ }}
+  name: {{ include "tor-operator.fullname" $ }}
   namespace: {{ . }}
   labels:
     {{- include "tor-operator.labels" $ | nindent 4 }}
-  {{- with $.Values.roleBinding.annotations }}
+  {{- with $.Values.rbac.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 roleRef:
   kind: ClusterRole
-  name: {{ include "tor-operator.clusterRoleName" $ }}
+  name: {{ include "tor-operator.fullname" $ }}
   apiGroup: rbac.authorization.k8s.io
 subjects:
   - kind: ServiceAccount
