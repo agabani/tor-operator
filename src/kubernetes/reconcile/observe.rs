@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Instant};
 use kube::runtime::controller::Action;
 use tracing::Span;
 
-use super::Context;
+use super::{Context, REQUEUE_APPLIED, jitter::jitter_for};
 use crate::{
     Error, Result,
     kubernetes::{KubernetesResource, Object},
@@ -32,12 +32,17 @@ where
     );
 
     let started = Instant::now();
+    let uid = object.uid().unwrap_or_default();
     let result = in_span(span, async {
         tracing::debug!(name: "tor_operator.reconcile.started", "reconciling");
         let result = match reconciler(object, Arc::clone(&ctx)).await {
             Err(error @ Error::ResourceDeleted) => {
                 tracing::debug!(name: "tor_operator.reconcile.abandoned", "stopped reconciling: {error}");
                 Ok(Action::await_change())
+            }
+            // Objects reconciled together, as after a restart, would otherwise stay in step.
+            Ok(action) if action == Action::requeue(REQUEUE_APPLIED) => {
+                Ok(Action::requeue(jitter_for(&uid, REQUEUE_APPLIED)))
             }
             result => result,
         };
@@ -103,6 +108,23 @@ mod tests {
 
         // Assert
         assert_eq!(actual.unwrap(), Action::await_change());
+    }
+
+    #[tokio::test]
+    async fn observe_applied_returns_requeue_jittered_by_object() {
+        // Arrange
+        let reconciler = async |_, _| Ok(Action::requeue(REQUEUE_APPLIED));
+        let mut object = onion_key();
+        Arc::make_mut(&mut object).metadata.uid = Some("uid".into());
+
+        // Act
+        let actual = observe(reconciler, object, context(TestMetrics::new().metrics)).await;
+
+        // Assert
+        assert_eq!(
+            actual.unwrap(),
+            Action::requeue(jitter_for("uid", REQUEUE_APPLIED))
+        );
     }
 
     #[tokio::test]

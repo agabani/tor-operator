@@ -1,10 +1,10 @@
 use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
-use kube::{Resource, runtime::controller::Action};
+use kube::Resource;
 
 use super::{crd::OnionKey, error::SecretError, generate::Key};
 use crate::{
     Result,
-    kubernetes::{Failure, REQUEUE_APPLIED, REQUEUE_WAITING, conditions},
+    kubernetes::{Failure, conditions},
 };
 
 pub(super) struct State {
@@ -12,13 +12,6 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn action(&self) -> Action {
-        match self.key {
-            Ok(Ok(_)) => Action::requeue(REQUEUE_APPLIED),
-            Ok(Err(_)) | Err(_) => Action::requeue(REQUEUE_WAITING),
-        }
-    }
-
     pub(super) fn conditions(&self, object: &OnionKey, now: Timestamp) -> Vec<Condition> {
         let generation = object.meta().generation;
         let secret_name = object.secret_name();

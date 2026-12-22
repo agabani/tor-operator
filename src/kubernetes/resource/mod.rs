@@ -10,8 +10,6 @@ mod owned_watcher_config;
 mod selector_labels;
 mod uid;
 
-use std::fmt::Debug;
-
 use crate::{Error, Result};
 
 pub(crate) use config_hash::ConfigHash;
@@ -27,8 +25,6 @@ pub(crate) use uid::ResourceUid;
 
 /// Anything the operator reads or applies: its own kinds, and Kubernetes' such as a Deployment.
 pub(crate) trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
-    type Spec: PartialEq + Debug;
-
     /// Whether `object` owns this, by an owner reference with its uid, which only someone who can
     /// change this could have set. Labels don't count, since anyone who can create this could set
     /// them.
@@ -56,8 +52,6 @@ pub(crate) trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
         )
         .into()
     }
-
-    fn spec(&self) -> &Self::Spec;
 
     fn try_name(&self) -> Result<ResourceName<'_>> {
         self.meta()
@@ -94,42 +88,12 @@ pub(crate) trait KubernetesResource: kube::ResourceExt<DynamicType = ()> {
     }
 }
 
-impl KubernetesResource for k8s_openapi::api::core::v1::ConfigMap {
-    type Spec = Option<std::collections::BTreeMap<String, String>>;
+impl KubernetesResource for k8s_openapi::api::core::v1::ConfigMap {}
 
-    fn spec(&self) -> &Self::Spec {
-        &self.data
-    }
-}
+impl KubernetesResource for k8s_openapi::api::apps::v1::Deployment {}
 
-impl KubernetesResource for k8s_openapi::api::apps::v1::Deployment {
-    type Spec = Option<k8s_openapi::api::apps::v1::DeploymentSpec>;
+impl KubernetesResource for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {}
 
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for k8s_openapi::api::core::v1::Secret {}
 
-impl KubernetesResource for k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
-    type Spec = Option<k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscalerSpec>;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
-
-impl KubernetesResource for k8s_openapi::api::core::v1::Secret {
-    type Spec = Option<std::collections::BTreeMap<String, k8s_openapi::ByteString>>;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.data
-    }
-}
-
-impl KubernetesResource for k8s_openapi::api::core::v1::Service {
-    type Spec = Option<k8s_openapi::api::core::v1::ServiceSpec>;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for k8s_openapi::api::core::v1::Service {}

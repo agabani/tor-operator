@@ -18,7 +18,7 @@ spec:
 
 On a TorIngress, set both in `spec.onionBalance`, in `spec.onionService`, or in each, as in [this example](../custom_resource_definitions/toringress.md#metrics).
 
-A `tor-metrics` container in the pod reads the metrics from tor and sends them, so no port is opened. It uses about 10 MiB of memory. It takes nothing from the [operator's own settings](opentelemetry.md), but reads the same `OTEL_*` variables, so a collector in the pod at `http://localhost:4318` needs none. With a variable it can't use, it logs why and sends nothing, without restarting. How often metrics are sent, and delta metrics, are [set the same way](opentelemetry.md#metrics).
+A `tor-metrics` container in the pod reads the metrics from tor and sends them, so no port is opened. It uses about 10 MiB of memory. It takes nothing from the [operator's own settings](opentelemetry.md), but reads the same `OTEL_*` variables, so a collector in the pod at `http://localhost:4318` needs none. With a variable it can't use, it logs why and sends nothing, without restarting. How often metrics are sent is [set the same way](opentelemetry.md#metrics). It sends tor's counters as cumulative: if your backend accepts only delta metrics, convert them in the collector with the `cumulativetodelta` processor, which handles tor restarting. While tor drains before its pod stops, the container keeps sending.
 
 ## Before you turn it on
 
@@ -30,32 +30,32 @@ A `tor-metrics` container in the pod reads the metrics from tor and sends them, 
 
 The names that start with `tor_hs_` and `tor_relay_` are tor's own, so some say `relay`, although these pods aren't relays. Some backends add `_total` to the counters without it. If your own [torrc](../templating/torrc.md) adds an onion service, it is counted together with the pod's.
 
-| Metric                                                       | Type    | Attributes                   | Description                                                         |
-| ------------------------------------------------------------ | ------- | ---------------------------- | ------------------------------------------------------------------- |
-| `tor_operator.tor.up`                                        | gauge   |                              | `1` if tor answers. At `0`, there are no other metrics.             |
-| `tor_hs_app_read_bytes_total`                                | counter | `port`                       | Bytes your application sent to visitors.                            |
-| `tor_hs_app_write_bytes_total`                               | counter | `port`                       | Bytes visitors sent to your application.                            |
-| `tor_hs_intro_established_count`                             | gauge   |                              | Introduction points. At `0`, no new visitor can connect.            |
-| `tor_hs_intro_num_total`                                     | counter |                              | Visitors that asked to connect.                                     |
-| `tor_hs_intro_rejected_intro_req_count`                      | counter | `reason`                     | Visitors that were turned away.                                     |
-| `tor_hs_rdv_num_total`                                       | counter |                              | Circuits made to visitors.                                          |
-| `tor_hs_rdv_established_count`                               | gauge   |                              | Circuits to visitors that are open now.                             |
-| `tor_hs_rdv_error_count`                                     | counter | `reason`                     | Circuits to visitors that failed.                                   |
-| `tor_hs_*_circ_build_time_sum`, `_count`                     | counter |                              | Milliseconds spent building circuits, and how many were built.      |
-| `tor_hs_pow_suggested_effort`, `tor_hs_rdv_pow_pqueue_count` | gauge   |                              | State of tor's proof-of-work defense.                               |
-| `tor_relay_connections_total`                                | counter | `direction`, `state`, `type` | Connections from a TorProxy's clients.                              |
-| `tor_relay_traffic_bytes`                                    | counter | `direction`                  | All of the pod's traffic with the Tor network, including tor's own. |
+| Metric                                                       | Type    | Attributes                   | Description                                                           |
+| ------------------------------------------------------------ | ------- | ---------------------------- | --------------------------------------------------------------------- |
+| `tor_operator.tor.up`                                        | gauge   |                              | `1` if tor answers. At `0`, the other metrics keep their last values. |
+| `tor_hs_app_read_bytes_total`                                | counter | `port`                       | Bytes your application sent to visitors.                              |
+| `tor_hs_app_write_bytes_total`                               | counter | `port`                       | Bytes visitors sent to your application.                              |
+| `tor_hs_intro_established_count`                             | gauge   |                              | Introduction points. At `0`, no new visitor can connect.              |
+| `tor_hs_intro_num_total`                                     | counter |                              | Visitors that asked to connect.                                       |
+| `tor_hs_intro_rejected_intro_req_count`                      | counter | `reason`                     | Visitors that were turned away.                                       |
+| `tor_hs_rdv_num_total`                                       | counter |                              | Circuits made to visitors.                                            |
+| `tor_hs_rdv_established_count`                               | gauge   |                              | Circuits to visitors that are open now.                               |
+| `tor_hs_rdv_error_count`                                     | counter | `reason`                     | Circuits to visitors that failed.                                     |
+| `tor_hs_*_circ_build_time_sum`, `_count`                     | counter |                              | Milliseconds spent building circuits, and how many were built.        |
+| `tor_hs_pow_suggested_effort`, `tor_hs_rdv_pow_pqueue_count` | gauge   |                              | State of tor's proof-of-work defense.                                 |
+| `tor_relay_connections_total`                                | counter | `direction`, `state`, `type` | Connections from a TorProxy's clients.                                |
+| `tor_relay_traffic_bytes`                                    | counter | `direction`                  | All of the pod's traffic with the Tor network, including tor's own.   |
 
 ### Onion Balance
 
 A pod of an OnionBalance also sends how Onion Balance itself is doing:
 
-| Metric                                                         | Type  | Attributes                                       | Description                                                                                             |
-| -------------------------------------------------------------- | ----- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `tor_operator.onion_balance.up`                                | gauge |                                                  | `1` if Onion Balance answers. At `0`, there are no other metrics in this table.                         |
-| `tor_operator.onion_balance.onion_service.introduction_points` | gauge | `tor_operator.onion_balance.onion_service.index` | Introduction points of each OnionService, as Onion Balance last saw them.                               |
-| `tor_operator.onion_balance.onion_service.descriptor.age`      | gauge | `tor_operator.onion_balance.onion_service.index` | Seconds since Onion Balance last found each OnionService on the Tor network. It looks every 10 minutes. |
-| `tor_operator.onion_balance.publish_attempt.age`               | gauge |                                                  | Seconds since Onion Balance last tried to publish the onion address, which it does about every hour.    |
+| Metric                                                         | Type  | Attributes                                       | Description                                                                                                                                   |
+| -------------------------------------------------------------- | ----- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tor_operator.onion_balance.up`                                | gauge |                                                  | `1` if Onion Balance answers. At `0`, the other metrics in this table keep their last values.                                                 |
+| `tor_operator.onion_balance.onion_service.introduction_points` | gauge | `tor_operator.onion_balance.onion_service.index` | Introduction points of each OnionService, as Onion Balance last saw them.                                                                     |
+| `tor_operator.onion_balance.onion_service.descriptor.age`      | gauge | `tor_operator.onion_balance.onion_service.index` | Seconds since Onion Balance last found each OnionService on the Tor network. It looks every minute, and finds it up to 6 times in 15 minutes. |
+| `tor_operator.onion_balance.publish_attempt.age`               | gauge |                                                  | Seconds since Onion Balance last tried to publish the onion address, which it does about every hour.                                          |
 
 The index is the OnionService's position in `spec.onionServices`, from `0`.
 

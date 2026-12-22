@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, io, path::Path};
 
-use k8s_openapi::jiff::civil::DateTime;
+use k8s_openapi::jiff::{SignedDuration, civil::DateTime};
 use serde::Deserialize;
 
 use super::{Metric, MetricKind};
@@ -85,6 +85,41 @@ pub(crate) fn parse_onionbalance_status(
     ]))
 }
 
+/// The time since Onion Balance last received the descriptor of any `OnionService`, from its
+/// `status` at `now`, in UTC, or nothing before the first.
+pub(crate) fn newest_descriptor_age(
+    status: &str,
+    now: DateTime,
+) -> serde_json::Result<Option<SignedDuration>> {
+    let Status { services } = serde_json::from_str(status)?;
+    Ok(services
+        .iter()
+        .flat_map(|service| &service.instances)
+        .filter_map(|instance| instance.descriptor_received)
+        .max()
+        .map(|received| now.duration_since(received)))
+}
+
+/// Reads what Onion Balance answers on its status `socket`.
+#[cfg(unix)]
+pub(crate) async fn get_onionbalance_status(socket: &Path) -> io::Result<String> {
+    use tokio::io::AsyncReadExt as _;
+
+    let mut status = String::new();
+    tokio::net::UnixStream::connect(socket)
+        .await?
+        .read_to_string(&mut status)
+        .await?;
+    Ok(status)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn get_onionbalance_status(
+    _: &Path,
+) -> impl Future<Output = io::Result<String>> + use<> {
+    std::future::ready(Err(io::ErrorKind::Unsupported.into()))
+}
+
 fn gauge(
     name: &str,
     description: &str,
@@ -106,6 +141,16 @@ mod tests {
 
     const NOW: DateTime = DateTime::constant(2026, 12, 19, 21, 31, 0, 0);
 
+    const STATUS: &str = r#"{"services": [{
+        "instances": [
+            {"descriptorReceived": "2026-12-19 21:28:00", "introPointsNum": 3},
+            {"onionAddress": "a.onion", "received": null},
+            {"descriptorReceived": "2026-12-19 21:30:00", "introPointsNum": 3}
+        ],
+        "publishAttemptFirstDescriptor": null,
+        "publishAttemptSecondDescriptor": null
+    }]}"#;
+
     /// The samples of each metric, as `index=value`.
     fn samples(status: &str) -> Vec<(String, Vec<String>)> {
         parse_onionbalance_status(status, NOW)
@@ -120,6 +165,28 @@ mod tests {
                 (name.to_string(), samples.collect())
             })
             .collect()
+    }
+
+    #[test]
+    fn newest_descriptor_age_new_returns_nothing() {
+        // Arrange
+        let status =
+            r#"{"services": [{"instances": [{"onionAddress": "a.onion", "received": null}]}]}"#;
+
+        // Act
+        let actual = newest_descriptor_age(status, NOW).unwrap();
+
+        // Assert
+        assert_eq!(actual, None);
+    }
+
+    #[test]
+    fn newest_descriptor_age_received_returns_the_age_of_the_newest() {
+        // Act
+        let actual = newest_descriptor_age(STATUS, NOW).unwrap();
+
+        // Assert
+        assert_eq!(actual, Some(SignedDuration::from_secs(60)));
     }
 
     #[test]

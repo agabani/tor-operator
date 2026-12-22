@@ -1,8 +1,4 @@
-use std::{
-    io,
-    path::PathBuf,
-    process::{Command, ExitCode},
-};
+use std::{io, path::PathBuf, process::Command};
 
 use clap::Args;
 
@@ -58,8 +54,7 @@ pub(crate) fn container_args() -> Vec<String> {
 ///
 /// # Errors
 ///
-/// Returns an error, naming the path, if a file can't be read, copied or written,
-/// or if waiting for tor fails.
+/// Returns an error, naming the path, if a file can't be read, copied or written.
 pub async fn run(args: &OnionbalanceRunArgs) -> io::Result<Option<Command>> {
     run_until(args, shutdown_signal()).await
 }
@@ -74,12 +69,9 @@ async fn run_until(
         condition: TorCheckArgsCondition::EnoughDirInfo,
         tor_control_port: args.tor_control_port.clone(),
     };
-    let waited = tokio::select! {
-        waited = tor_wait::run(&check) => waited,
+    tokio::select! {
+        _ = tor_wait::run(&check) => {}
         () = stop => return Ok(None),
-    };
-    if waited != ExitCode::SUCCESS {
-        return Err(io::Error::other("tor wait failed"));
     }
 
     let mut command = Command::new("onionbalance");

@@ -25,7 +25,9 @@ pub(crate) use hostname::{Hostname, contains_onion_address};
 pub(crate) use key_id::KeyId;
 pub(crate) use metrics::{Metric, MetricKind, parse_metrics};
 pub(crate) use ob_config::OBConfig;
-pub(crate) use onionbalance_status::parse_onionbalance_status;
+pub(crate) use onionbalance_status::{
+    get_onionbalance_status, newest_descriptor_age, parse_onionbalance_status,
+};
 pub(crate) use public_key::PublicKey;
 pub(crate) use torrc::{Torrc, TorrcTemplateError};
 

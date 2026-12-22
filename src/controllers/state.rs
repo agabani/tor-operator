@@ -1,21 +1,17 @@
-use k8s_openapi::{
-    api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
-};
-use kube::runtime::controller::Action;
-
 use crate::{
     Result,
     controllers::onion_key::OnionKey,
-    kubernetes::{
-        Failure, Problem, REQUEUE_APPLIED, REQUEUE_WAITING, ResourceName, conditions,
-        deployment_conditions,
-    },
+    kubernetes::{Failure, Problem, ResourceName, conditions, deployment_conditions},
     tor::TorrcTemplateError,
+};
+use k8s_openapi::{
+    api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
 };
 
 /// How reconciling a kind that serves an `OnionKey` from a Deployment went.
 pub(super) struct State {
     pub(super) applied: Result<Applied, Failure>,
+    pub(super) spec: Result<(), Problem>,
     pub(super) torrc: Result<(), TorrcTemplateError>,
 }
 
@@ -25,18 +21,6 @@ pub(super) struct Applied {
 }
 
 impl State {
-    pub(super) fn action(&self) -> Action {
-        if self
-            .applied
-            .as_ref()
-            .is_ok_and(|applied| applied.onion_key.is_ok())
-        {
-            Action::requeue(REQUEUE_APPLIED)
-        } else {
-            Action::requeue(REQUEUE_WAITING)
-        }
-    }
-
     pub(super) fn conditions(
         &self,
         deployment: ResourceName<'_>,
@@ -53,6 +37,10 @@ impl State {
         let mut problems = vec![];
 
         if let Err(problem) = &applied.onion_key {
+            problems.push(problem.clone());
+        }
+
+        if let Err(problem) = &self.spec {
             problems.push(problem.clone());
         }
 
@@ -86,6 +74,7 @@ mod tests {
                     "Failed to reconcile Deployment \"web\": admission webhook \"policy.example.com\" denied the request.",
                 ),
             }),
+            spec: Ok(()),
             torrc: Ok(()),
         };
 
@@ -128,6 +117,7 @@ mod tests {
                     "OnionKey \"web-key\" was not found.",
                 )),
             }),
+            spec: Ok(()),
             torrc: Err(TorrcTemplateError::PlaceholderNotFound),
         };
 

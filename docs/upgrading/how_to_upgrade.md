@@ -30,7 +30,7 @@ The order matters: the old operator works with the new definitions, but the new 
 
 ## Restarts
 
-Every upgrade restarts the pods of every OnionBalance, OnionService, TorIngress and TorProxy, because their `tor-operator` init container uses the operator's image. The Deployments use Kubernetes' default rolling update: a Deployment with fewer than four replicas starts a new pod before it stops an old one.
+Every upgrade restarts the pods of every OnionBalance, OnionService, TorIngress and TorProxy, because their `tor-operator` init container uses the operator's image. An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionServices overlap their replacements, as they keep serving for 2 minutes as they stop, so that visitors' connections can finish. A TorProxy's Deployment uses Kubernetes' default rolling update: with fewer than four replicas, it starts a new pod before it stops an old one.
 
 ## Rolling back
 

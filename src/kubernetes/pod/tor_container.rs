@@ -9,14 +9,16 @@ use super::{
     read_only_root_filesystem, secure_containers, tor_container_liveness_probe,
     tor_container_readiness_probe, tor_env, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
 };
-use crate::kubernetes::DeploymentSettings;
+use crate::{commands::internal::tor_check::TorCheckArgsCondition, kubernetes::DeploymentSettings};
 
 /// Sets up the `tor` container, which runs `tor-operator internal tor run` with
 /// `args`, from [`crate::commands::internal::tor_run::container_args`], to set up tor's files and start tor.
+/// It is ready while `readiness` holds.
 pub(crate) fn tor_container<'a>(
     containers: &'a mut Vec<Container>,
     image: &ImageConfig,
     args: Vec<String>,
+    readiness: TorCheckArgsCondition,
 ) -> &'a mut Container {
     let container = vec_get_or_insert(containers, |f| f.name == TOR_CONTAINER);
     container.name = TOR_CONTAINER.to_string();
@@ -30,6 +32,7 @@ pub(crate) fn tor_container<'a>(
     ));
     container.readiness_probe = Some(tor_container_readiness_probe(
         container.readiness_probe.take(),
+        readiness,
     ));
     tor_tmp_dir_mount(container, TOR_TMP_VOLUME);
     read_only_root_filesystem(container);
@@ -92,7 +95,12 @@ mod tests {
         let mut containers = vec![];
 
         // Act
-        let container = tor_container(&mut containers, &image(), vec!["a".to_string()]);
+        let container = tor_container(
+            &mut containers,
+            &image(),
+            vec!["a".to_string()],
+            TorCheckArgsCondition::CircuitEstablished,
+        );
         let actual = (container.command.clone(), container.args.clone());
 
         // Assert
@@ -121,9 +129,14 @@ mod tests {
         }];
 
         // Act
-        let actual = tor_container(&mut containers, &image(), vec![])
-            .readiness_probe
-            .clone();
+        let actual = tor_container(
+            &mut containers,
+            &image(),
+            vec![],
+            TorCheckArgsCondition::CircuitEstablished,
+        )
+        .readiness_probe
+        .clone();
 
         // Assert
         assert_eq!(actual, Some(probe));
@@ -149,7 +162,14 @@ mod tests {
         ];
 
         // Act
-        let actual = tor_container(&mut containers, &image(), vec![]).env.clone();
+        let actual = tor_container(
+            &mut containers,
+            &image(),
+            vec![],
+            TorCheckArgsCondition::CircuitEstablished,
+        )
+        .env
+        .clone();
 
         // Assert
         assert_eq!(
@@ -183,7 +203,12 @@ mod tests {
         }];
 
         // Act
-        let container = tor_container(&mut containers, &image(), vec![]);
+        let container = tor_container(
+            &mut containers,
+            &image(),
+            vec![],
+            TorCheckArgsCondition::CircuitEstablished,
+        );
         let actual = (
             container.volume_mounts.clone(),
             container
@@ -213,7 +238,12 @@ mod tests {
         let mut containers = vec![];
 
         // Act
-        let container = tor_container(&mut containers, &image(), vec![]);
+        let container = tor_container(
+            &mut containers,
+            &image(),
+            vec![],
+            TorCheckArgsCondition::CircuitEstablished,
+        );
         let actual = (
             container.liveness_probe.clone(),
             container.readiness_probe.clone(),
@@ -224,7 +254,10 @@ mod tests {
             actual,
             (
                 Some(tor_container_liveness_probe(None)),
-                Some(tor_container_readiness_probe(None))
+                Some(tor_container_readiness_probe(
+                    None,
+                    TorCheckArgsCondition::CircuitEstablished
+                ))
             )
         );
     }

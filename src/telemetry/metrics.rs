@@ -1,5 +1,10 @@
-use std::time::Duration;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::Condition;
 use kube::runtime::reflector::Store;
 use opentelemetry::{
     KeyValue,
@@ -22,17 +27,21 @@ const DURATION_BOUNDARIES: [f64; 13] = [
     0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0,
 ];
 
+/// The kind and conditions of each resource one controller has seen.
+type Conditions = Box<dyn Fn() -> Vec<(String, Vec<Condition>)> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Metrics {
+    /// Of every controller in every scope, which one gauge counts together.
+    conditions: Arc<Mutex<Vec<Conditions>>>,
     kubernetes_request_duration: Histogram<f64>,
-    meter: Meter,
     reconcile_duration: Histogram<f64>,
     watch_errors: Counter<u64>,
 }
 
 impl Metrics {
     #[must_use]
-    pub fn new(meter: Meter) -> Self {
+    pub fn new(meter: &Meter) -> Self {
         let kubernetes_request_duration = meter
             .f64_histogram("tor_operator.kubernetes.request.duration")
             .with_boundaries(DURATION_BOUNDARIES.into())
@@ -53,43 +62,69 @@ impl Metrics {
             .with_unit("{error}")
             .build();
 
+        let conditions = Arc::<Mutex<Vec<Conditions>>>::default();
+        let sources = Arc::clone(&conditions);
+        meter
+            .u64_observable_gauge("tor_operator.resource.condition")
+            .with_description("The number of resources with each condition.")
+            .with_unit("{resource}")
+            .with_callback(move |observer| {
+                let mut counts = BTreeMap::<_, u64>::new();
+                for source in sources
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .iter()
+                {
+                    for (kind, conditions) in source() {
+                        for condition in conditions {
+                            let key = (
+                                condition.reason,
+                                condition.status,
+                                condition.type_,
+                                kind.clone(),
+                            );
+                            *counts.entry(key).or_default() += 1;
+                        }
+                    }
+                }
+                for ((reason, status, type_, kind), count) in counts {
+                    observer.observe(
+                        count,
+                        &[
+                            KeyValue::new(CONDITION_REASON, reason),
+                            KeyValue::new(CONDITION_STATUS, status),
+                            KeyValue::new(CONDITION_TYPE, type_),
+                            KeyValue::new(attribute::RESOURCE_KIND, kind),
+                        ],
+                    );
+                }
+            })
+            .build();
+
         Self {
+            conditions,
             kubernetes_request_duration,
-            meter,
             reconcile_duration,
             watch_errors,
         }
     }
 
+    /// Counts the conditions of the resources in `store`.
     pub(crate) fn observe_conditions<O>(&self, store: Store<O>)
     where
         O: Object + KubernetesResource + Clone + Send + Sync + 'static,
     {
-        self.meter
-            .u64_observable_gauge("tor_operator.resource.condition")
-            .with_description("The conditions currently present on each resource.")
-            .with_unit("1")
-            .with_callback(move |observer| {
-                for object in store.state() {
-                    for condition in object.conditions() {
-                        observer.observe(
-                            1,
-                            &[
-                                KeyValue::new(CONDITION_REASON, condition.reason.clone()),
-                                KeyValue::new(CONDITION_STATUS, condition.status.clone()),
-                                KeyValue::new(CONDITION_TYPE, condition.type_.clone()),
-                                KeyValue::new(attribute::RESOURCE_KIND, O::kind(&())),
-                                KeyValue::new(attribute::RESOURCE_NAME, object.name_any()),
-                                KeyValue::new(
-                                    attribute::RESOURCE_NAMESPACE,
-                                    object.namespace().unwrap_or_default(),
-                                ),
-                            ],
-                        );
-                    }
-                }
-            })
-            .build();
+        let conditions: Conditions = Box::new(move || {
+            store
+                .state()
+                .iter()
+                .map(|object| (O::kind(&()).into_owned(), object.conditions().to_vec()))
+                .collect()
+        });
+        self.conditions
+            .lock()
+            .expect("no holder panics")
+            .push(conditions);
     }
 
     pub(crate) fn record_reconcile<O>(&self, duration: Duration, error: Option<&Error>)
@@ -169,7 +204,7 @@ pub(crate) mod tests {
                 .build();
             Self {
                 exporter,
-                metrics: Metrics::new(provider.meter_with_scope(scope())),
+                metrics: Metrics::new(&provider.meter_with_scope(scope())),
                 provider,
             }
         }
@@ -247,35 +282,69 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn observe_conditions_returns_a_series_per_condition() {
+    fn observe_conditions_returns_the_resources_with_each_condition() {
         // Arrange
         let test = TestMetrics::new();
         let (reader, mut writer) = store();
-        writer.apply_watcher_event(&Event::Apply(OnionKey {
-            status: Some(OnionKeyStatus {
-                conditions: vec![
-                    condition("Ready", "False", "SecretNotFound", ""),
-                    condition("Stalled", "True", "SecretNotFound", ""),
-                ],
-                ..Default::default()
-            }),
-            ..onion_key()
-        }));
+        for (name, status, reason) in [
+            ("web", "False", "SecretNotFound"),
+            ("api", "False", "SecretNotFound"),
+            ("shop", "True", "Ready"),
+        ] {
+            writer.apply_watcher_event(&Event::Apply(OnionKey {
+                metadata: ObjectMeta {
+                    name: Some(name.into()),
+                    ..onion_key().metadata
+                },
+                status: Some(OnionKeyStatus {
+                    conditions: vec![condition("Ready", status, reason, "")],
+                    ..Default::default()
+                }),
+                ..onion_key()
+            }));
+        }
 
         // Act
         test.metrics.observe_conditions(reader);
 
         // Assert
-        let resource = "tor_operator.resource.kind=OnionKey tor_operator.resource.name=web tor_operator.resource.namespace=shop";
         assert_eq!(
             test.series("tor_operator.resource.condition"),
             [
-                format!(
-                    "tor_operator.condition.reason=SecretNotFound tor_operator.condition.status=False tor_operator.condition.type=Ready {resource} 1"
-                ),
-                format!(
-                    "tor_operator.condition.reason=SecretNotFound tor_operator.condition.status=True tor_operator.condition.type=Stalled {resource} 1"
-                ),
+                "tor_operator.condition.reason=Ready tor_operator.condition.status=True tor_operator.condition.type=Ready tor_operator.resource.kind=OnionKey 1",
+                "tor_operator.condition.reason=SecretNotFound tor_operator.condition.status=False tor_operator.condition.type=Ready tor_operator.resource.kind=OnionKey 2",
+            ]
+        );
+    }
+
+    #[test]
+    fn observe_conditions_stores_of_two_scopes_returns_them_counted_together() {
+        // Arrange
+        let test = TestMetrics::new();
+        for namespace in ["shop", "blog"] {
+            let (reader, mut writer) = store();
+            writer.apply_watcher_event(&Event::Apply(OnionKey {
+                metadata: ObjectMeta {
+                    namespace: Some(namespace.into()),
+                    ..onion_key().metadata
+                },
+                status: Some(OnionKeyStatus {
+                    conditions: vec![condition("Ready", "True", "Ready", "")],
+                    ..Default::default()
+                }),
+                ..onion_key()
+            }));
+            test.metrics.observe_conditions(reader);
+        }
+
+        // Act
+        let actual = test.series("tor_operator.resource.condition");
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                "tor_operator.condition.reason=Ready tor_operator.condition.status=True tor_operator.condition.type=Ready tor_operator.resource.kind=OnionKey 2"
             ]
         );
     }

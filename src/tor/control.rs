@@ -103,9 +103,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
 
     /// # Errors
     ///
-    /// Returns an error if tor does not answer or its bootstrap phase cannot be parsed.
-    pub(crate) async fn bootstrap_phase(&mut self) -> Result<BootstrapPhase> {
-        BootstrapPhase::parse(&self.get_info("status/bootstrap-phase").await?)
+    /// Returns an error if tor does not answer.
+    pub(crate) async fn circuit_established(&mut self) -> Result<bool> {
+        Ok(self.get_info("status/circuit-established").await? == "1")
     }
 
     /// # Errors
@@ -325,49 +325,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct BootstrapPhase {
-    pub progress: u8,
-    pub summary: String,
-    pub tag: String,
-    pub warning: Option<String>,
-}
-
-impl BootstrapPhase {
-    fn parse(value: &str) -> Result<Self> {
-        let arguments = arguments(value);
-
-        let progress = argument(&arguments, "PROGRESS").and_then(|progress| progress.parse().ok());
-        let tag = argument(&arguments, "TAG");
-        let (Some(progress), Some(tag)) = (progress, tag) else {
-            return Err(ControlError(format!(
-                "tor's bootstrap phase is malformed: {value}"
-            )));
-        };
-
-        Ok(Self {
-            progress,
-            summary: argument(&arguments, "SUMMARY")
-                .unwrap_or_default()
-                .to_string(),
-            tag: tag.to_string(),
-            warning: argument(&arguments, "WARNING").map(str::to_string),
-        })
-    }
-}
-
-impl fmt::Display for BootstrapPhase {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}% ({}): {}", self.progress, self.tag, self.summary)?;
-
-        if let Some(warning) = &self.warning {
-            write!(f, ", warning: {warning}")?;
-        }
-
-        Ok(())
-    }
-}
-
 #[derive(Debug)]
 pub struct ControlError(String);
 
@@ -494,7 +451,7 @@ mod tests {
         time::Instant,
     };
 
-    use super::{BootstrapPhase, Control, arguments};
+    use super::{Control, arguments};
     use crate::temp_dir::TempDir;
 
     struct Stream {
@@ -720,52 +677,6 @@ mod tests {
         // Assert
         assert_eq!(
             "tor's control socket offers no supported authentication method: HASHEDPASSWORD",
-            actual.unwrap_err().to_string()
-        );
-    }
-
-    #[tokio::test]
-    async fn bootstrap_phase_bootstrapping_with_warning_returns_phase() {
-        // Arrange
-        let mut control = control(concat!(
-            "250-status/bootstrap-phase=WARN BOOTSTRAP PROGRESS=5 TAG=a_tag SUMMARY=\"A summary\" WARNING=\"A warning\" REASON=A_REASON COUNT=1 RECOMMENDATION=ignore\r\n",
-            "250 OK\r\n",
-        ));
-
-        // Act
-        let actual = control.bootstrap_phase().await.unwrap();
-
-        // Assert
-        assert_eq!(
-            BootstrapPhase {
-                progress: 5,
-                summary: "A summary".to_string(),
-                tag: "a_tag".to_string(),
-                warning: Some("A warning".to_string()),
-            },
-            actual
-        );
-        assert_eq!(
-            "5% (a_tag): A summary, warning: A warning",
-            actual.to_string()
-        );
-        assert_eq!("GETINFO status/bootstrap-phase\r\n", sent(&control));
-    }
-
-    #[tokio::test]
-    async fn bootstrap_phase_malformed_returns_error() {
-        // Arrange
-        let mut control = control(concat!(
-            "250-status/bootstrap-phase=NOTICE BOOTSTRAP TAG=a_tag\r\n",
-            "250 OK\r\n",
-        ));
-
-        // Act
-        let actual = control.bootstrap_phase().await;
-
-        // Assert
-        assert_eq!(
-            "tor's bootstrap phase is malformed: NOTICE BOOTSTRAP TAG=a_tag",
             actual.unwrap_err().to_string()
         );
     }

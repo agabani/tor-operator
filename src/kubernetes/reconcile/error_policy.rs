@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use kube::runtime::controller::Action;
 
-use super::Context;
+use super::{Context, jitter::jitter_for};
 use crate::{
     Error,
     kubernetes::{KubernetesResource, Object},
@@ -16,7 +16,9 @@ pub(crate) fn error_policy<O, C>(object: Arc<O>, _: &Error, ctx: Arc<Context<C>>
 where
     O: Object + KubernetesResource,
 {
-    Action::requeue(ctx.error_backoff.next_delay(object.as_ref()))
+    let delay = ctx.error_backoff.next_delay(object.as_ref());
+    // Objects that failed together, as in an outage, would otherwise retry together.
+    Action::requeue(jitter_for(&object.uid().unwrap_or_default(), delay))
 }
 
 #[cfg(test)]
@@ -59,8 +61,10 @@ mod tests {
         let metrics = TestMetrics::new().metrics;
         let ctx = Arc::new(Context::new(client, (), metrics));
         let error = Error::MissingObjectKey("uid");
-        let first = onion_key("6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b");
-        let second = onion_key("7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c");
+        let first_uid = "6a1f0c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
+        let second_uid = "7b2e1d3f-4c5e-4f6a-9b0c-1d2e3f4a5b6c";
+        let first = onion_key(first_uid);
+        let second = onion_key(second_uid);
 
         // Act
         let actual = [
@@ -73,9 +77,9 @@ mod tests {
         assert_eq!(
             actual,
             [
-                Action::requeue(Duration::from_secs(5)),
-                Action::requeue(Duration::from_secs(10)),
-                Action::requeue(Duration::from_secs(5)),
+                Action::requeue(jitter_for(first_uid, Duration::from_secs(5))),
+                Action::requeue(jitter_for(first_uid, Duration::from_secs(10))),
+                Action::requeue(jitter_for(second_uid, Duration::from_secs(5))),
             ]
         );
     }

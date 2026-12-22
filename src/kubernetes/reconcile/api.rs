@@ -6,7 +6,6 @@ use kube::{
 };
 use tracing::field;
 
-use super::Subset;
 use crate::{
     Error, Result,
     kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf, answered},
@@ -60,7 +59,7 @@ where
     }
 
     /// Deletes `resource` if `object` owns it, and only as long as it is the same resource, not
-    /// another created with its name since.
+    /// another created with its name since. One already gone counts as deleted.
     async fn delete<O>(&self, object: &O, resource: R) -> Result<()>
     where
         O: Object + KubernetesResource,
@@ -77,13 +76,18 @@ where
             }),
             ..Default::default()
         };
-        self.request(
-            "delete",
-            Some(name),
-            self.api.delete(name.as_str(), &params),
-        )
-        .await?;
-        log_change(&resource, "deleted");
+        match self
+            .request(
+                "delete",
+                Some(name),
+                self.api.delete(name.as_str(), &params),
+            )
+            .await
+        {
+            Ok(_) => log_change(&resource, "deleted"),
+            Err(Error::Kube(kube::Error::Api(status))) if is_missing(&status, name.as_str()) => {}
+            Err(error) => return Err(error),
+        }
         Ok(())
     }
 
@@ -171,7 +175,6 @@ where
         + std::fmt::Debug
         + serde::de::DeserializeOwned
         + serde::Serialize,
-    R::Spec: Subset,
 {
     /// Applies `resources`, makes `object` their owner, and deletes the others it owns.
     ///
@@ -221,7 +224,7 @@ where
         .await
     }
 
-    /// Applies `resource`, unless what `object` owns under its name already matches.
+    /// Applies `resource`, unless something that `object` doesn't own has its name.
     ///
     /// Returns what is live now.
     async fn apply<O>(&self, object: &O, resource: &R, owned: Option<R>) -> Result<R>
@@ -233,24 +236,21 @@ where
             // Something that `object` doesn't own can have the name.
             None => self.get_opt(resource.try_name()?).await?,
         };
-        let Some(live) = live else {
-            let created = self.patch(object, resource).await?;
-            log_change(resource, "created");
-            return Ok(created);
-        };
-        if !live.belongs_to(object)? {
+        if let Some(live) = &live
+            && !live.belongs_to(object)?
+        {
             return Err(Error::NameConflict(live.name_any()));
         }
-        let meta_matches = resource.meta().is_subset(live.meta());
-        if meta_matches && resource.spec().is_subset(live.spec()) {
-            return Ok(live);
-        }
 
-        let patched = self.patch(object, resource).await?;
-        if !meta_matches || patched.spec() != live.spec() {
-            log_change(resource, "updated");
+        let applied = self.patch(object, resource).await?;
+        match live {
+            None => log_change(resource, "created"),
+            Some(live) if live.resource_version() != applied.resource_version() => {
+                log_change(resource, "updated");
+            }
+            Some(_) => {}
         }
-        Ok(patched)
+        Ok(applied)
     }
 }
 
@@ -331,6 +331,10 @@ mod tests {
         }
     }
 
+    fn config_map_apply(name: &str) -> String {
+        format!("/api/v1/namespaces/shop/configmaps/{name}?&force=true&fieldManager=tor-operator")
+    }
+
     fn live(config_map: ConfigMap) -> Value {
         let mut live = json!(config_map.try_with_owner(&owner()).unwrap());
         live["metadata"]["labels"]["team"] = json!("shop");
@@ -401,31 +405,6 @@ mod tests {
             test.series("tor_operator.kubernetes.request.duration"),
             [
                 "error.type=403 tor_operator.kubernetes.verb=get tor_operator.object.kind=ConfigMap 1"
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn sync_changed_label_returns_it_logged_as_updated() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let api = api::<ConfigMap>(client);
-        let owner = owner();
-        let mut resource = config_map("web", "SocksPort 0");
-        resource.labels_mut().insert("team".into(), "web".into());
-        let stored = live(config_map("web", "SocksPort 0"));
-
-        // Act
-        let (actual, ()) = tokio::join!(logged(api.sync(&owner, vec![resource])), async {
-            api_server.list(CONFIG_MAPS_OWNED, &[&stored]).await;
-            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await;
-        });
-
-        // Assert
-        assert_eq!(
-            actual,
-            [
-                r#"INFO apply{tor_operator.object.kind=ConfigMap}: updated tor_operator.object.kind=ConfigMap tor_operator.object.name="web""#
             ]
         );
     }
@@ -512,7 +491,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sync_matching_resource_returns_it_without_patching() {
+    async fn sync_patch_without_a_new_resource_version_returns_nothing_logged() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let resources = vec![config_map("web", "SocksPort 0")];
+        let stored = live(config_map("web", "SocksPort 0"));
+
+        // Act
+        let (actual, _) = tokio::join!(logged(api.sync(&owner, resources)), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stored]).await;
+            api_server
+                .ok(Method::PATCH, CONFIG_MAP_APPLY, &stored)
+                .await
+        });
+
+        // Assert
+        assert_eq!(actual, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn sync_removed_label_returns_a_patch_without_it() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let api = api::<ConfigMap>(client);
@@ -521,36 +521,13 @@ mod tests {
         let live = live(config_map("web", "SocksPort 0"));
 
         // Act
-        let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
+        let (_, actual) = tokio::join!(api.sync(&owner, resources), async {
             api_server.list(CONFIG_MAPS_OWNED, &[&live]).await;
-            api_server.no_more_requests().await;
+            api_server.echo(Method::PATCH, CONFIG_MAP_APPLY).await
         });
 
         // Assert
-        assert_eq!(torrc(&actual.unwrap()[0]), "SocksPort 0");
-    }
-
-    #[tokio::test]
-    async fn sync_patch_without_a_change_returns_nothing_logged() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let api = api::<ConfigMap>(client);
-        let owner = owner();
-        let resources = vec![config_map("web", "SocksPort 9050")];
-        let stored = live(config_map("web", "SocksPort 0"));
-        let mut patched = stored.clone();
-        patched["metadata"]["resourceVersion"] = json!("8");
-
-        // Act
-        let (actual, _) = tokio::join!(logged(api.sync(&owner, resources)), async {
-            api_server.list(CONFIG_MAPS_OWNED, &[&stored]).await;
-            api_server
-                .ok(Method::PATCH, CONFIG_MAP_APPLY, &patched)
-                .await
-        });
-
-        // Assert
-        assert_eq!(actual, Vec::<String>::new());
+        assert_eq!(actual["metadata"]["labels"].get("team"), None);
     }
 
     #[tokio::test]
@@ -592,7 +569,12 @@ mod tests {
         // Act
         let (actual, ()) = tokio::join!(api.sync(&owner, resources), async {
             api_server.list(CONFIG_MAPS_OWNED, &[&tenth, &second]).await;
-            api_server.no_more_requests().await;
+            api_server
+                .concurrent(2, |requests| {
+                    requests.echo(Method::PATCH, &config_map_apply("web-10"));
+                    requests.echo(Method::PATCH, &config_map_apply("web-2"));
+                })
+                .await;
         });
 
         // Assert
@@ -621,6 +603,26 @@ mod tests {
             actual["preconditions"],
             json!({ "uid": "0e5d7c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6" })
         );
+    }
+
+    #[tokio::test]
+    async fn sync_unwanted_owned_resource_already_gone_returns_without_it() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let stale = live(config_map("stale", "SocksPort 0"));
+
+        // Act
+        let (actual, _) = tokio::join!(api.sync(&owner, vec![]), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
+            api_server
+                .not_found(Method::DELETE, STALE_CONFIG_MAP, "stale")
+                .await
+        });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Vec::<ConfigMap>::new());
     }
 
     #[tokio::test]

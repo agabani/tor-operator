@@ -16,15 +16,15 @@ use super::{
     state::{Applied, State},
 };
 use crate::{
-    Error, Result,
+    Result,
     controllers::{
-        onion_balance::{MAX_ONION_SERVICES, OnionBalance},
+        onion_balance::{MAX_ONION_SERVICES, OnionBalance, too_many_onion_services},
         onion_key::{OnionKey, onion_key_outcome},
         onion_service::OnionService,
     },
     kubernetes::{
         Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object, Problem,
-        ReadyEvent, log_read_failure, publish_event,
+        REQUEUE_APPLIED, Readiness, ReadyEvent, log_read_failure, publish_event,
     },
 };
 
@@ -33,52 +33,13 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
 
     let labels = object.try_labels()?;
 
-    let applied: Result<_, Failure> = async {
-        if object.onion_service_replicas() > i32::from(MAX_ONION_SERVICES) {
-            return Err(Failure::for_all(
-                "OnionServices",
-                Error::TooManyOnionServices("spec.onionService.replicas"),
-            ));
-        }
+    let spec = validate_spec(&object);
 
+    let applied: Result<_, Failure> = async {
         let onion_balance_onion_key =
             reconcile_onion_balance_onion_key(&ctx.api(namespace), &object).await?;
 
-        let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
-            reconcile_onion_service_onion_keys(&ctx.api(namespace), &object, &labels).await?;
-
-        let (onion_balance, onion_services) = if let Ok(onion_balance_onion_key) =
-            &onion_balance_onion_key
-            && let Ok(onion_service_onion_keys) = &onion_service_onion_keys
-        {
-            let onion_services = reconcile_onion_services(
-                &ctx.api(namespace),
-                &object,
-                &labels,
-                onion_balance_onion_key,
-            )
-            .await?;
-
-            // After the OnionServices that use them, which would otherwise miss them.
-            reconcile_deprecated_onion_service_onion_keys(
-                &ctx.api(namespace),
-                &object,
-                deprecated_onion_service_onion_keys,
-            )
-            .await?;
-
-            let onion_balance = reconcile_onion_balance(
-                &ctx.api(namespace),
-                &object,
-                &labels,
-                onion_service_onion_keys,
-            )
-            .await?;
-
-            reconcile_horizontal_pod_autoscaler(&ctx.api(namespace), &object, &labels).await?;
-
-            (onion_balance, onion_services)
-        } else {
+        if spec.is_err() {
             let onion_services = ctx
                 .api::<OnionService>(namespace)
                 .list(object.as_ref())
@@ -86,19 +47,73 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
                 .inspect_err(log_read_failure::<OnionService>)
                 .map_or(Vec::new(), |onion_services| onion_services.items);
 
-            (None, onion_services)
+            return Ok(Applied {
+                onion_balance: None,
+                onion_balance_onion_key,
+                onion_service_onion_keys: Ok(()),
+                onion_services,
+            });
+        }
+
+        reconcile_horizontal_pod_autoscaler(&ctx.api(namespace), &object, &labels).await?;
+
+        let (onion_service_onion_keys, deprecated_onion_service_onion_keys) =
+            reconcile_onion_service_onion_keys(&ctx.api(namespace), &object, &labels).await?;
+
+        let (onion_services, stale_onion_services) = reconcile_onion_services(
+            &ctx.api(namespace),
+            &object,
+            &labels,
+            onion_balance_onion_key.as_ref().ok(),
+        )
+        .await?;
+
+        let ready_onion_service_onion_keys: Vec<_> = onion_service_onion_keys
+            .iter()
+            .filter(|onion_key| onion_key.readiness() == Readiness::Ready)
+            .collect();
+
+        let onion_balance = if ready_onion_service_onion_keys.is_empty() {
+            ctx.api::<OnionBalance>(namespace)
+                .get_opt(object.onion_balance_name())
+                .await
+                .inspect_err(log_read_failure::<OnionBalance>)
+                .ok()
+                .flatten()
+        } else {
+            reconcile_onion_balance(
+                &ctx.api(namespace),
+                &object,
+                &labels,
+                &ready_onion_service_onion_keys,
+            )
+            .await?
         };
+
+        // Once the OnionBalance no longer lists them, and the OnionServices before their
+        // OnionKeys, which they would otherwise miss.
+        if !ready_onion_service_onion_keys.is_empty() {
+            reconcile_stale_onion_services(&ctx.api(namespace), &object, stale_onion_services)
+                .await?;
+
+            reconcile_deprecated_onion_service_onion_keys(
+                &ctx.api(namespace),
+                &object,
+                deprecated_onion_service_onion_keys,
+            )
+            .await?;
+        }
 
         Ok(Applied {
             onion_balance,
             onion_balance_onion_key,
-            onion_service_onion_keys,
+            onion_service_onion_keys: onion_service_onion_keys_outcome(&onion_service_onion_keys),
             onion_services,
         })
     }
     .await;
 
-    let state = State { applied };
+    let state = State { applied, spec };
 
     if state
         .applied
@@ -109,10 +124,19 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         reconcile_tor_ingress(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
-    let action = state.action();
     ctx.finish(object.as_ref(), state.applied)?;
 
-    Ok(action)
+    Ok(Action::requeue(REQUEUE_APPLIED))
+}
+
+/// Whether the spec asks for something the `OnionServices` can serve, which the schema checks
+/// for a `TorIngress` stored before it did.
+fn validate_spec(object: &TorIngress) -> Result<(), Problem> {
+    if object.onion_service_replicas() > i32::from(MAX_ONION_SERVICES) {
+        return Err(too_many_onion_services("spec.onionService.replicas"));
+    }
+
+    Ok(())
 }
 
 async fn reconcile_onion_balance_onion_key(
@@ -128,63 +152,6 @@ async fn reconcile_onion_balance_onion_key(
         object.onion_balance_onion_key_name(),
         onion_key,
     ))
-}
-
-async fn reconcile_onion_service_onion_keys(
-    api: &Api<OnionKey>,
-    object: &TorIngress,
-    labels: &Labels,
-) -> Result<(Result<Vec<OnionKey>, Problem>, Vec<OnionKey>), Failure> {
-    let failed = |error| Failure::for_all("OnionKeys", error);
-    let onion_keys = (0..object.onion_service_replicas())
-        .map(|instance| generate_onion_service_onion_key(object, labels, instance))
-        .collect();
-    let (onion_keys, deprecated) = api.update(object, onion_keys).await.map_err(failed)?;
-
-    Ok((
-        onion_service_onion_keys_outcome(&onion_keys).map(|()| onion_keys),
-        deprecated,
-    ))
-}
-
-async fn reconcile_deprecated_onion_service_onion_keys(
-    api: &Api<OnionKey>,
-    object: &TorIngress,
-    deprecated: Vec<OnionKey>,
-) -> Result<(), Failure> {
-    api.delete_many(object, deprecated)
-        .await
-        .map_err(|error| Failure::for_all("OnionKeys", error))
-}
-
-async fn reconcile_onion_services(
-    api: &Api<OnionService>,
-    object: &TorIngress,
-    labels: &Labels,
-    onion_balance_onion_key: &OnionKey,
-) -> Result<Vec<OnionService>, Failure> {
-    let failed = |error| Failure::for_all("OnionServices", error);
-    let onion_services = (0..object.onion_service_replicas())
-        .map(|instance| generate_onion_service(object, labels, onion_balance_onion_key, instance))
-        .collect::<Result<_>>()
-        .map_err(failed)?;
-    api.sync(object, onion_services).await.map_err(failed)
-}
-
-async fn reconcile_onion_balance(
-    api: &Api<OnionBalance>,
-    object: &TorIngress,
-    labels: &Labels,
-    onion_service_onion_keys: &[OnionKey],
-) -> Result<Option<OnionBalance>, Failure> {
-    let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
-    let onion_balance =
-        generate_onion_balance(object, labels, onion_service_onion_keys).map_err(failed)?;
-    let mut onion_balances = api
-        .sync(object, vec![onion_balance])
-        .await
-        .map_err(failed)?;
-    Ok(onion_balances.pop())
 }
 
 async fn reconcile_horizontal_pod_autoscaler(
@@ -204,6 +171,90 @@ async fn reconcile_horizontal_pod_autoscaler(
         .await
         .map_err(failed)?;
     Ok(())
+}
+
+/// Applies an `OnionKey` for each `OnionService`, and returns them and the ones no longer needed.
+async fn reconcile_onion_service_onion_keys(
+    api: &Api<OnionKey>,
+    object: &TorIngress,
+    labels: &Labels,
+) -> Result<(Vec<OnionKey>, Vec<OnionKey>), Failure> {
+    let onion_keys = (0..object.onion_service_replicas())
+        .map(|instance| generate_onion_service_onion_key(object, labels, instance))
+        .collect();
+    api.update(object, onion_keys)
+        .await
+        .map_err(|error| Failure::for_all("OnionKeys", error))
+}
+
+/// Applies the `OnionServices` once the `OnionBalance`'s `OnionKey` is ready, which they publish
+/// under, and returns those there are and those no longer needed. Until then, those there are
+/// keep serving as they are.
+async fn reconcile_onion_services(
+    api: &Api<OnionService>,
+    object: &TorIngress,
+    labels: &Labels,
+    onion_balance_onion_key: Option<&OnionKey>,
+) -> Result<(Vec<OnionService>, Vec<OnionService>), Failure> {
+    let failed = |error| Failure::for_all("OnionServices", error);
+    let onion_services = match onion_balance_onion_key {
+        Some(onion_balance_onion_key) => (0..object.onion_service_replicas())
+            .map(|instance| {
+                generate_onion_service(object, labels, onion_balance_onion_key, instance)
+            })
+            .collect::<Result<_>>()
+            .map_err(failed)?,
+        None => Vec::new(),
+    };
+    let (applied, others) = api.update(object, onion_services).await.map_err(failed)?;
+
+    let names: Vec<_> = (0..object.onion_service_replicas())
+        .map(|instance| object.onion_service_name(instance))
+        .collect();
+    let (kept, stale) = others.into_iter().partition(|onion_service| {
+        names
+            .iter()
+            .any(|name| Some(name.as_str()) == onion_service.metadata.name.as_deref())
+    });
+
+    Ok((applied.into_iter().chain(kept).collect(), stale))
+}
+
+/// Applies the `OnionBalance` with the `OnionServices` of `onion_service_onion_keys`.
+async fn reconcile_onion_balance(
+    api: &Api<OnionBalance>,
+    object: &TorIngress,
+    labels: &Labels,
+    onion_service_onion_keys: &[&OnionKey],
+) -> Result<Option<OnionBalance>, Failure> {
+    let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
+    let onion_balance =
+        generate_onion_balance(object, labels, onion_service_onion_keys).map_err(failed)?;
+    let mut onion_balances = api
+        .sync(object, vec![onion_balance])
+        .await
+        .map_err(failed)?;
+    Ok(onion_balances.pop())
+}
+
+async fn reconcile_stale_onion_services(
+    api: &Api<OnionService>,
+    object: &TorIngress,
+    stale: Vec<OnionService>,
+) -> Result<(), Failure> {
+    api.delete_many(object, stale)
+        .await
+        .map_err(|error| Failure::for_all("OnionServices", error))
+}
+
+async fn reconcile_deprecated_onion_service_onion_keys(
+    api: &Api<OnionKey>,
+    object: &TorIngress,
+    deprecated: Vec<OnionKey>,
+) -> Result<(), Failure> {
+    api.delete_many(object, deprecated)
+        .await
+        .map_err(|error| Failure::for_all("OnionKeys", error))
 }
 
 async fn reconcile_tor_ingress(
@@ -266,14 +317,18 @@ mod tests {
     use super::*;
     use crate::{
         controllers::tor_ingress::crd::{
-            TorIngressSpec, TorIngressSpecOnionBalance, TorIngressSpecOnionBalanceOnionKey,
-            TorIngressSpecOnionService, TorIngressSpecOnionServicePort,
+            TorIngressSpec, TorIngressSpecHorizontalPodAutoscaler, TorIngressSpecOnionBalance,
+            TorIngressSpecOnionBalanceOnionKey, TorIngressSpecOnionService,
+            TorIngressSpecOnionServicePort,
         },
         kubernetes::{ApiServer, ready_condition},
         telemetry::TestMetrics,
     };
 
     const EVENTS: &str = "/apis/events.k8s.io/v1/namespaces/shop/events?";
+    const HORIZONTAL_POD_AUTOSCALER: &str =
+        "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers/shop";
+    const HORIZONTAL_POD_AUTOSCALER_APPLY: &str = "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers/shop?&force=true&fieldManager=tor-operator";
     const HORIZONTAL_POD_AUTOSCALERS_OWNED: &str = "/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers?&labelSelector=tor.agabani.co.uk%2Fowned-by%3D5d8e2f4a-1b7c-4e9d-8a3f-6c5b4a3d2e1f";
     const ONION_BALANCE: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionbalances/shop";
     const ONION_BALANCE_APPLY: &str = "/apis/tor.agabani.co.uk/v1/namespaces/shop/onionbalances/shop?&force=true&fieldManager=tor-operator";
@@ -340,6 +395,7 @@ mod tests {
                 &onion_balance_onion_key(),
             )
             .await;
+        api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
         api_server.list(ONION_KEYS_OWNED, &[]).await;
         api_server
             .concurrent(count, |requests| {
@@ -395,7 +451,6 @@ mod tests {
                 ready_status(json!({ "hostname": "balance.onion", "onionServices": replicas })),
             )
             .await;
-        api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
         Children {
             onion_balance,
             onion_keys: with_uids(onion_keys),
@@ -552,6 +607,7 @@ mod tests {
                         &onion_balance_onion_key(),
                     )
                     .await;
+                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
                 api_server.list(ONION_KEYS_OWNED, &[]).await;
                 api_server
                     .concurrent(2, |requests| {
@@ -685,6 +741,7 @@ mod tests {
                         &onion_balance_onion_key(),
                     )
                     .await;
+                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
                 api_server.list(ONION_KEYS_OWNED, &[]).await;
                 api_server
                     .error(
@@ -746,6 +803,7 @@ mod tests {
                         &onion_balance_onion_key(),
                     )
                     .await;
+                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
                 api_server
                     .list(
                         ONION_KEYS_OWNED,
@@ -753,9 +811,32 @@ mod tests {
                     )
                     .await;
                 api_server
+                    .ok(
+                        Method::PATCH,
+                        &apply(ONION_KEYS, 0),
+                        &children.onion_keys[0],
+                    )
+                    .await;
+                api_server
                     .list(
                         ONION_SERVICES_OWNED,
                         &children.onion_services.iter().collect::<Vec<_>>(),
+                    )
+                    .await;
+                api_server
+                    .ok(
+                        Method::PATCH,
+                        &apply(ONION_SERVICES, 0),
+                        &children.onion_services[0],
+                    )
+                    .await;
+                api_server
+                    .list(ONION_BALANCES_OWNED, &[&children.onion_balance])
+                    .await;
+                let onion_balance = api_server
+                    .echo_with_status(
+                        ONION_BALANCE_APPLY,
+                        ready_status(json!({ "hostname": "balance.onion", "onionServices": 1 })),
                     )
                     .await;
                 api_server
@@ -772,16 +853,6 @@ mod tests {
                         &children.onion_keys[1],
                     )
                     .await;
-                api_server
-                    .list(ONION_BALANCES_OWNED, &[&children.onion_balance])
-                    .await;
-                let onion_balance = api_server
-                    .echo_with_status(
-                        ONION_BALANCE_APPLY,
-                        ready_status(json!({ "hostname": "balance.onion", "onionServices": 1 })),
-                    )
-                    .await;
-                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
                 let status = api_server
                     .patch_status(TOR_INGRESS_STATUS, object.as_ref())
                     .await;
@@ -832,6 +903,7 @@ mod tests {
                     &onion_balance_onion_key(),
                 )
                 .await;
+            api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
             api_server
                 .list(
                     ONION_KEYS_OWNED,
@@ -839,10 +911,23 @@ mod tests {
                 )
                 .await;
             api_server
+                .ok(Method::PATCH, &apply(ONION_KEYS, 0), &pending_onion_key)
+                .await;
+            api_server
                 .list(
                     ONION_SERVICES_OWNED,
                     &children.onion_services.iter().collect::<Vec<_>>(),
                 )
+                .await;
+            api_server
+                .ok(
+                    Method::PATCH,
+                    &apply(ONION_SERVICES, 0),
+                    &children.onion_services[0],
+                )
+                .await;
+            api_server
+                .ok(Method::GET, ONION_BALANCE, &children.onion_balance)
                 .await;
             let status = api_server
                 .patch_status(TOR_INGRESS_STATUS, object.as_ref())
@@ -852,16 +937,10 @@ mod tests {
         });
 
         // Assert
-        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(
             ready_condition(&status),
-            (&json!("Unknown"), &json!("OnionServicesPending"))
-        );
-        assert!(
-            status["status"]["conditions"][0]["message"]
-                .as_str()
-                .unwrap()
-                .ends_with("2 OnionServices are still serving the previous configuration.")
+            (&json!("Unknown"), &json!("OnionKeyPending"))
         );
     }
 
@@ -873,7 +952,15 @@ mod tests {
         let object = tor_ingress(11);
 
         // Act
-        let (_, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+        let (actual, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .ok(
+                    Method::GET,
+                    ONION_BALANCE_ONION_KEY,
+                    &onion_balance_onion_key(),
+                )
+                .await;
+            api_server.list(ONION_SERVICES_OWNED, &[]).await;
             let status = api_server
                 .patch_status(TOR_INGRESS_STATUS, object.as_ref())
                 .await;
@@ -883,20 +970,15 @@ mod tests {
         });
 
         // Assert
-        let actual = &status["status"]["conditions"][0];
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(
-            (&actual["reason"], &actual["message"]),
-            (
-                &json!("TooManyOnionServices"),
-                &json!(
-                    "Failed to reconcile OnionServices: spec.onionService.replicas asks for more than 10 OnionServices, and tor clients reject an address with more."
-                )
-            )
+            ready_condition(&status),
+            (&json!("False"), &json!("TooManyOnionServices"))
         );
     }
 
     #[tokio::test]
-    async fn reconciler_unchanged_children_returns_ready_without_writing() {
+    async fn reconciler_unchanged_children_returns_ready_without_writing_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let ctx = context(client);
@@ -916,11 +998,19 @@ mod tests {
                     &onion_balance_onion_key(),
                 )
                 .await;
+            api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
             api_server
                 .list(
                     ONION_KEYS_OWNED,
                     &children.onion_keys.iter().collect::<Vec<_>>(),
                 )
+                .await;
+            api_server
+                .concurrent(2, |requests| {
+                    for (instance, onion_key) in (0..).zip(&children.onion_keys) {
+                        requests.ok(Method::PATCH, &apply(ONION_KEYS, instance), onion_key);
+                    }
+                })
                 .await;
             api_server
                 .list(
@@ -929,14 +1019,82 @@ mod tests {
                 )
                 .await;
             api_server
+                .concurrent(2, |requests| {
+                    for (instance, onion_service) in (0..).zip(&children.onion_services) {
+                        requests.ok(
+                            Method::PATCH,
+                            &apply(ONION_SERVICES, instance),
+                            onion_service,
+                        );
+                    }
+                })
+                .await;
+            api_server
                 .list(ONION_BALANCES_OWNED, &[&children.onion_balance])
                 .await;
-            api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+            api_server
+                .ok(Method::PATCH, ONION_BALANCE_APPLY, &children.onion_balance)
+                .await;
             api_server.no_more_requests().await;
         });
 
         // Assert
         assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
+    }
+
+    #[tokio::test]
+    async fn reconciler_without_onion_balance_onion_key_returns_after_applying_the_horizontal_pod_autoscaler()
+     {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = tor_ingress(1);
+        Arc::make_mut(&mut object).spec.horizontal_pod_autoscaler =
+            Some(TorIngressSpecHorizontalPodAutoscaler {
+                max_replicas: 3,
+                ..Default::default()
+            });
+
+        // Act
+        let (actual, horizontal_pod_autoscaler) =
+            tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+                api_server
+                    .error(Method::GET, ONION_BALANCE_ONION_KEY, StatusCode::NOT_FOUND)
+                    .await;
+                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+                api_server
+                    .error(
+                        Method::GET,
+                        HORIZONTAL_POD_AUTOSCALER,
+                        StatusCode::NOT_FOUND,
+                    )
+                    .await;
+                let horizontal_pod_autoscaler = api_server
+                    .echo(Method::PATCH, HORIZONTAL_POD_AUTOSCALER_APPLY)
+                    .await;
+                api_server.list(ONION_KEYS_OWNED, &[]).await;
+                api_server
+                    .error(
+                        Method::GET,
+                        &instance_uri(ONION_KEYS, 0),
+                        StatusCode::NOT_FOUND,
+                    )
+                    .await;
+                api_server.echo(Method::PATCH, &apply(ONION_KEYS, 0)).await;
+                api_server.list(ONION_SERVICES_OWNED, &[]).await;
+                api_server
+                    .error(Method::GET, ONION_BALANCE, StatusCode::NOT_FOUND)
+                    .await;
+                api_server
+                    .patch_status(TOR_INGRESS_STATUS, object.as_ref())
+                    .await;
+                api_server.echo(Method::POST, EVENTS).await;
+                horizontal_pod_autoscaler
+            });
+
+        // Assert
+        actual.unwrap();
+        assert_eq!(horizontal_pod_autoscaler["spec"]["maxReplicas"], 3);
     }
 
     #[tokio::test]
@@ -952,6 +1110,7 @@ mod tests {
                 api_server
                     .error(Method::GET, ONION_BALANCE_ONION_KEY, StatusCode::NOT_FOUND)
                     .await;
+                api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
                 api_server.list(ONION_KEYS_OWNED, &[]).await;
                 api_server
                     .error(
@@ -962,6 +1121,9 @@ mod tests {
                     .await;
                 api_server.echo(Method::PATCH, &apply(ONION_KEYS, 0)).await;
                 api_server.list(ONION_SERVICES_OWNED, &[]).await;
+                api_server
+                    .error(Method::GET, ONION_BALANCE, StatusCode::NOT_FOUND)
+                    .await;
                 let status = api_server
                     .patch_status(TOR_INGRESS_STATUS, object.as_ref())
                     .await;
@@ -971,7 +1133,7 @@ mod tests {
             });
 
         // Assert
-        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(
             ready_condition(&status),
             (&json!("False"), &json!("OnionKeyNotFound"))

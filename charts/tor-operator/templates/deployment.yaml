@@ -7,7 +7,8 @@ metadata:
 spec:
   replicas: 1
   # Stops the old operator before starting the new one, as two could undo each other's changes.
-  # `Recreate` would too, but Helm 4 can't change an installed release to it.
+  # Kubernetes starts the new one while the old one stops, which takes it about a second.
+  # `Recreate` would wait, but Helm 4 can't change an installed release to it.
   strategy:
     rollingUpdate:
       maxSurge: 0
@@ -87,10 +88,13 @@ spec:
             httpGet:
               path: /livez
               port: http
+            # A busy operator can take more than a second to answer.
+            timeoutSeconds: 5
           readinessProbe:
             httpGet:
               path: /readyz
               port: http
+            timeoutSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       {{- with .Values.nodeSelector }}

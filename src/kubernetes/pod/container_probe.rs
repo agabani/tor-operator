@@ -1,18 +1,28 @@
 use k8s_openapi::api::core::v1::{ExecAction, Probe};
 
 use super::layout::TOR_OPERATOR_BINARY;
+use crate::commands::internal::{onionbalance_check, tor_check::TorCheckArgsCondition};
+
+/// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
+pub(crate) fn onionbalance_container_liveness_probe(value: Option<Probe>) -> Probe {
+    exec_probe(value, onionbalance_check::container_args(), 3)
+}
 
 /// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
 pub(crate) fn tor_container_liveness_probe(value: Option<Probe>) -> Probe {
-    tor_check_probe(value, "responsive", 6)
+    exec_probe(value, tor_check_args(TorCheckArgsCondition::Responsive), 6)
 }
 
-/// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
-pub(crate) fn tor_container_readiness_probe(value: Option<Probe>) -> Probe {
-    tor_check_probe(value, "bootstrapped", 3)
+/// Fills in what the customer's probe leaves unset, checking `condition`: a probe with its own
+/// handler is kept as it is.
+pub(crate) fn tor_container_readiness_probe(
+    value: Option<Probe>,
+    condition: TorCheckArgsCondition,
+) -> Probe {
+    exec_probe(value, tor_check_args(condition), 3)
 }
 
-fn tor_check_probe(value: Option<Probe>, condition: &str, failure_threshold: i32) -> Probe {
+fn exec_probe(value: Option<Probe>, args: Vec<String>, failure_threshold: i32) -> Probe {
     let mut value = value.unwrap_or_default();
 
     if value.exec.is_some()
@@ -24,13 +34,11 @@ fn tor_check_probe(value: Option<Probe>, condition: &str, failure_threshold: i32
     }
 
     value.exec = Some(ExecAction {
-        command: Some(vec![
-            TOR_OPERATOR_BINARY.to_string(),
-            "internal".to_string(),
-            "tor".to_string(),
-            "check".to_string(),
-            condition.to_string(),
-        ]),
+        command: Some(
+            std::iter::once(TOR_OPERATOR_BINARY.to_string())
+                .chain(args)
+                .collect(),
+        ),
     });
 
     value.failure_threshold.get_or_insert(failure_threshold);
@@ -39,6 +47,15 @@ fn tor_check_probe(value: Option<Probe>, condition: &str, failure_threshold: i32
     value.timeout_seconds.get_or_insert(5);
 
     value
+}
+
+fn tor_check_args(condition: TorCheckArgsCondition) -> Vec<String> {
+    vec![
+        "internal".into(),
+        "tor".into(),
+        "check".into(),
+        condition.into(),
+    ]
 }
 
 #[cfg(test)]
@@ -53,7 +70,10 @@ mod tests {
     use k8s_openapi::api::core::v1::{ExecAction, Probe, TCPSocketAction};
     use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 
-    use super::{tor_container_liveness_probe, tor_container_readiness_probe};
+    use super::{
+        onionbalance_container_liveness_probe, tor_container_liveness_probe,
+        tor_container_readiness_probe,
+    };
 
     fn tor_check(condition: &str) -> ExecAction {
         ExecAction {
@@ -76,6 +96,34 @@ mod tests {
             panic!("not tor check");
         };
         args
+    }
+
+    #[test]
+    fn onionbalance_container_liveness_probe_none_returns_onionbalance_check() {
+        // Act
+        let actual = onionbalance_container_liveness_probe(None);
+
+        // Assert
+        assert_eq!(
+            Probe {
+                exec: Some(ExecAction {
+                    command: Some(vec![
+                        "/opt/tor-operator/tor-operator".to_string(),
+                        "internal".to_string(),
+                        "onionbalance".to_string(),
+                        "check".to_string(),
+                        "--status-socket".to_string(),
+                        "/run/onionbalance/status".to_string(),
+                    ]),
+                }),
+                failure_threshold: Some(3),
+                period_seconds: Some(10),
+                success_threshold: Some(1),
+                timeout_seconds: Some(5),
+                ..Default::default()
+            },
+            actual
+        );
     }
 
     #[test]
@@ -176,7 +224,10 @@ mod tests {
         };
 
         // Act
-        let actual = tor_container_readiness_probe(Some(value.clone()));
+        let actual = tor_container_readiness_probe(
+            Some(value.clone()),
+            TorCheckArgsCondition::CircuitEstablished,
+        );
 
         // Assert
         assert_eq!(
@@ -189,12 +240,13 @@ mod tests {
     }
 
     #[test]
-    fn tor_container_readiness_probe_none_returns_parsed_bootstrapped_check() {
+    fn tor_container_readiness_probe_none_returns_parsed_circuit_established_check() {
         // Arrange
-        let command = tor_container_readiness_probe(None)
-            .exec
-            .and_then(|f| f.command)
-            .unwrap();
+        let command =
+            tor_container_readiness_probe(None, TorCheckArgsCondition::CircuitEstablished)
+                .exec
+                .and_then(|f| f.command)
+                .unwrap();
 
         // Act
         let actual = parse_tor_check(command);
@@ -203,21 +255,21 @@ mod tests {
         assert_eq!(
             actual,
             TorCheckArgs {
-                condition: TorCheckArgsCondition::Bootstrapped,
+                condition: TorCheckArgsCondition::CircuitEstablished,
                 tor_control_port: TorCheckArgsTorControlPort::Unix(CONTROL_SOCKET.into()),
             }
         );
     }
 
     #[test]
-    fn tor_container_readiness_probe_none_returns_tor_check_bootstrapped() {
+    fn tor_container_readiness_probe_none_returns_tor_check_circuit_established() {
         // Act
-        let actual = tor_container_readiness_probe(None);
+        let actual = tor_container_readiness_probe(None, TorCheckArgsCondition::CircuitEstablished);
 
         // Assert
         assert_eq!(
             Probe {
-                exec: Some(tor_check("bootstrapped")),
+                exec: Some(tor_check("circuit-established")),
                 failure_threshold: Some(3),
                 period_seconds: Some(10),
                 success_threshold: Some(1),

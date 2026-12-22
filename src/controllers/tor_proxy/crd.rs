@@ -334,13 +334,7 @@ impl TorProxy {
     }
 }
 
-impl KubernetesResource for TorProxy {
-    type Spec = TorProxySpec;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for TorProxy {}
 
 impl Object for TorProxy {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str = "tor-proxy";

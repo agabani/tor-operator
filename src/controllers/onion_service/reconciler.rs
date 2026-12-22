@@ -18,14 +18,15 @@ use super::{
     generate::{generate_deployment, generate_ob_config, generate_secret, generate_torrc},
 };
 use crate::{
-    Error, Result,
+    Result,
     controllers::{
         onion_key::{OnionKey, onion_key_outcome},
         state::{Applied, State},
     },
     kubernetes::{
         Api, ConditionsExt, ConfigHash, Context, Failure, KubernetesResource, Labels, Object,
-        Problem, ReadyEvent, SelectorLabels, log_read_failure, publish_event,
+        Problem, REQUEUE_APPLIED, ReadyEvent, Reason, SelectorLabels, log_read_failure,
+        publish_event,
     },
 };
 
@@ -41,19 +42,13 @@ pub(super) async fn reconciler(
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
 
-    let applied: Result<_, Failure> = async {
-        if let Some(onion_balance) = &object.spec.onion_balance
-            && !onion_balance.onion_key.hostname.is_valid()
-        {
-            return Err(Failure::for_all(
-                "Deployment",
-                Error::HostnameMalformed("spec.onionBalance.onionKey.hostname".into()),
-            ));
-        }
+    let spec = validate_spec(&object);
 
+    let applied: Result<_, Failure> = async {
         let onion_key = reconcile_onion_key(&ctx.api(namespace), &object).await?;
 
-        let deployment = if let Ok(onion_key) = &onion_key
+        let deployment = if spec.is_ok()
+            && let Ok(onion_key) = &onion_key
             && let Some(key_id) = onion_key.key_id()
             && let Ok(torrc) = &torrc
         {
@@ -94,6 +89,7 @@ pub(super) async fn reconciler(
 
     let state = State {
         applied,
+        spec,
         torrc: torrc.map(|_| ()),
     };
 
@@ -106,10 +102,23 @@ pub(super) async fn reconciler(
         reconcile_onion_service(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
-    let action = state.action();
     ctx.finish(object.as_ref(), state.applied)?;
 
-    Ok(action)
+    Ok(Action::requeue(REQUEUE_APPLIED))
+}
+
+/// Whether the spec holds what the schema checks, for an `OnionService` stored before it did.
+fn validate_spec(object: &OnionService) -> Result<(), Problem> {
+    if let Some(onion_balance) = &object.spec.onion_balance
+        && !onion_balance.onion_key.hostname.is_valid()
+    {
+        return Err(Problem::new(
+            Reason::HostnameMalformed,
+            "spec.onionBalance.onionKey.hostname is not an onion address.",
+        ));
+    }
+
+    Ok(())
 }
 
 async fn reconcile_onion_key(
@@ -416,6 +425,10 @@ mod tests {
 
         // Act
         let (_, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
+            api_server
+                .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+                .await;
             let status = api_server
                 .patch_status(ONION_SERVICE_STATUS, object.as_ref())
                 .await;
@@ -430,9 +443,7 @@ mod tests {
             (&actual["reason"], &actual["message"]),
             (
                 &json!("HostnameMalformed"),
-                &json!(
-                    "Failed to reconcile Deployment: spec.onionBalance.onionKey.hostname is not an onion address."
-                )
+                &json!("spec.onionBalance.onionKey.hostname is not an onion address.")
             )
         );
     }
@@ -550,7 +561,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconciler_unchanged_children_returns_ready_without_writing() {
+    async fn reconciler_unchanged_children_returns_ready_without_writing_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let ctx = context(client);
@@ -575,7 +586,13 @@ mod tests {
             api_server.ok(Method::GET, ONION_KEY, &onion_key()).await;
             api_server.list(SECRETS_OWNED, &[&children.secret]).await;
             api_server
+                .ok(Method::PATCH, SECRET_APPLY, &children.secret)
+                .await;
+            api_server
                 .list(DEPLOYMENTS_OWNED, &[&children.deployment])
+                .await;
+            api_server
+                .ok(Method::PATCH, DEPLOYMENT_APPLY, &children.deployment)
                 .await;
             api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.no_more_requests().await;
@@ -610,7 +627,7 @@ mod tests {
             });
 
         // Assert
-        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(
             ready_condition(&status),
             (&json!("False"), &json!("OnionKeyNotFound"))

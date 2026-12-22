@@ -16,8 +16,8 @@ use super::{
 use crate::{
     Result,
     kubernetes::{
-        Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object, ReadyEvent,
-        publish_event,
+        Api, ConditionsExt, Context, Failure, KubernetesResource, Labels, Object, REQUEUE_APPLIED,
+        ReadyEvent, publish_event,
     },
 };
 
@@ -39,10 +39,9 @@ pub(super) async fn reconciler(object: Arc<OnionKey>, ctx: Arc<Context>) -> Resu
         reconcile_onion_key(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
-    let action = state.action();
     ctx.finish(object.as_ref(), state.key)?;
 
-    Ok(action)
+    Ok(Action::requeue(REQUEUE_APPLIED))
 }
 
 async fn reconcile_secret(
@@ -159,7 +158,7 @@ mod tests {
     }
 
     fn valid_secret(object: &OnionKey) -> Value {
-        serde_json::to_value(Secret {
+        let secret = Secret {
             data: Some(BTreeMap::from([
                 ("hostname".into(), fixture("hostname")),
                 (
@@ -178,8 +177,8 @@ mod tests {
                 ..Default::default()
             },
             ..Default::default()
-        })
-        .unwrap()
+        };
+        serde_json::to_value(secret.try_with_owner(object).unwrap()).unwrap()
     }
 
     #[tokio::test]
@@ -238,7 +237,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconciler_auto_generate_valid_secret_returns_ready_without_changing_it() {
+    async fn reconciler_auto_generate_valid_secret_returns_ready_with_the_same_key() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let ctx = context(client);
@@ -249,6 +248,8 @@ mod tests {
         let (actual, (status, ready_event)) =
             tokio::join!(reconciler(Arc::clone(&object), ctx), async {
                 api_server.ok(Method::GET, SECRET, &secret).await;
+                api_server.list(SECRETS_OWNED, &[&secret]).await;
+                api_server.ok(Method::PATCH, SECRET_APPLY, &secret).await;
                 let status = api_server
                     .patch_status(ONION_KEY_STATUS, object.as_ref())
                     .await;
@@ -324,7 +325,7 @@ mod tests {
             });
 
         // Assert
-        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_secs(5)));
+        assert_eq!(actual.unwrap(), Action::requeue(Duration::from_hours(1)));
         assert_eq!(
             ready_condition(&status),
             (&json!("False"), &json!("SecretNotFound"))

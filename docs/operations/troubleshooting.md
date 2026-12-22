@@ -89,17 +89,17 @@ If tor's log says `Unparseable address in hidden service port configuration`, th
 
 A TorIngress reports the state of the OnionBalance, OnionServices and OnionKeys it creates. Fix them through the TorIngress: `spec.onionBalance` and `spec.onionService` configure them.
 
-| Reason                                                                       | Outcome     | What to do                                                                                                        |
-| ---------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `OnionKeyPending`, `OnionKeyNotFound`, `OnionKeyNotReady`, `OnionKeyStalled` | As above    | The OnionKey named in `spec.onionBalance.onionKey.name`, as [above](#onionservice-and-onionbalance-the-onionkey). |
-| `OnionBalancePending`                                                        | Progressing | Nothing: the OnionBalance is being created or updated.                                                            |
-| `OnionBalanceNotReady`                                                       | Blocked     | Fix the OnionBalance through `spec.onionBalance`. The message includes the OnionBalance's own.                    |
-| `OnionBalanceStalled`                                                        | Stalled     | Fix the OnionBalance through `spec.onionBalance`. The message includes the OnionBalance's own.                    |
-| `OnionServicesPending`                                                       | Progressing | Nothing: an OnionService, or the OnionKey generated for it, is being created or updated.                          |
-| `WaitingForReplicas`                                                         | Progressing | Nothing: some OnionServices are ready but not all. If it persists, the message names those that are not.          |
-| `OnionServicesNotReady`                                                      | Blocked     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.        |
-| `OnionServicesStalled`                                                       | Stalled     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.        |
-| `TooManyOnionServices`                                                       | Stalled     | Lower `spec.onionService.replicas` to 10 or less.                                                                 |
+| Reason                                                                       | Outcome     | What to do                                                                                                                                                                    |
+| ---------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OnionKeyPending`, `OnionKeyNotFound`, `OnionKeyNotReady`, `OnionKeyStalled` | As above    | The OnionKey named in `spec.onionBalance.onionKey.name`, or one generated for an OnionService; the message names it. As [above](#onionservice-and-onionbalance-the-onionkey). |
+| `OnionBalancePending`                                                        | Progressing | Nothing: the OnionBalance is being created or updated.                                                                                                                        |
+| `OnionBalanceNotReady`                                                       | Blocked     | Fix the OnionBalance through `spec.onionBalance`. The message includes the OnionBalance's own.                                                                                |
+| `OnionBalanceStalled`                                                        | Stalled     | Fix the OnionBalance through `spec.onionBalance`. The message includes the OnionBalance's own.                                                                                |
+| `OnionServicesPending`                                                       | Progressing | Nothing: an OnionService is being created or updated.                                                                                                                         |
+| `WaitingForReplicas`                                                         | Progressing | Nothing: some OnionServices are ready but not all. If it persists, the message names those that are not.                                                                      |
+| `OnionServicesNotReady`                                                      | Blocked     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.                                                                    |
+| `OnionServicesStalled`                                                       | Stalled     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.                                                                    |
+| `TooManyOnionServices`                                                       | Stalled     | Lower `spec.onionService.replicas` to 10 or less.                                                                                                                             |
 
 The OnionKeys a TorIngress generates for its OnionServices repair themselves, so a problem with one is usually a rejected Secret write, `ApplyRejected`.
 

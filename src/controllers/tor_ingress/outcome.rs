@@ -49,9 +49,9 @@ pub(super) fn onion_service_onion_keys_outcome<'a>(
         }
 
         let reason = if stalled.is_empty() {
-            Reason::OnionServicesNotReady
+            Reason::OnionKeyNotReady
         } else {
-            Reason::OnionServicesStalled
+            Reason::OnionKeyStalled
         };
 
         return Err(Problem::new(reason, sentences.join(" ")));
@@ -75,7 +75,7 @@ pub(super) fn onion_service_onion_keys_outcome<'a>(
         }
 
         return Err(Problem::new(
-            Reason::OnionServicesPending,
+            Reason::OnionKeyPending,
             format!("Waiting for {kind} {names} to be generated."),
         ));
     }
@@ -139,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn onion_service_onion_keys_outcome_any_not_ready_returns_onion_services_not_ready() {
+    fn onion_service_onion_keys_outcome_any_not_ready_returns_onion_key_not_ready() {
         // Arrange
         let onion_keys = vec![
             onion_key(
@@ -170,14 +170,14 @@ mod tests {
         assert_eq!(
             actual,
             Err(Problem::new(
-                Reason::OnionServicesNotReady,
+                Reason::OnionKeyNotReady,
                 "OnionKey \"shop-1\" is not ready: Secret \"shop-1\" was not found."
             ))
         );
     }
 
     #[test]
-    fn onion_service_onion_keys_outcome_any_stalled_returns_onion_services_stalled() {
+    fn onion_service_onion_keys_outcome_any_stalled_returns_onion_key_stalled() {
         // Arrange
         let onion_keys = vec![
             onion_key(
@@ -215,7 +215,7 @@ mod tests {
         assert_eq!(
             actual,
             Err(Problem::new(
-                Reason::OnionServicesStalled,
+                Reason::OnionKeyStalled,
                 "OnionKey \"shop-1\" is stalled: Failed to reconcile Secret \"shop-1\": secrets \"shop-1\" is forbidden. OnionKey \"shop-0\" is not ready: Secret \"shop-0\" was not found."
             ))
         );
@@ -270,7 +270,7 @@ mod tests {
         assert_eq!(
             actual,
             Err(Problem::new(
-                Reason::OnionServicesNotReady,
+                Reason::OnionKeyNotReady,
                 "OnionKey \"shop-0\" is not ready: Secret \"shop-0\" was not found. OnionKey \"shop-1\" is not ready: Secret \"shop-1\" was not found. OnionKey \"shop-2\" is not ready: Secret \"shop-2\" was not found. and 1 more."
             ))
         );
@@ -293,15 +293,14 @@ mod tests {
         assert_eq!(
             actual,
             Err(Problem::new(
-                Reason::OnionServicesPending,
+                Reason::OnionKeyPending,
                 "Waiting for OnionKeys \"shop-0\", \"shop-1\", \"shop-2\" and 1 more to be generated."
             ))
         );
     }
 
     #[test]
-    fn onion_service_onion_keys_outcome_one_pending_returns_onion_services_pending_in_the_singular()
-    {
+    fn onion_service_onion_keys_outcome_one_pending_returns_onion_key_pending_in_the_singular() {
         // Arrange
         let onion_keys = vec![
             onion_key(
@@ -323,7 +322,7 @@ mod tests {
         assert_eq!(
             actual,
             Err(Problem::new(
-                Reason::OnionServicesPending,
+                Reason::OnionKeyPending,
                 "Waiting for OnionKey \"shop-1\" to be generated."
             ))
         );

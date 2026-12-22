@@ -34,24 +34,22 @@ mod tests {
     };
 
     #[tokio::test]
-    async fn run_bootstrapping_then_bootstrapped_returns_success() {
+    async fn run_not_enough_dir_info_then_enough_returns_success() {
         // Arrange
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let args = TorCheckArgs {
-            condition: TorCheckArgsCondition::Bootstrapped,
+            condition: TorCheckArgsCondition::EnoughDirInfo,
             tor_control_port: TorCheckArgsTorControlPort::Tcp(
                 listener.local_addr().unwrap().to_string(),
             ),
         };
         let tor = tokio::spawn(async move {
-            for progress in [50, 100] {
+            for enough in [0, 1] {
                 let (mut stream, _) = listener.accept().await.unwrap();
                 stream
                     .write_all(
-                        format!(
-                            "{AUTHENTICATED}250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS={progress} TAG=a_tag SUMMARY=\"A summary\"\r\n250 OK\r\n"
-                        )
-                        .as_bytes(),
+                        format!("{AUTHENTICATED}250-status/enough-dir-info={enough}\r\n250 OK\r\n")
+                            .as_bytes(),
                     )
                     .await
                     .unwrap();

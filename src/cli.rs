@@ -6,9 +6,9 @@ use crate::{
         crd_generate::CrdGenerateArgs,
         internal::{
             binary_copy::BinaryCopyArgs, http_wait::HttpWaitArgs,
-            markdown_generate::MarkdownGenerateArgs, onionbalance_run::OnionbalanceRunArgs,
-            resource_wait::ResourceWaitArgs, tor_check::TorCheckArgs, tor_metrics::TorMetricsArgs,
-            tor_run::TorRunArgs,
+            markdown_generate::MarkdownGenerateArgs, onionbalance_check::OnionbalanceCheckArgs,
+            onionbalance_run::OnionbalanceRunArgs, resource_wait::ResourceWaitArgs,
+            tor_check::TorCheckArgs, tor_metrics::TorMetricsArgs, tor_run::TorRunArgs,
         },
         onion_key_generate::OnionKeyGenerateArgs,
     },
@@ -117,6 +117,9 @@ pub enum MarkdownCommands {
 
 #[derive(Subcommand, Debug)]
 pub enum OnionbalanceCommands {
+    /// Check that a running Onion Balance still receives descriptors, exiting 0 if it does and 1 if not
+    Check(OnionbalanceCheckArgs),
+
     /// Prepare Onion Balance's files and wait for tor, then replace this process with Onion Balance
     Run(OnionbalanceRunArgs),
 }

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     kubernetes::{
         DeploymentSettings, KubernetesResource, MetricsSettings, Object, RESOURCE_NAME_MAX_LENGTH,
-        ResourceName, ResourceNameBuf, SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
+        ResourceName, ResourceNameBuf, SecretSettings, TorrcSettings, TorrcTemplateEngine,
         resource_name_rule,
     },
     tor::Hostname,
@@ -176,13 +176,7 @@ impl OnionBalance {
     }
 }
 
-impl KubernetesResource for OnionBalance {
-    type Spec = OnionBalanceSpec;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for OnionBalance {}
 
 impl Object for OnionBalance {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str = "onion-balance";
@@ -203,11 +197,5 @@ impl Object for OnionBalance {
 
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
-    }
-}
-
-impl Subset for OnionBalanceSpec {
-    fn is_subset(&self, superset: &Self) -> bool {
-        self == superset
     }
 }

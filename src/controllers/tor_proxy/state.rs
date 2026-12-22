@@ -1,42 +1,27 @@
 use k8s_openapi::{
     api::apps::v1::Deployment, apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp,
 };
-use kube::{Resource, runtime::controller::Action};
+use kube::Resource;
 
 use super::crd::TorProxy;
 use crate::{
     Result,
-    kubernetes::{Failure, Problem, REQUEUE_APPLIED, Reason, deployment_conditions},
+    kubernetes::{Failure, Problem, deployment_conditions},
     tor::TorrcTemplateError,
 };
 
 pub(super) struct State {
     pub(super) deployment: Result<Option<Deployment>, Failure>,
-    pub(super) port: Result<(), PortError>,
+    pub(super) spec: Result<(), Problem>,
     pub(super) torrc: Result<(), TorrcTemplateError>,
 }
 
-pub(super) enum PortError {
-    NotFound,
-}
-
 impl State {
-    #[expect(
-        clippy::unused_self,
-        reason = "same shape as the other controllers' `State::action`, which read the state"
-    )]
-    pub(super) fn action(&self) -> Action {
-        Action::requeue(REQUEUE_APPLIED)
-    }
-
     pub(super) fn conditions(&self, object: &TorProxy, now: Timestamp) -> Vec<Condition> {
         let mut problems = vec![];
 
-        if let Err(PortError::NotFound) = self.port {
-            problems.push(Problem::new(
-                Reason::NoPortsConfigured,
-                "spec.service.ports has no SOCKS or HTTP_TUNNEL port.",
-            ));
+        if let Err(problem) = &self.spec {
+            problems.push(problem.clone());
         }
 
         if let Err(error) = &self.torrc {
@@ -66,7 +51,7 @@ mod tests {
     use kube::core::ObjectMeta;
 
     use super::*;
-    use crate::kubernetes::condition;
+    use crate::kubernetes::{Reason, condition};
 
     fn tor_proxy() -> TorProxy {
         TorProxy {
@@ -90,7 +75,7 @@ mod tests {
                     "Failed to reconcile Service \"proxy\": admission webhook \"policy.example.com\" denied the request.",
                 ),
             }),
-            port: Ok(()),
+            spec: Ok(()),
             torrc: Ok(()),
         };
         let object = tor_proxy();
@@ -123,7 +108,10 @@ mod tests {
         // Arrange
         let state = State {
             deployment: Ok(None),
-            port: Err(PortError::NotFound),
+            spec: Err(Problem::new(
+                Reason::NoPortsConfigured,
+                "spec.service.ports has no SOCKS or HTTP_TUNNEL port.",
+            )),
             torrc: Err(TorrcTemplateError::PlaceholderNotFound),
         };
         let object = tor_proxy();

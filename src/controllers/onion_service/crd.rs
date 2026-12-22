@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     kubernetes::{
         DeploymentSettings, KubernetesResource, MetricsSettings, Object, RESOURCE_NAME_MAX_LENGTH,
-        ResourceName, ResourceNameBuf, SecretSettings, Subset, TorrcSettings, TorrcTemplateEngine,
+        ResourceName, ResourceNameBuf, SecretSettings, TorrcSettings, TorrcTemplateEngine,
         resource_name_rule,
     },
     tor::Hostname,
@@ -206,13 +206,7 @@ impl OnionService {
     }
 }
 
-impl KubernetesResource for OnionService {
-    type Spec = OnionServiceSpec;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for OnionService {}
 
 impl Object for OnionService {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str = "onion-service";
@@ -233,11 +227,5 @@ impl Object for OnionService {
 
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
-    }
-}
-
-impl Subset for OnionServiceSpec {
-    fn is_subset(&self, superset: &Self) -> bool {
-        self == superset
     }
 }
