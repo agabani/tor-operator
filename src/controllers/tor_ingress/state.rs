@@ -136,6 +136,29 @@ mod tests {
     }
 
     #[test]
+    fn available_onion_services_returns_the_ready_ones() {
+        // Arrange
+        let applied = Applied {
+            onion_balance: None,
+            onion_balance_onion_key: Ok(OnionKey::default()),
+            onion_service_onion_keys: Ok(()),
+            onion_services: vec![
+                onion_service("shop-0", vec![condition("Ready", "True", "Ready", "")]),
+                onion_service(
+                    "shop-1",
+                    vec![condition("Ready", "False", "Unavailable", "")],
+                ),
+            ],
+        };
+
+        // Act
+        let actual = applied.available_onion_services();
+
+        // Assert
+        assert_eq!(actual, 1);
+    }
+
+    #[test]
     fn conditions_failure_returns_only_the_failure() {
         // Arrange
         let state = State {

@@ -1,0 +1,14 @@
+# each port needs a different name
+apiVersion: tor.agabani.co.uk/v1
+kind: TorProxy
+metadata:
+  name: example
+spec:
+  service:
+    ports:
+      - name: socks
+        port: 9050
+        protocol: SOCKS
+      - name: socks
+        port: 9051
+        protocol: SOCKS

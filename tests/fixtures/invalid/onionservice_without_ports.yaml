@@ -1,0 +1,9 @@
+# spec.ports in body should have at least 1 items
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionService
+metadata:
+  name: example
+spec:
+  onionKey:
+    name: example
+  ports: []

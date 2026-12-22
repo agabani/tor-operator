@@ -10,7 +10,7 @@ pub(crate) fn owned_watcher_config() -> Config {
 
 #[cfg(test)]
 mod tests {
-    use super::owned_watcher_config;
+    use super::*;
 
     #[test]
     fn owned_watcher_config_returns_the_managed_by_label_selector() {

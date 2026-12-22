@@ -457,10 +457,11 @@ tor_hs_intro_established_count{onion="a"} 6
 
         // Act
         forwarder.set(None);
+        let actual = test.series("tor_hs_intro_established_count");
 
         // Assert
         assert_eq!(
-            test.series("tor_hs_intro_established_count"),
+            actual,
             [
                 "tor_operator.resource.kind=OnionService tor_operator.resource.name=web tor_operator.resource.namespace=shop 6"
             ]
@@ -475,10 +476,11 @@ tor_hs_intro_established_count{onion="a"} 6
 
         // Act
         forwarder.set(Some(parse_metrics(PAGE)));
+        let actual = test.series("tor_hs_app_read_bytes_total");
 
         // Assert
         assert_eq!(
-            test.series("tor_hs_app_read_bytes_total"),
+            actual,
             [
                 "port=80 tor_operator.resource.kind=OnionService tor_operator.resource.name=web tor_operator.resource.namespace=shop 5"
             ]
@@ -494,10 +496,11 @@ tor_hs_intro_established_count{onion="a"} 6
 
         // Act
         forwarder.set(Some(parse_metrics(&PAGE.replace("} 6", "} 3"))));
+        let actual = test.series("tor_hs_intro_established_count");
 
         // Assert
         assert_eq!(
-            test.series("tor_hs_intro_established_count"),
+            actual,
             [
                 "tor_operator.resource.kind=OnionService tor_operator.resource.name=web tor_operator.resource.namespace=shop 3"
             ]

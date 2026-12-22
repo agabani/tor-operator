@@ -8,7 +8,7 @@ use tracing::field;
 
 use crate::{
     Error, Result,
-    kubernetes::{KubernetesResource, Object, ResourceName, ResourceNameBuf, answered},
+    kubernetes::{Failure, KubernetesResource, Object, ResourceName, ResourceNameBuf, answered},
     telemetry::{attribute, in_span, metrics::Metrics},
 };
 
@@ -42,6 +42,24 @@ where
         )
         .await
         .map(|_| ())
+    }
+
+    /// Why reconciling the resource with `name` failed.
+    #[expect(
+        clippy::unused_self,
+        reason = "ties the kind in the message to the one being reconciled"
+    )]
+    pub(crate) fn failure(&self, name: ResourceName<'_>, error: Error) -> Failure {
+        Failure::new(&R::kind(&()), name, error)
+    }
+
+    /// Why reconciling a group of resources failed, where the error knows which one did.
+    #[expect(
+        clippy::unused_self,
+        reason = "ties the kind in the message to the one being reconciled"
+    )]
+    pub(crate) fn failure_for_all(&self, error: Error) -> Failure {
+        Failure::for_all(&format!("{}s", R::kind(&())), error)
     }
 
     pub(crate) async fn update_status<O>(&self, object: &O, status: &O::Status) -> Result<()>
@@ -368,6 +386,38 @@ mod tests {
         &config_map.data.as_ref().unwrap()["torrc"]
     }
 
+    #[tokio::test]
+    async fn failure_for_all_returns_its_kinds() {
+        // Arrange
+        let (client, _) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+
+        // Act
+        let actual = api.failure_for_all(Error::MissingObjectKey("uid"));
+
+        // Assert
+        assert_eq!(
+            actual.problem.message,
+            "Failed to reconcile ConfigMaps: missing object key: uid."
+        );
+    }
+
+    #[tokio::test]
+    async fn failure_returns_its_kind() {
+        // Arrange
+        let (client, _) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+
+        // Act
+        let actual = api.failure(ResourceName::new("web"), Error::MissingObjectKey("uid"));
+
+        // Assert
+        assert_eq!(
+            actual.problem.message,
+            "Failed to reconcile ConfigMap \"web\": missing object key: uid."
+        );
+    }
+
     #[tokio::test(start_paused = true)]
     async fn get_opt_no_answer_returns_request_timeout() {
         // Arrange
@@ -399,10 +449,11 @@ mod tests {
             api.get_opt((&name).into()),
             api_server.error(Method::GET, CONFIG_MAP, StatusCode::FORBIDDEN),
         );
+        let actual = test.series("tor_operator.kubernetes.request.duration");
 
         // Assert
         assert_eq!(
-            test.series("tor_operator.kubernetes.request.duration"),
+            actual,
             [
                 "error.type=403 tor_operator.kubernetes.verb=get tor_operator.object.kind=ConfigMap 1"
             ]
@@ -583,6 +634,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_unwanted_owned_resource_already_gone_returns_without_it() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<ConfigMap>(client);
+        let owner = owner();
+        let stale = live(config_map("stale", "SocksPort 0"));
+
+        // Act
+        let (actual, _) = tokio::join!(api.sync(&owner, vec![]), async {
+            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
+            api_server
+                .not_found(Method::DELETE, STALE_CONFIG_MAP, "stale")
+                .await
+        });
+
+        // Assert
+        assert_eq!(actual.unwrap(), Vec::<ConfigMap>::new());
+    }
+
+    #[tokio::test]
     async fn sync_unwanted_owned_resource_returns_it_deleted_only_if_its_uid_is_unchanged() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -603,26 +674,6 @@ mod tests {
             actual["preconditions"],
             json!({ "uid": "0e5d7c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6" })
         );
-    }
-
-    #[tokio::test]
-    async fn sync_unwanted_owned_resource_already_gone_returns_without_it() {
-        // Arrange
-        let (client, mut api_server) = ApiServer::new();
-        let api = api::<ConfigMap>(client);
-        let owner = owner();
-        let stale = live(config_map("stale", "SocksPort 0"));
-
-        // Act
-        let (actual, _) = tokio::join!(api.sync(&owner, vec![]), async {
-            api_server.list(CONFIG_MAPS_OWNED, &[&stale]).await;
-            api_server
-                .not_found(Method::DELETE, STALE_CONFIG_MAP, "stale")
-                .await
-        });
-
-        // Assert
-        assert_eq!(actual.unwrap(), Vec::<ConfigMap>::new());
     }
 
     #[tokio::test]

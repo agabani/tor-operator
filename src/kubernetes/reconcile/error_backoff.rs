@@ -1,8 +1,6 @@
-use std::{
-    collections::HashMap,
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
+
+use tokio::time::Instant;
 
 use crate::kubernetes::KubernetesResource;
 
@@ -138,6 +136,21 @@ mod tests {
         assert_eq!(actual, [5, 10, 20, 40, 80, 160, 300, 300]);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn next_delay_stale_failure_returns_base() {
+        // Arrange
+        let backoff = ErrorBackoff::default();
+        let resource = test_resource("uid-1".to_string());
+        backoff.next_delay(&resource);
+        tokio::time::advance(STALE_THRESHOLD).await;
+
+        // Act
+        let actual = backoff.next_delay(&resource);
+
+        // Assert
+        assert_eq!(actual, Duration::from_secs(5));
+    }
+
     #[test]
     fn should_report_after_one_failure_returns_false() {
         // Arrange
@@ -152,26 +165,14 @@ mod tests {
         assert!(!actual);
     }
 
-    #[test]
-    fn should_report_after_two_failures_returns_true() {
+    #[tokio::test(start_paused = true)]
+    async fn should_report_stale_failures_returns_false() {
         // Arrange
         let backoff = ErrorBackoff::default();
         let resource = test_resource("uid-1".to_string());
         backoff.next_delay(&resource);
         backoff.next_delay(&resource);
-
-        // Act
-        let actual = backoff.should_report(&resource);
-
-        // Assert
-        assert!(actual);
-    }
-
-    #[test]
-    fn should_report_unknown_object_returns_false() {
-        // Arrange
-        let backoff = ErrorBackoff::default();
-        let resource = test_resource("uid-1".to_string());
+        tokio::time::advance(STALE_THRESHOLD).await;
 
         // Act
         let actual = backoff.should_report(&resource);

@@ -526,3 +526,20 @@ impl Object for TorIngress {
         self.status.as_ref()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn onion_service_spec_replicas_unset_returns_default() {
+        // Arrange
+        let value = serde_json::json!({ "ports": [] });
+
+        // Act
+        let actual: TorIngressSpecOnionService = serde_json::from_value(value).unwrap();
+
+        // Assert
+        assert_eq!(actual.replicas, 3);
+    }
+}

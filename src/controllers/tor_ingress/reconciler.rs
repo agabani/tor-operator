@@ -146,7 +146,7 @@ async fn reconcile_onion_balance_onion_key(
     let onion_key = api
         .get_opt(object.onion_balance_onion_key_name())
         .await
-        .map_err(|error| Failure::new("OnionKey", object.onion_balance_onion_key_name(), error))?;
+        .map_err(|error| api.failure(object.onion_balance_onion_key_name(), error))?;
 
     Ok(onion_key_outcome(
         object.onion_balance_onion_key_name(),
@@ -159,13 +159,7 @@ async fn reconcile_horizontal_pod_autoscaler(
     object: &TorIngress,
     labels: &Labels,
 ) -> Result<(), Failure> {
-    let failed = |error| {
-        Failure::new(
-            "HorizontalPodAutoscaler",
-            object.horizontal_pod_autoscaler_name(),
-            error,
-        )
-    };
+    let failed = |error| api.failure(object.horizontal_pod_autoscaler_name(), error);
     let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, labels);
     api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
         .await
@@ -184,7 +178,7 @@ async fn reconcile_onion_service_onion_keys(
         .collect();
     api.update(object, onion_keys)
         .await
-        .map_err(|error| Failure::for_all("OnionKeys", error))
+        .map_err(|error| api.failure_for_all(error))
 }
 
 /// Applies the `OnionServices` once the `OnionBalance`'s `OnionKey` is ready, which they publish
@@ -196,7 +190,7 @@ async fn reconcile_onion_services(
     labels: &Labels,
     onion_balance_onion_key: Option<&OnionKey>,
 ) -> Result<(Vec<OnionService>, Vec<OnionService>), Failure> {
-    let failed = |error| Failure::for_all("OnionServices", error);
+    let failed = |error| api.failure_for_all(error);
     let onion_services = match onion_balance_onion_key {
         Some(onion_balance_onion_key) => (0..object.onion_service_replicas())
             .map(|instance| {
@@ -227,7 +221,7 @@ async fn reconcile_onion_balance(
     labels: &Labels,
     onion_service_onion_keys: &[&OnionKey],
 ) -> Result<Option<OnionBalance>, Failure> {
-    let failed = |error| Failure::new("OnionBalance", object.onion_balance_name(), error);
+    let failed = |error| api.failure(object.onion_balance_name(), error);
     let onion_balance =
         generate_onion_balance(object, labels, onion_service_onion_keys).map_err(failed)?;
     let mut onion_balances = api
@@ -244,7 +238,7 @@ async fn reconcile_stale_onion_services(
 ) -> Result<(), Failure> {
     api.delete_many(object, stale)
         .await
-        .map_err(|error| Failure::for_all("OnionServices", error))
+        .map_err(|error| api.failure_for_all(error))
 }
 
 async fn reconcile_deprecated_onion_service_onion_keys(
@@ -254,7 +248,7 @@ async fn reconcile_deprecated_onion_service_onion_keys(
 ) -> Result<(), Failure> {
     api.delete_many(object, deprecated)
         .await
-        .map_err(|error| Failure::for_all("OnionKeys", error))
+        .map_err(|error| api.failure_for_all(error))
 }
 
 async fn reconcile_tor_ingress(
@@ -533,13 +527,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconciler_api_error_returns_status_with_the_previous_hostname() {
+    async fn reconciler_api_error_returns_status_with_the_previous_hostname_and_replicas() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let ctx = context(client);
         let mut object = tor_ingress(1);
         Arc::make_mut(&mut object).status = Some(TorIngressStatus {
+            available_replicas: 1,
             hostname: Some("example.onion".into()),
+            replicas: 2,
             ..Default::default()
         });
         ctx.error_backoff.next_delay(object.as_ref());
@@ -563,7 +559,14 @@ mod tests {
         });
 
         // Assert
-        assert_eq!(actual["status"]["hostname"], "example.onion");
+        assert_eq!(
+            (
+                &actual["status"]["availableReplicas"],
+                &actual["status"]["hostname"],
+                &actual["status"]["replicas"]
+            ),
+            (&json!(1), &json!("example.onion"), &json!(2))
+        );
     }
 
     #[tokio::test]
@@ -716,9 +719,10 @@ mod tests {
             (
                 &status["status"]["availableReplicas"],
                 &status["status"]["hostname"],
+                &status["status"]["observedGeneration"],
                 &status["status"]["replicas"]
             ),
-            (&json!(2), &json!("balance.onion"), &json!(2))
+            (&json!(2), &json!("balance.onion"), &json!(1), &json!(2))
         );
         assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
@@ -1143,5 +1147,17 @@ mod tests {
             (&ready_event["type"], &ready_event["reason"]),
             (&json!("Warning"), &json!("OnionKeyNotFound"))
         );
+    }
+
+    #[test]
+    fn validate_spec_most_onion_services_returns_ok() {
+        // Arrange
+        let object = tor_ingress(MAX_ONION_SERVICES.into());
+
+        // Act
+        let actual = validate_spec(&object);
+
+        // Assert
+        assert_eq!(actual, Ok(()));
     }
 }

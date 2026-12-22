@@ -1,0 +1,15 @@
+# a SingleStack Service has one IP version
+apiVersion: tor.agabani.co.uk/v1
+kind: TorProxy
+metadata:
+  name: example
+spec:
+  service:
+    ipFamilies:
+      - IPv4
+      - IPv6
+    ipFamilyPolicy: SingleStack
+    ports:
+      - name: socks
+        port: 9050
+        protocol: SOCKS

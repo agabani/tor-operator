@@ -143,25 +143,25 @@ mod tests {
     fn tor_metrics_container_disabled_returns_customer_container_with_image() {
         // Arrange
         let container = customer_container(Some("customer:tag"));
-        let mut containers = vec![container.clone()];
+        let mut actual = vec![container.clone()];
 
         // Act
-        tor_metrics_container(&mut containers, &image(), &tor_proxy(), false);
+        tor_metrics_container(&mut actual, &image(), &tor_proxy(), false);
 
         // Assert
-        assert_eq!(containers, [container]);
+        assert_eq!(actual, [container]);
     }
 
     #[test]
     fn tor_metrics_container_disabled_returns_no_settings_without_image() {
         // Arrange
-        let mut containers = vec![customer_container(None)];
+        let mut actual = vec![customer_container(None)];
 
         // Act
-        tor_metrics_container(&mut containers, &image(), &tor_proxy(), false);
+        tor_metrics_container(&mut actual, &image(), &tor_proxy(), false);
 
         // Assert
-        assert_eq!(containers, []);
+        assert_eq!(actual, []);
     }
 
     #[test]

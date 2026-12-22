@@ -66,9 +66,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     use clap::CommandFactory as _;
-    use k8s_openapi::api::core::v1::{Container, EnvVar, EnvVarSource};
+    use k8s_openapi::api::core::v1::EnvVarSource;
 
-    use super::{DEFAULTS, hidden_service_mount, tor_env, tor_tmp_dir_mount};
+    use super::*;
     use crate::cli::CliArgs;
 
     #[test]

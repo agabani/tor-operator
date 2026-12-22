@@ -100,28 +100,6 @@ mod tests {
     }
 
     #[test]
-    fn for_all_internal_server_error_returns_reconcile_error() {
-        // Arrange
-        let error = Error::Kube(kube::Error::Api(Box::new(Status {
-            code: 500,
-            message: "Internal error occurred".into(),
-            ..Default::default()
-        })));
-
-        // Act
-        let actual = Failure::for_all("OnionServices", error);
-
-        // Assert
-        assert_eq!(
-            actual.problem,
-            Problem {
-                message: "Failed to reconcile OnionServices: Internal error occurred.".into(),
-                reason: Reason::ReconcileError,
-            }
-        );
-    }
-
-    #[test]
     fn is_reported_new_generation_returns_false() {
         // Arrange
         let failure = server_error();

@@ -1,0 +1,11 @@
+# secret.annotations and secret.labels are for a Secret that the operator generates, with autoGenerate
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionKey
+metadata:
+  name: example
+spec:
+  autoGenerate: false
+  secret:
+    labels:
+      team: example
+    name: example

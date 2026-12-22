@@ -307,25 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn generate_deployment_containers_metrics_returns_tor_metrics_drained_with_tor() {
-        // Arrange
-        let object = TorProxy {
-            spec: TorProxySpec {
-                metrics: Some(MetricsSettings { enabled: true }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let actual = generate_deployment_containers(&object, &config());
-
-        // Assert
-        let pre_stop = actual[1].lifecycle.as_ref().unwrap().pre_stop.as_ref();
-        assert_eq!(pre_stop.unwrap().sleep, Some(SleepAction { seconds: 30 }));
-    }
-
-    #[test]
     fn generate_deployment_containers_metrics_returns_tor_metrics() {
         // Arrange
         let object = TorProxy {
@@ -344,6 +325,25 @@ mod tests {
             actual.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
             ["tor", "tor-metrics"]
         );
+    }
+
+    #[test]
+    fn generate_deployment_containers_metrics_returns_tor_metrics_drained_with_tor() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        let pre_stop = actual[1].lifecycle.as_ref().unwrap().pre_stop.as_ref();
+        assert_eq!(pre_stop.unwrap().sleep, Some(SleepAction { seconds: 30 }));
     }
 
     #[test]

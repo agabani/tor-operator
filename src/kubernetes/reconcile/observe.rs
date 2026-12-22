@@ -99,18 +99,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn observe_deleted_resource_returns_await_change() {
-        // Arrange
-        let reconciler = async |_, _| Err(Error::ResourceDeleted);
-
-        // Act
-        let actual = observe(reconciler, onion_key(), context(TestMetrics::new().metrics)).await;
-
-        // Assert
-        assert_eq!(actual.unwrap(), Action::await_change());
-    }
-
-    #[tokio::test]
     async fn observe_applied_returns_requeue_jittered_by_object() {
         // Arrange
         let reconciler = async |_, _| Ok(Action::requeue(REQUEUE_APPLIED));
@@ -128,6 +116,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn observe_deleted_resource_returns_await_change() {
+        // Arrange
+        let reconciler = async |_, _| Err(Error::ResourceDeleted);
+
+        // Act
+        let actual = observe(reconciler, onion_key(), context(TestMetrics::new().metrics)).await;
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::await_change());
+    }
+
+    #[tokio::test]
     async fn observe_failure_returns_duration_with_error_type() {
         // Arrange
         let test = TestMetrics::new();
@@ -139,29 +139,13 @@ mod tests {
             context(test.metrics.clone()),
         )
         .await;
+        let actual = test.series("tor_operator.reconcile.duration");
 
         // Assert
         assert_eq!(
-            test.series("tor_operator.reconcile.duration"),
+            actual,
             ["error.type=missing_object_key tor_operator.resource.kind=OnionKey 1"]
         );
-    }
-
-    #[tokio::test]
-    async fn observe_failure_returns_root_span_with_error() {
-        // Arrange
-        let reconcile = observe(
-            async |_, _| Err(Error::MissingObjectKey("uid")),
-            onion_key(),
-            context(TestMetrics::new().metrics),
-        );
-
-        // Act
-        let (_, spans) =
-            exported_spans(async { reconcile.instrument(tracing::info_span!("root")).await }).await;
-
-        // Assert
-        assert_eq!(spans[1].status, Status::error("missing object key: uid"));
     }
 
     #[tokio::test]
@@ -183,6 +167,23 @@ mod tests {
                 r#"WARN reconcile{tor_operator.resource.kind=OnionKey tor_operator.resource.namespace="shop" tor_operator.resource.name="web"}: failed to reconcile: "web-key" already exists and belongs to something else error.type=name_conflict"#
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn observe_failure_returns_root_span_with_error() {
+        // Arrange
+        let reconcile = observe(
+            async |_, _| Err(Error::MissingObjectKey("uid")),
+            onion_key(),
+            context(TestMetrics::new().metrics),
+        );
+
+        // Act
+        let (_, spans) =
+            exported_spans(async { reconcile.instrument(tracing::info_span!("root")).await }).await;
+
+        // Assert
+        assert_eq!(spans[1].status, Status::error("missing object key: uid"));
     }
 
     #[tokio::test]
