@@ -76,7 +76,7 @@ spec:
         - name: tor-operator
           {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
         - name: version
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: {{ include "tor-operator.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --version
@@ -116,7 +116,7 @@ spec:
         - name: tor-operator
           {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 10 }}{{ end }}
         - name: version
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: {{ include "tor-operator.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --version
@@ -172,7 +172,7 @@ spec:
       - name: tor-operator
         {{- with include "tor-operator.testResources" . }}{{ . | trim | nindent 8 }}{{ end }}
       - name: version
-        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        image: {{ include "tor-operator.image" . }}
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         args:
           - --version
@@ -223,7 +223,7 @@ spec:
     {{- toYaml $.Values.podSecurityContext | nindent 4 }}
   containers:
     - name: http-wait
-      image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag | default $.Chart.AppVersion }}"
+      image: {{ include "tor-operator.image" $ }}
       imagePullPolicy: {{ $.Values.image.pullPolicy }}
       args:
         - internal

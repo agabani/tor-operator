@@ -270,6 +270,22 @@ mod tests {
         args: ControllerRunArgs,
     }
 
+    /// Checks that the tag of `uri` is `name` and a build number.
+    fn assert_build_of(uri: &str, name: &str) {
+        let (_, tag) = uri.rsplit_once(':').unwrap();
+        let (actual, build) = tag.rsplit_once('.').unwrap();
+        assert_eq!(actual, name);
+        assert!(build.parse::<u32>().is_ok(), "{uri}");
+    }
+
+    fn dockerfile_arg<'a>(dockerfile: &'a str, name: &str) -> &'a str {
+        let prefix = format!("ARG {name}=");
+        dockerfile
+            .lines()
+            .find_map(|line| line.strip_prefix(&prefix))
+            .unwrap()
+    }
+
     fn controller_run_args(
         tor_operator_image_repository: Option<&str>,
         tor_operator_image_tag: Option<&str>,
@@ -374,6 +390,36 @@ mod tests {
 
         // Assert
         assert!(actual.is_err());
+    }
+
+    #[test]
+    fn controller_run_args_onion_balance_image_uri_returns_the_version_of_its_dockerfile() {
+        // Arrange
+        let version = dockerfile_arg(
+            include_str!("../../../containers/onion-balance/Dockerfile"),
+            "ONIONBALANCE_VERSION",
+        );
+
+        // Act
+        let actual = Command::parse_from(["run"]).args.onion_balance_image_uri;
+
+        // Assert
+        assert_build_of(&actual, &format!("onion-balance-{version}"));
+    }
+
+    #[test]
+    fn controller_run_args_tor_image_uri_returns_the_version_of_its_dockerfile() {
+        // Arrange
+        let version = dockerfile_arg(
+            include_str!("../../../containers/tor/Dockerfile"),
+            "TOR_VERSION",
+        );
+
+        // Act
+        let actual = Command::parse_from(["run"]).args.tor_image_uri;
+
+        // Assert
+        assert_build_of(&actual, &format!("tor-{version}"));
     }
 
     #[test]

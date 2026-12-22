@@ -18,7 +18,7 @@ auditable-install:
   @cargo install cargo-auditable --locked --version {{CARGO_AUDITABLE}}
 
 build:
-  @cargo build --release
+  @cargo build --locked --release
 
 cli-controller-run:
   @cargo run -- controller run
@@ -40,7 +40,7 @@ cli-onion-key-generate:
   @cargo run -- onion-key generate
 
 coverage:
-  @cargo llvm-cov --workspace --all-features --html
+  @cargo llvm-cov --locked --workspace --all-features --html
   @cargo llvm-cov report --summary-only
 
 coverage-install:
@@ -129,6 +129,12 @@ format-check:
 
 generate: cli-crd-generate cli-markdown-generate license
 
+# Checks the chart, with its defaults and with each value that changes what it renders
+helm-lint:
+  @helm lint --strict ./charts/tor-operator/
+  @helm lint --strict ./charts/tor-operator/ --set 'scope.namespaces={a}' --set 'podNetwork.ipFamilies={IPv6}' --set tests.extended=true
+  @helm lint --strict ./charts/tor-operator/ --set customResourceDefinition.create=false --set rbac.create=false --set serviceAccount.create=false
+
 kube-clean:
   @tilt down
 
@@ -150,7 +156,7 @@ kube-test:
     --set env.ONION_BALANCE_IMAGE_URI.value=agabani/onion-balance:{{GIT_COMMIT}} \
     --set env.TOR_IMAGE_URI.value=agabani/tor:{{GIT_COMMIT}} \
     --set image.repository=agabani/tor-operator \
-    --set image.tag={{GIT_COMMIT}} \
+    --set-string image.tag={{GIT_COMMIT}} \
     --set tests.extended=true \
     --set tests.timeoutSeconds=840
   @helm test tor-operator --namespace tor-operator --timeout 15m0s
@@ -177,7 +183,7 @@ license-install:
   @cargo install cargo-bundle-licenses --locked --version {{CARGO_BUNDLE_LICENSES}}
 
 lint:
-  @cargo clippy --all-targets -- -D warnings
+  @cargo clippy --locked --all-targets -- -D warnings
 
 mdbook-build:
   @mdbook build
@@ -188,17 +194,18 @@ mdbook-install:
 mdbook-serve:
   @mdbook serve
 
-release-dryrun version: generate
+release-dryrun version:
   @cargo release {{version}}
 
-release-execute version: generate
-  @cargo release {{version}} --execute --no-publish
+# Commits the new version, for a pull request. Once that is merged and main's CI has passed, tag the merge commit
+release-execute version:
+  @cargo release {{version}} --execute
 
 release-install:
   @cargo install cargo-release --locked --version {{CARGO_RELEASE}}
 
 test-unit:
-  @cargo test
+  @cargo test --locked
 
 # Builds the images and tests them in the kind cluster
 test-e2e: docker-build kube-load kube-test

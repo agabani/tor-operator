@@ -17,8 +17,13 @@ The images have no shell or tools such as `sleep`, so inspect a running containe
 Each image is signed with where and how it was built. Check it with the [GitHub CLI](https://cli.github.com):
 
 ```shell
-gh attestation verify oci://ghcr.io/agabani/tor-operator:<tag> --repo agabani/tor-operator
+gh attestation verify oci://ghcr.io/agabani/tor-operator:<tag> \
+  --signer-workflow agabani/tor-operator/.github/workflows/release-image.yaml \
+  --source-ref <ref> \
+  --repo agabani/tor-operator
 ```
+
+`<ref>` is `refs/tags/v<version>` for the operator's image, and `refs/heads/main` for the Tor and Onion Balance images.
 
 Add `--predicate-type https://spdx.dev/Document/v2.3` to check the list of what the image contains, its SBOM, and `--format json` to read it.
 
@@ -44,4 +49,9 @@ env:
 
 Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with its own binary, which an init container copies into the pod, so the image needs only `tor` or `onionbalance` on its `PATH`.
 
-Upstream onionbalance takes up to 15 minutes to publish a changed OnionService. The operator's image has a patch that shortens this to 2 minutes; it is in the image at `/usr/src/onionbalance`.
+Upstream onionbalance takes up to 15 minutes to publish a changed OnionService. The operator's image has a patch that shortens this to 2 minutes; it is in the image at `/usr/src/onionbalance`. To change how often it looks for changes, set these on the `onionbalance` container in `spec.deployment.containers`, in seconds:
+
+| Environment variable                              | Default | How often Onion Balance                                        |
+| ------------------------------------------------- | ------- | -------------------------------------------------------------- |
+| `ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY`         | `60`    | Asks the Tor network for its OnionServices' descriptors        |
+| `ONIONBALANCE_PUBLISH_DESCRIPTOR_CHECK_FREQUENCY` | `30`    | Publishes its own descriptor, if an OnionService's has changed |

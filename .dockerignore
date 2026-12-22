@@ -1,7 +1,9 @@
 *
 
 !/.docker
+!/docs/licenses/third_party.yaml
 !/src
 !/tools/Cargo.toml
 !/Cargo.lock
 !/Cargo.toml
+!/LICENSE

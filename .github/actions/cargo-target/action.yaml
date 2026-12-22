@@ -1,0 +1,27 @@
+name: "Cache: target"
+description: "Restores what Cargo built before, and saves it at the end of a job on main"
+inputs:
+  name:
+    description: "Jobs with the same name share a cache"
+    required: true
+  save:
+    description: "Whether main saves the cache, which one of the jobs that share it does"
+    default: "true"
+runs:
+  using: composite
+  steps:
+    # Only main saves, as no other branch can use a pull request's cache. It starts from nothing when
+    # a dependency changes, or the cache would keep every old one.
+    - name: Restore and save
+      if: github.ref == 'refs/heads/main' && inputs.save == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target
+        key: ${{ runner.os }}-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+    - name: Restore
+      if: github.ref != 'refs/heads/main' || inputs.save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target
+        key: ${{ runner.os }}-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: ${{ runner.os }}-${{ inputs.name }}-

@@ -51,6 +51,8 @@
 - `tests` Helm values, to place, size and time `helm test`, which no longer pulls images from Docker Hub.
 - Signed attestations, to [verify](https://agabani.github.io/tor-operator/docs/installation/container_images.html#verifying-an-image) where the images and CLI binaries were built, and what the images contain.
 - CLI binary for Linux arm64. The Linux binaries are now static.
+- `ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY` and `ONIONBALANCE_PUBLISH_DESCRIPTOR_CHECK_FREQUENCY`, to set how often the Onion Balance image looks for changes.
+- The licenses of everything the operator's image and the CLI archives contain, in both.
 
 ### Changed
 
@@ -74,6 +76,8 @@
 - A TorIngress applies its HorizontalPodAutoscaler and OnionServices without waiting for its OnionBalance's OnionKey, and its OnionBalance lists the OnionServices whose OnionKeys are ready, without waiting for the others.
 - An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionService, which keeps serving its visitors for 2 minutes as it stops, overlaps its replacement.
 - The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.
+- The images run as user 10001 by default, not as root.
+- Helm refuses to install the chart on a Kubernetes version older than 1.33, or with values that the operator can't start with.
 
 ### Fixed
 

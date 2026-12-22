@@ -21,13 +21,16 @@ The Linux binaries are static, so they run on any distribution.
 To check that an archive was built by this repository, use the [GitHub CLI](https://cli.github.com):
 
 ```shell
-gh attestation verify tor-operator-v<version>-x86_64-linux.tar.gz --repo agabani/tor-operator
+gh attestation verify tor-operator-v<version>-x86_64-linux.tar.gz \
+  --signer-workflow agabani/tor-operator/.github/workflows/cd-post-release.yaml \
+  --source-ref refs/tags/v<version> \
+  --repo agabani/tor-operator
 ```
 
 ### Cargo
 
 ```shell
-cargo install --git https://github.com/agabani/tor-operator --tag v1.1.0
+cargo install --locked --git https://github.com/agabani/tor-operator --tag v1.1.0
 ```
 
 ### Container Image
