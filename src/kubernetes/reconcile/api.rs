@@ -858,6 +858,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn update_status_another_object_missing_returns_kubernetes_error() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let api = api::<OnionKey>(client);
+        let object = owner();
+        let status = OnionKeyStatus::default();
+
+        // Act
+        let (actual, _) = tokio::join!(
+            api.update_status(&object, &status),
+            api_server.not_found(Method::PATCH, ONION_KEY_STATUS, "shop"),
+        );
+
+        // Assert
+        assert_eq!(actual.unwrap_err().error_type(), "404");
+    }
+
+    #[tokio::test]
     async fn update_status_deleted_object_returns_resource_deleted() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();

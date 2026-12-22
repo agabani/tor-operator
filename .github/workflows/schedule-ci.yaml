@@ -1,0 +1,40 @@
+name: "Schedule: CI"
+
+# Dependabot's pull requests are merged with the workflow token, which starts no CI on main.
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  main:
+    name: "Main"
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Fails if CI did, as GitHub tells nobody about a run that this started.
+      - name: "Start CI unless it ran"
+        run: |
+          failed=0
+          for file in .github/workflows/ci-*.yaml; do
+            workflow=$(basename "$file")
+            run=$(gh run list --branch main --commit "$GITHUB_SHA" --workflow "$workflow" --limit 1 --json conclusion,status --jq '.[] | "\(.status) \(.conclusion)"')
+            echo "$workflow: ${run:-has not run}"
+            case "$run" in
+              "") gh workflow run "$workflow" --ref main ;;
+              "completed success") ;;
+              completed*) failed=1 ;;
+            esac
+          done
+          exit "$failed"
+        env:
+          GH_TOKEN: ${{ github.token }}

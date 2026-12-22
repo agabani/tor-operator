@@ -28,7 +28,6 @@ jobs:
           path: site
           if-no-files-found: error
           include-hidden-files: true
-          retention-days: 1
 
   # Runs no build code, as it can write to the branch that also holds the chart's index.
   deploy:

@@ -235,6 +235,27 @@ mod tests {
     }
 
     #[test]
+    fn try_labels_owned_but_not_controlled_returns_part_of_its_uid() {
+        // Arrange
+        let object = onion_service(vec![OwnerReference {
+            api_version: "tor.agabani.co.uk/v1".into(),
+            uid: "ingress-uid".into(),
+            ..Default::default()
+        }]);
+
+        // Act
+        let actual = BTreeMap::from(object.try_labels().unwrap());
+
+        // Assert
+        assert_eq!(
+            actual
+                .get(TOR_AGABANI_CO_UK_PART_OF_KEY)
+                .map(String::as_str),
+            Some("service-uid")
+        );
+    }
+
+    #[test]
     fn try_labels_part_of_label_returns_part_of_its_own_uid() {
         // Arrange
         let mut object = onion_service(vec![]);
@@ -253,6 +274,18 @@ mod tests {
                 .map(String::as_str),
             Some("service-uid")
         );
+    }
+
+    #[test]
+    fn try_owner_reference_returns_controller() {
+        // Arrange
+        let object = onion_service(vec![]);
+
+        // Act
+        let (_, _, actual) = object.try_owner_reference().unwrap();
+
+        // Assert
+        assert_eq!(actual.controller, Some(true));
     }
 
     #[test]
