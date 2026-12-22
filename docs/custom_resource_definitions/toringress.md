@@ -41,7 +41,7 @@ Runs a fixed number of OnionServices, instead of the default 3.
 
 ### HorizontalPodAutoscaler
 
-Scales the OnionServices with a HorizontalPodAutoscaler that the operator creates. Unless you set `metrics`, it keeps CPU use at 80% of the `tor` container's CPU request, so set one. The cluster needs a metrics server.
+Scales the OnionServices with a HorizontalPodAutoscaler that the operator creates.
 
 ```yaml
 # toringress.yaml
@@ -91,7 +91,7 @@ Adds your own containers to each pod: here a container that can control tor over
 
 ### Deployment
 
-Sets the pods' `securityContext` in the Deployments that the operator creates, for the OnionBalance and the OnionServices. Each `deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+Sets the pods' `securityContext` in the Deployments that the operator creates, for the OnionBalance and the OnionServices. Each `deployment` also takes most other settings of a Deployment and its pods: see [every field](#every-field-and-reason).
 
 ```yaml
 # toringress.yaml
@@ -140,10 +140,6 @@ Changing the number of OnionServices, by hand or with a HorizontalPodAutoscaler,
 
 To change the 2 minutes, set your own `lifecycle.preStop` on the `tor` container in `spec.onionService.deployment.containers`. The pod has 150 seconds to stop.
 
-## Status
+## Every field and reason
 
-[Troubleshooting](../operations/troubleshooting.md#toringress) says what to do about each reason.
-
-## Every Field
-
-`kubectl explain toringress.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [toringress.yaml](toringress.yaml).
+`kubectl explain toringress.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [toringress.yaml](toringress.yaml). [Troubleshooting](../operations/troubleshooting.md#toringress) says what to do about each reason.

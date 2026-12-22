@@ -46,11 +46,13 @@ You need Kubernetes 1.33 or newer, `kubectl` and Helm. To publish a service you 
 
 A [TorIngress](custom_resource_definitions/toringress.md) publishes your service at an onion address.
 
+<!-- ANCHOR: key -->
+
 1.  Generate a key. Its `hostname` file is your onion address.
 
     ```shell
-    mkdir tor-ingress-example
-    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tor-ingress-example:/keys" \
+    mkdir onion-key
+    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/onion-key:/keys" \
         ghcr.io/agabani/tor-operator:1.1.0 onion-key generate --output /keys
     ```
 
@@ -60,10 +62,12 @@ A [TorIngress](custom_resource_definitions/toringress.md) publishes your service
 
     > **If you lose these files, you lose this address.** Nobody, not even you, can publish at it again, and anyone you gave it to can no longer reach you.
 
+    <!-- ANCHOR_END: key -->
+
 1.  Create a `Secret` from the key.
 
     ```shell
-    kubectl create secret generic tor-ingress-example --from-file=tor-ingress-example/
+    kubectl create secret generic tor-ingress-example --from-file=onion-key/
     ```
 
 1.  Create an `OnionKey` that refers to the `Secret`.
@@ -164,4 +168,4 @@ A [TorProxy](custom_resource_definitions/torproxy.md) sends your workloads' traf
         --socks5-hostname tor-proxy-example:9050 https://check.torproject.org/api/ip
     ```
 
-    Your workloads use the `tor-proxy-example` Service the same way: SOCKS on port 9050, or the HTTP tunnel on port 1080 (`curl --proxy http://tor-proxy-example:1080`). From another namespace, use `tor-proxy-example.<namespace>`.
+    Your workloads use the `tor-proxy-example` Service the same way: SOCKS on port 9050, or the HTTP tunnel on port 1080 (`curl --proxy http://tor-proxy-example:1080`).

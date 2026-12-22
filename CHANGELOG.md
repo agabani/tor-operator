@@ -8,6 +8,7 @@
 
 [Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) shows which changes affect you, and what to do.
 
+- **Kubernetes:** 1.33 or newer. Helm refuses to install the chart on an older version.
 - **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`.
 - **OnionKey reasons:** `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` are now `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`.
 - **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.
@@ -27,7 +28,7 @@
 - **Onion addresses:** `kubectl apply` refuses an address in `onionKey.hostname` that isn't lowercase or doesn't end in `.onion`. A resource with an address whose checksum is wrong is not ready, with the reason `HostnameMalformed`.
 - **Removed fields:** a TorIngress's `spec.onionBalance.onionKey.annotations` and `labels`, which were never applied.
 - **Pod labels:** `spec.deployment.labels` and `annotations` go on the Deployment only. `spec.deployment.podLabels` and `podAnnotations` go on the pods.
-- **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`. `clusterRole`, `clusterRoleBinding` and `roleBinding` are now `rbac.create` and `rbac.annotations`. `service.port` is now `port`, and the chart creates the Service only for `helm test`.
+- **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`. `clusterRole` and `clusterRoleBinding` are now `rbac.create` and `rbac.annotations`. `service.port` is now `port`, and the chart creates the Service only for `helm test`. Helm refuses a removed value, and one that the operator can't start with.
 - **`--otel-*` options:** removed. Set the `OTEL_*` environment variables, which they read already. Only `controller run` sends telemetry.
 - **Image pull policies:** the operator does not start if one is empty or unknown.
 - **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.
@@ -43,6 +44,8 @@
 - `tor_operator.resource.condition` metric, to alert on resources that are not ready.
 - `tor_operator.watch.errors` metric, to alert when the operator misses changes.
 - `LOG_FORMAT`, for logs as JSON.
+- `--tor-operator-image-uri`, and its `-repository`, `-tag` and `-pull-policy`, for the operator's image in the tor pods. The Helm chart sets them from `image`.
+- Flags on a TorProxy's ports, such as `IsolateDestAddr`: a `SocksPort` or `HTTPTunnelPort` line in the torrc template replaces the operator's for the same address.
 - `spec.metrics`, to send tor's own metrics, and those of Onion Balance, to an OpenTelemetry collector. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
 - `status.observedGeneration`, and `status.availableReplicas` on TorIngress and TorProxy.
@@ -77,7 +80,6 @@
 - An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionService, which keeps serving its visitors for 2 minutes as it stops, overlaps its replacement.
 - The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.
 - The images run as user 10001 by default, not as root.
-- Helm refuses to install the chart on a Kubernetes version older than 1.33, or with values that the operator can't start with.
 
 ### Fixed
 
@@ -96,7 +98,6 @@
 - `onion-key generate` writing a secret key that other users can read.
 - `--help` printing the values of the `OTEL_EXPORTER_OTLP_*HEADERS` environment variables, which can hold credentials.
 - `crd generate | kubectl apply -f -` applying only the last definition.
-- The reconcile duration metric putting every reconcile under 5 seconds in one bucket.
 - A response of the Kubernetes API being logged whole, with any keys in it, when it can't be parsed.
 - Image options mishandling registry ports and digests.
 - `--otel-resource-attributes`, and the OTLP compression options over HTTP, being ignored.

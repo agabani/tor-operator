@@ -71,7 +71,7 @@ Adds your own containers to each pod: here a container that can control tor over
 
 ### Deployment
 
-Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes most other settings of a Deployment and its pods: see [every field](#every-field-and-reason).
 
 ```yaml
 # onionservice.yaml
@@ -104,10 +104,6 @@ To publish something outside the cluster, run a proxy such as nginx in the clust
 
 If you delete a Service and create it again, restart tor with `kubectl rollout restart deployment/<name>`.
 
-## Status
+## Every field and reason
 
-[Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
-
-## Every Field
-
-`kubectl explain onionservice.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionservice.yaml](onionservice.yaml).
+`kubectl explain onionservice.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionservice.yaml](onionservice.yaml). [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
