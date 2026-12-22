@@ -39,6 +39,10 @@ cli-markdown-generate:
 cli-onion-key-generate:
   @cargo run -- onion-key generate
 
+# Run it before tagging a release, which needs it to pass. On Windows, from Git Bash
+containers-check-published:
+  @bash ./containers/check_published.sh
+
 coverage:
   @cargo llvm-cov --locked --workspace --all-features --html
   @cargo llvm-cov report --summary-only
@@ -198,6 +202,7 @@ mdbook-install:
 mdbook-serve:
   @mdbook serve
 
+# Also regenerates files, as the real one does
 release-dryrun version:
   @cargo release {{version}}
 

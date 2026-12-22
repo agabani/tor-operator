@@ -1,0 +1,11 @@
+# metadata.name must be at most 63 characters, since it goes in labels
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionBalance
+metadata:
+  name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+spec:
+  onionKey:
+    name: example
+  onionServices:
+    - onionKey:
+        hostname: 3evpjb3a5qxaubnzodlxlgn3ccp3achwwwtirgpznnl752oyg2oxekid.onion

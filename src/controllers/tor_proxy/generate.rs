@@ -792,6 +792,25 @@ mod tests {
     }
 
     #[test]
+    fn generate_service_returns_cluster_ip() {
+        // Act
+        let actual = generate_service(
+            &TorProxy {
+                metadata: ObjectMeta {
+                    name: Some("a".into()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        );
+
+        // Assert
+        assert_eq!(actual.spec.unwrap().type_.as_deref(), Some("ClusterIP"));
+    }
+
+    #[test]
     fn generate_torrc_http_tunnel_port_returns_http_tunnel_only() {
         // Arrange
         let object = TorProxy {

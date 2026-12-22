@@ -348,6 +348,23 @@ status-socket-location: /run/onionbalance/status
     }
 
     #[test]
+    fn generate_deployment_containers_returns_ready_with_circuit_established() {
+        // Arrange
+        let object = OnionBalance::default();
+
+        // Act
+        let containers = generate_deployment_containers(&object, &config());
+        let tor = containers.iter().find(|f| f.name == "tor").unwrap();
+        let actual = tor.readiness_probe.as_ref().unwrap().exec.as_ref();
+
+        // Assert
+        assert_eq!(
+            actual.unwrap().command.as_ref().unwrap().last().unwrap(),
+            "circuit-established"
+        );
+    }
+
+    #[test]
     fn generate_deployment_customer_settings_returns_them_in_the_pod() {
         // Arrange
         let metadata = ObjectMeta {

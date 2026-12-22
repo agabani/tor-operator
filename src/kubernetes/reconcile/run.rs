@@ -142,7 +142,7 @@ mod tests {
     }
 
     /// How many reconciles that never end start, with `count` objects in each of `namespaces`.
-    async fn reconciling(namespaces: &[String], count: usize) -> usize {
+    async fn reconciling(namespaces: &[String], count: usize, health: &Health) -> usize {
         let reconciling = Arc::new(AtomicUsize::new(0));
         let onion_keys = json!({
             "items": (0..count)
@@ -155,7 +155,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             "metadata": { "resourceVersion": "1" },
         });
-        let scopes = Scope::from_namespaces(namespaces, &Health::default());
+        let scopes = Scope::from_namespaces(namespaces, health);
         let controllers = scopes.iter().map(async |scope| {
             let (client, mut api_server) = ApiServer::new();
             let api = scope.api::<OnionKey>(&client);
@@ -245,7 +245,7 @@ mod tests {
         let namespaces = ["a", "b", "c", "d", "e", "f"].map(str::to_owned);
 
         // Act
-        let actual = reconciling(&namespaces, usize::from(CONCURRENCY)).await;
+        let actual = reconciling(&namespaces, usize::from(CONCURRENCY), &Health::default()).await;
 
         // Assert
         assert_eq!(actual, LIMIT);
@@ -254,9 +254,22 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn run_more_objects_than_the_limit_returns_the_limit_reconciling() {
         // Act
-        let actual = reconciling(&[], usize::from(CONCURRENCY) + 1).await;
+        let actual = reconciling(&[], usize::from(CONCURRENCY) + 1, &Health::default()).await;
 
         // Assert
         assert_eq!(actual, usize::from(CONCURRENCY));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn run_synced_returns_ready() {
+        // Arrange
+        let health = Health::default();
+
+        // Act
+        reconciling(&[], 1, &health).await;
+        let actual = health.is_ready(Instant::now());
+
+        // Assert
+        assert!(actual);
     }
 }

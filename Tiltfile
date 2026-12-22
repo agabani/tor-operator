@@ -33,14 +33,14 @@ k8s_resource(
 local_resource(
     'onion balance: docker build',
     cmd='docker build -t agabani/onion-balance:dev ./containers/onion-balance',
-    deps=['./containers/onion-balance/Dockerfile'],
+    deps=['./containers/onion-balance'],
     labels=['onion-balance'],
 )
 
 local_resource(
     'onion balance: kind load',
     cmd='kind load docker-image agabani/onion-balance:dev',
-    deps=['./containers/onion-balance/Dockerfile'],
+    deps=['./containers/onion-balance'],
     resource_deps=['onion balance: docker build'],
     labels=['onion-balance'],
 )
@@ -51,14 +51,14 @@ local_resource(
 local_resource(
     'tor: docker build',
     cmd='docker build -t agabani/tor:dev ./containers/tor',
-    deps=['./containers/tor/Dockerfile'],
+    deps=['./containers/tor'],
     labels=['tor'],
 )
 
 local_resource(
     'tor: kind load',
     cmd='kind load docker-image agabani/tor:dev',
-    deps=['./containers/tor/Dockerfile'],
+    deps=['./containers/tor'],
     resource_deps=['tor: docker build'],
     labels=['tor'],
 )
