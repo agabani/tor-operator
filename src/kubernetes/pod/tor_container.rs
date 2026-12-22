@@ -1,7 +1,7 @@
 use k8s_openapi::api::core::v1::Container;
 
 use super::{
-    ImageConfig,
+    ImageConfig, default_image,
     layout::{
         TOR_CONTAINER, TOR_OPERATOR_BINARY, TOR_OPERATOR_CONTAINER, TOR_OPERATOR_MOUNT,
         TOR_OPERATOR_VOLUME, TOR_TMP_VOLUME,
@@ -25,8 +25,7 @@ pub(crate) fn tor_container<'a>(
     container.args = Some(args);
     container.command = Some(vec![TOR_OPERATOR_BINARY.into()]);
     container.env = Some(tor_env(container.env.take().unwrap_or_default()));
-    container.image = Some(image.uri.clone());
-    container.image_pull_policy = Some(image.pull_policy.clone());
+    default_image(container, image);
     container.liveness_probe = Some(tor_container_liveness_probe(
         container.liveness_probe.take(),
     ));
@@ -57,8 +56,7 @@ pub(crate) fn tor_operator_init_containers(
         TOR_OPERATOR_BINARY.into(),
     ]);
     container.command = None;
-    container.image = Some(image.uri.clone());
-    container.image_pull_policy = Some(image.pull_policy.clone());
+    default_image(container, image);
     volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, false);
     read_only_root_filesystem(container);
 

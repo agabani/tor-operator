@@ -68,31 +68,35 @@ pub(super) async fn reconciler(object: Arc<TorIngress>, ctx: Arc<Context>) -> Re
         )
         .await?;
 
-        let ready_onion_service_onion_keys: Vec<_> = onion_service_onion_keys
+        let any_ready = onion_service_onion_keys
             .iter()
-            .filter(|onion_key| onion_key.readiness() == Readiness::Ready)
-            .collect();
+            .any(|onion_key| onion_key.readiness() == Readiness::Ready);
 
-        let onion_balance = if ready_onion_service_onion_keys.is_empty() {
+        let onion_balance = if any_ready {
+            // Not only the ready ones: a changed OnionKey keeps its address until it is observed.
+            let published_onion_service_onion_keys: Vec<_> = onion_service_onion_keys
+                .iter()
+                .filter(|onion_key| onion_key.hostname().is_some())
+                .collect();
+            reconcile_onion_balance(
+                &ctx.api(namespace),
+                &object,
+                &labels,
+                &published_onion_service_onion_keys,
+            )
+            .await?
+        } else {
             ctx.api::<OnionBalance>(namespace)
                 .get_opt(object.onion_balance_name())
                 .await
                 .inspect_err(log_read_failure::<OnionBalance>)
                 .ok()
                 .flatten()
-        } else {
-            reconcile_onion_balance(
-                &ctx.api(namespace),
-                &object,
-                &labels,
-                &ready_onion_service_onion_keys,
-            )
-            .await?
         };
 
         // Once the OnionBalance no longer lists them, and the OnionServices before their
         // OnionKeys, which they would otherwise miss.
-        if !ready_onion_service_onion_keys.is_empty() {
+        if any_ready {
             reconcile_stale_onion_services(&ctx.api(namespace), &object, stale_onion_services)
                 .await?;
 
@@ -168,6 +172,7 @@ async fn reconcile_horizontal_pod_autoscaler(
 }
 
 /// Applies an `OnionKey` for each `OnionService`, and returns them and the ones no longer needed.
+/// Of those, deletes the ones that hold the Secret of a new one, which would wait for it forever.
 async fn reconcile_onion_service_onion_keys(
     api: &Api<OnionKey>,
     object: &TorIngress,
@@ -176,9 +181,17 @@ async fn reconcile_onion_service_onion_keys(
     let onion_keys = (0..object.onion_service_replicas())
         .map(|instance| generate_onion_service_onion_key(object, labels, instance))
         .collect();
-    api.update(object, onion_keys)
-        .await
-        .map_err(|error| api.failure_for_all(error))
+    let failed = |error| api.failure_for_all(error);
+    let (applied, others) = api.update(object, onion_keys).await.map_err(failed)?;
+
+    let (replaced, deprecated) = others.into_iter().partition(|other| {
+        applied
+            .iter()
+            .any(|onion_key| onion_key.secret_name() == other.secret_name())
+    });
+    api.delete_many(object, replaced).await.map_err(failed)?;
+
+    Ok((applied, deprecated))
 }
 
 /// Applies the `OnionServices` once the `OnionBalance`'s `OnionKey` is ready, which they publish
@@ -313,6 +326,7 @@ mod tests {
         controllers::tor_ingress::crd::{
             TorIngressSpec, TorIngressSpecHorizontalPodAutoscaler, TorIngressSpecOnionBalance,
             TorIngressSpecOnionBalanceOnionKey, TorIngressSpecOnionService,
+            TorIngressSpecOnionServiceOnionKey, TorIngressSpecOnionServiceOnionKeySecret,
             TorIngressSpecOnionServicePort,
         },
         kubernetes::{ApiServer, ready_condition},
@@ -593,6 +607,73 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_one_pending_onion_key_returns_its_address_kept() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_ingress(2);
+        let (children, _) = create(&mut api_server, &ctx, &object).await;
+        let mut pending_onion_key = children.onion_keys[1].clone();
+        pending_onion_key["metadata"]["generation"] = json!(2);
+        let onion_keys = [&children.onion_keys[0], &pending_onion_key];
+
+        // Act
+        let (_, actual) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .ok(
+                    Method::GET,
+                    ONION_BALANCE_ONION_KEY,
+                    &onion_balance_onion_key(),
+                )
+                .await;
+            api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+            api_server.list(ONION_KEYS_OWNED, &onion_keys).await;
+            api_server
+                .concurrent(2, |requests| {
+                    for (instance, onion_key) in (0..).zip(onion_keys) {
+                        requests.ok(Method::PATCH, &apply(ONION_KEYS, instance), onion_key);
+                    }
+                })
+                .await;
+            api_server
+                .list(
+                    ONION_SERVICES_OWNED,
+                    &children.onion_services.iter().collect::<Vec<_>>(),
+                )
+                .await;
+            api_server
+                .concurrent(2, |requests| {
+                    for (instance, onion_service) in (0..).zip(&children.onion_services) {
+                        requests.ok(
+                            Method::PATCH,
+                            &apply(ONION_SERVICES, instance),
+                            onion_service,
+                        );
+                    }
+                })
+                .await;
+            api_server
+                .list(ONION_BALANCES_OWNED, &[&children.onion_balance])
+                .await;
+            let onion_balance = api_server.echo(Method::PATCH, ONION_BALANCE_APPLY).await;
+            api_server
+                .patch_status(TOR_INGRESS_STATUS, object.as_ref())
+                .await;
+            api_server.no_more_requests().await;
+            onion_balance
+        });
+
+        // Assert
+        assert_eq!(
+            actual["spec"]["onionServices"],
+            json!([
+                { "onionKey": { "hostname": "instance-0.onion" } },
+                { "onionKey": { "hostname": "instance-1.onion" } },
+            ])
+        );
+    }
+
+    #[tokio::test]
     async fn reconciler_one_rejected_concurrent_apply_returns_error_with_apply_rejected_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -778,6 +859,62 @@ mod tests {
         assert_eq!(
             (&ready_event["type"], &ready_event["reason"]),
             (&json!("Warning"), &json!("ApplyRejected"))
+        );
+    }
+
+    #[tokio::test]
+    async fn reconciler_renamed_onion_keys_returns_after_deleting_the_ones_with_their_secrets() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_ingress(1);
+        let (children, _) = create(&mut api_server, &ctx, &object).await;
+        let mut renamed = object.as_ref().clone();
+        renamed.spec.onion_service.onion_key = Some(TorIngressSpecOnionServiceOnionKey {
+            name_prefix: Some("renamed".into()),
+            secret: Some(TorIngressSpecOnionServiceOnionKeySecret {
+                name_prefix: Some("shop".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        // Act
+        let api = ctx.api(renamed.try_namespace().unwrap());
+        let labels = renamed.try_labels().unwrap();
+        let (actual, ()) = tokio::join!(
+            reconcile_onion_service_onion_keys(&api, &renamed, &labels),
+            async {
+                api_server
+                    .list(ONION_KEYS_OWNED, &[&children.onion_keys[0]])
+                    .await;
+                api_server
+                    .error(
+                        Method::GET,
+                        &format!("{ONION_KEYS}/renamed-0"),
+                        StatusCode::NOT_FOUND,
+                    )
+                    .await;
+                api_server
+                    .echo(
+                        Method::PATCH,
+                        &format!("{ONION_KEYS}/renamed-0?&force=true&fieldManager=tor-operator"),
+                    )
+                    .await;
+                api_server
+                    .ok(
+                        Method::DELETE,
+                        &format!("{}?", instance_uri(ONION_KEYS, 0)),
+                        &children.onion_keys[0],
+                    )
+                    .await;
+                api_server.no_more_requests().await;
+            }
+        );
+
+        // Assert
+        assert!(
+            actual.is_ok_and(|(applied, deprecated)| applied.len() == 1 && deprecated.is_empty())
         );
     }
 
@@ -1099,6 +1236,52 @@ mod tests {
         // Assert
         actual.unwrap();
         assert_eq!(horizontal_pod_autoscaler["spec"]["maxReplicas"], 3);
+    }
+
+    #[tokio::test]
+    async fn reconciler_without_onion_balance_onion_key_returns_onion_services_kept() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let object = tor_ingress(1);
+        let (children, _) = create(&mut api_server, &ctx, &object).await;
+
+        // Act
+        let (actual, status) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .error(Method::GET, ONION_BALANCE_ONION_KEY, StatusCode::NOT_FOUND)
+                .await;
+            api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
+            api_server
+                .list(ONION_KEYS_OWNED, &[&children.onion_keys[0]])
+                .await;
+            api_server
+                .ok(
+                    Method::PATCH,
+                    &apply(ONION_KEYS, 0),
+                    &children.onion_keys[0],
+                )
+                .await;
+            api_server
+                .list(ONION_SERVICES_OWNED, &[&children.onion_services[0]])
+                .await;
+            api_server
+                .list(ONION_BALANCES_OWNED, &[&children.onion_balance])
+                .await;
+            api_server
+                .ok(Method::PATCH, ONION_BALANCE_APPLY, &children.onion_balance)
+                .await;
+            let status = api_server
+                .patch_status(TOR_INGRESS_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        actual.unwrap();
+        assert_eq!(status["status"]["replicas"], json!(1));
     }
 
     #[tokio::test]

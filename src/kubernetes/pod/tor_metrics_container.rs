@@ -1,7 +1,7 @@
 use k8s_openapi::api::core::v1::{Container, EnvVar, EnvVarSource, ObjectFieldSelector};
 
 use super::{
-    ImageConfig,
+    ImageConfig, default_image,
     layout::{POD_NAME_ENV, TOR_METRICS_CONTAINER},
     read_only_root_filesystem,
     tor_env::env_with_defaults,
@@ -17,8 +17,8 @@ pub(crate) fn tor_metrics_container<'a, T: KubernetesResource>(
     enabled: bool,
 ) -> Option<&'a mut Container> {
     if !enabled {
-        // Settings for the operator's container: Kubernetes rejects a container without an image.
-        containers.retain(|f| f.name != TOR_METRICS_CONTAINER || f.image.is_some());
+        // Settings for the operator's container, which isn't there.
+        containers.retain(|f| f.name != TOR_METRICS_CONTAINER);
         return None;
     }
 
@@ -30,8 +30,7 @@ pub(crate) fn tor_metrics_container<'a, T: KubernetesResource>(
         &object.namespace().unwrap_or_default(),
     ));
     container.command = None;
-    container.image = Some(image.uri.clone());
-    container.image_pull_policy = Some(image.pull_policy.clone());
+    default_image(container, image);
 
     container.env = Some(env(
         container.env.take().unwrap_or_default(),
@@ -80,7 +79,7 @@ mod tests {
     use super::*;
     use crate::controllers::tor_proxy::TorProxy;
 
-    fn customer_container(image: Option<&str>) -> Container {
+    fn customer_container() -> Container {
         Container {
             name: "tor-metrics".to_string(),
             env: Some(vec![EnvVar {
@@ -88,7 +87,6 @@ mod tests {
                 value: Some("customer".to_string()),
                 value_from: None,
             }]),
-            image: image.map(String::from),
             ..Default::default()
         }
     }
@@ -114,7 +112,7 @@ mod tests {
     #[test]
     fn tor_metrics_container_customer_env_returns_kept() {
         // Arrange
-        let mut containers = vec![customer_container(None)];
+        let mut containers = vec![customer_container()];
 
         // Act
         tor_metrics_container(&mut containers, &image(), &tor_proxy(), true);
@@ -140,22 +138,9 @@ mod tests {
     }
 
     #[test]
-    fn tor_metrics_container_disabled_returns_customer_container_with_image() {
+    fn tor_metrics_container_disabled_returns_no_container() {
         // Arrange
-        let container = customer_container(Some("customer:tag"));
-        let mut actual = vec![container.clone()];
-
-        // Act
-        tor_metrics_container(&mut actual, &image(), &tor_proxy(), false);
-
-        // Assert
-        assert_eq!(actual, [container]);
-    }
-
-    #[test]
-    fn tor_metrics_container_disabled_returns_no_settings_without_image() {
-        // Arrange
-        let mut actual = vec![customer_container(None)];
+        let mut actual = vec![customer_container()];
 
         // Act
         tor_metrics_container(&mut actual, &image(), &tor_proxy(), false);

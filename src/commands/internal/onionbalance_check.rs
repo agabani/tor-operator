@@ -19,7 +19,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// How long Onion Balance can go without receiving any `OnionService`'s descriptor, however often
 /// it asks. Tor asks each of the 6 or so directories of an address at most once in 15 minutes
-/// (`REND_HID_SERV_DIR_REQUERY_PERIOD`), so about 10 minutes without one is normal.
+/// (`REND_HID_SERV_DIR_REQUERY_PERIOD`), so asking often leaves gaps of about 10 minutes.
 const MIN_DESCRIPTOR_AGE_LIMIT: SignedDuration = SignedDuration::from_mins(20);
 
 /// How many times in a row Onion Balance can ask without receiving one, if it asks rarely.
@@ -32,7 +32,7 @@ pub struct OnionbalanceCheckArgs {
     #[arg(
         long,
         env = "ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY",
-        default_value_t = 60
+        default_value_t = 180
     )]
     pub fetch_descriptor_frequency: u32,
 
@@ -119,7 +119,7 @@ mod tests {
         kubernetes::pod::layout::TOR_OPERATOR_BINARY,
     };
 
-    const FREQUENCY: u32 = 60;
+    const FREQUENCY: u32 = 180;
     const NOW: DateTime = DateTime::constant(2026, 12, 19, 21, 31, 0, 0);
 
     fn received(at: &str) -> String {
@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(
             actual,
             OnionbalanceCheckArgs {
-                fetch_descriptor_frequency: 60,
+                fetch_descriptor_frequency: 180,
                 status_socket: ONIONBALANCE_STATUS_SOCKET.into(),
             }
         );

@@ -11,7 +11,7 @@ use crate::tor::{
 #[derive(Args, Debug)]
 pub struct OnionKeyGenerateArgs {
     /// Directory to write the onion key's files to. Existing files are never overwritten
-    #[arg(long, env, value_hint = clap::ValueHint::DirPath)]
+    #[arg(long, value_hint = clap::ValueHint::DirPath)]
     pub output: Option<PathBuf>,
 }
 

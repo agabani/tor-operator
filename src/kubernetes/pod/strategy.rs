@@ -14,3 +14,25 @@ pub(crate) fn stop_before_start() -> DeploymentStrategy {
         type_: Some("RollingUpdate".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn stop_before_start_returns_no_surge() {
+        // Act
+        let actual = stop_before_start();
+
+        // Assert
+        assert_eq!(
+            serde_json::to_value(actual).unwrap(),
+            json!({
+                "rollingUpdate": { "maxSurge": 0, "maxUnavailable": 1 },
+                "type": "RollingUpdate",
+            })
+        );
+    }
+}

@@ -149,7 +149,8 @@ spec:
         type: object
         x-kubernetes-validations:
         - message: metadata.name must be at most 63 characters, since it goes in labels
-          rule: self.metadata.name.size() <= 63
+          optionalOldSelf: true
+          rule: oldSelf.hasValue() || self.metadata.name.size() <= 63
     served: true
     storage: true
     subresources:

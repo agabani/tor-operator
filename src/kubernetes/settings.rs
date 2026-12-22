@@ -47,7 +47,7 @@ pub struct DeploymentSettings {
     /// Default: false
     pub automount_service_account_token: Option<bool>,
 
-    /// Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes the operator's container of that name.
+    /// Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes the operator's container of that name, except its `command` and `args`.
     #[schemars(transform = super::schema::kubernetes_type)]
     pub containers: Option<Vec<Container>>,
 

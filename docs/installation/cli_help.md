@@ -91,8 +91,6 @@ Run the operator
 
   Possible values: `Always`, `IfNotPresent`, `Never`
 
-* `--tor-operator-image-repository <TOR_OPERATOR_IMAGE_REPOSITORY>` — Tor Operator image repository
-* `--tor-operator-image-tag <TOR_OPERATOR_IMAGE_TAG>` — Tor Operator image tag
 * `--tor-operator-image-uri <TOR_OPERATOR_IMAGE_URI>` — Tor Operator image uri
 
   Default value: `ghcr.io/agabani/tor-operator:1.1.0`

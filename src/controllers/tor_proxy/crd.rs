@@ -23,9 +23,12 @@ const SERVICE_NAME_PATTERN: &str = "^[a-z]([-a-z0-9]*[a-z0-9])?$";
 
 /// The rule that, without `spec.service.name`, the `TorProxy`'s name can name its Service.
 fn service_name_rule() -> Rule {
+    // Kept for a TorProxy from before the rule, which the API server would otherwise refuse every
+    // write to.
     Rule::new(format!(
-        "has(self.spec.service.name) || self.metadata.name.matches('{SERVICE_NAME_PATTERN}')"
+        "has(self.spec.service.name) || self.metadata.name.matches('{SERVICE_NAME_PATTERN}') || (oldSelf.hasValue() && !has(oldSelf.value().spec.service.name))"
     ))
+    .optional_old_self(true)
     .message(
         "without spec.service.name, metadata.name names the Service, so it must start with a letter and have no dots",
     )
@@ -56,6 +59,8 @@ fn service_name_rule() -> Rule {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TorProxySpec {
     /// The Deployment that the operator creates.
+    // Present by default, because autoscalers read its replicas.
+    #[schemars(extend("default" = {}))]
     pub deployment: Option<TorProxySpecDeployment>,
 
     /// A `HorizontalPodAutoscaler` that scales the tor pods.
@@ -154,6 +159,7 @@ pub(crate) struct TorProxySpecService {
     /// Whether the Service gets an address of one IP version or of both: `SingleStack`, `PreferDualStack` for both if the cluster has both, or `RequireDualStack`.
     ///
     /// Default: `SingleStack` for a new Service.
+    #[schemars(transform = crate::kubernetes::schema::optional_enum)]
     pub ip_family_policy: Option<IpFamilyPolicy>,
 
     /// Labels of the Service.

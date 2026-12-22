@@ -13,9 +13,15 @@ pub(crate) const NAME_MAX_LENGTH: u32 = 253;
 /// The longest name of a custom resource, which goes in its `app.kubernetes.io/instance` label.
 pub(crate) const RESOURCE_NAME_MAX_LENGTH: u32 = 63;
 
-/// The rule that a custom resource's name is at most `max_length`.
+/// The rule that a custom resource's name is at most `max_length`, checked only on creation. A name
+/// can't change, and the API server would otherwise refuse every write to an object from before
+/// the rule, even its status or deletion.
 pub(crate) fn resource_name_rule(max_length: u32) -> Rule {
-    Rule::new(format!("self.metadata.name.size() <= {max_length}")).message(
+    Rule::new(format!(
+        "oldSelf.hasValue() || self.metadata.name.size() <= {max_length}"
+    ))
+    .optional_old_self(true)
+    .message(
         format!("metadata.name must be at most {max_length} characters, since it goes in labels")
             .as_str(),
     )

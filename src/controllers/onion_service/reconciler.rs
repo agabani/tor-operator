@@ -360,6 +360,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_changed_key_returns_changed_pod_template() {
+        // Arrange
+        let object = onion_service();
+        let mut changed_onion_key = onion_key();
+        changed_onion_key["status"]["keyId"] =
+            json!("60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752");
+
+        // Act
+        let mut templates = Vec::new();
+        for onion_key in [onion_key(), changed_onion_key] {
+            let (client, mut api_server) = ApiServer::new();
+            let (_, deployment) =
+                tokio::join!(reconciler(Arc::clone(&object), context(client)), async {
+                    api_server.ok(Method::GET, ONION_KEY, &onion_key).await;
+                    api_server.list(SECRETS_OWNED, &[]).await;
+                    api_server
+                        .error(Method::GET, SECRET, StatusCode::NOT_FOUND)
+                        .await;
+                    api_server.echo(Method::PATCH, SECRET_APPLY).await;
+                    api_server.list(DEPLOYMENTS_OWNED, &[]).await;
+                    api_server
+                        .error(Method::GET, DEPLOYMENT, StatusCode::NOT_FOUND)
+                        .await;
+                    let deployment = api_server.echo(Method::PATCH, DEPLOYMENT_APPLY).await;
+                    api_server.list(CONFIG_MAPS_OWNED, &[]).await;
+                    api_server
+                        .patch_status(ONION_SERVICE_STATUS, object.as_ref())
+                        .await;
+                    deployment
+                });
+            templates.push(deployment["spec"]["template"].clone());
+        }
+
+        // Assert
+        assert_ne!(templates[0], templates[1]);
+    }
+
+    #[tokio::test]
     async fn reconciler_config_map_from_before_returns_it_deleted() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();

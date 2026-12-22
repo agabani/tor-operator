@@ -57,7 +57,8 @@ pub(super) fn generate_torrc(
         .data_dir(&tmp_path(TMP_DATA_DIR))
         .control_socket(CONTROL_SOCKET)
         .cookie_authentication(true)
-        .cookie_auth_file(COOKIE_AUTH_FILE);
+        .cookie_auth_file(COOKIE_AUTH_FILE)
+        .default_dormant_timeout_disabled();
     for ip in config
         .pod_network_ip_families
         .iter()
@@ -536,6 +537,39 @@ mod tests {
     }
 
     #[test]
+    fn generate_deployment_replicas_returns_them() {
+        // Arrange
+        let object = TorProxy {
+            metadata: ObjectMeta {
+                name: Some("a".into()),
+                namespace: Some("n".into()),
+                uid: Some("u".into()),
+                ..Default::default()
+            },
+            spec: TorProxySpec {
+                deployment: Some(TorProxySpecDeployment {
+                    replicas: 5,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            &object,
+            &config(),
+            &ConfigHash::new(None, None),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+        );
+
+        // Assert
+        assert_eq!(actual.spec.unwrap().replicas, Some(5));
+    }
+
+    #[test]
     fn generate_deployment_returns_time_to_drain_and_stop() {
         // Arrange
         let object = TorProxy {
@@ -785,6 +819,7 @@ mod tests {
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+DormantTimeoutEnabled 0
 HTTPTunnelPort 0.0.0.0:1080
 SocksPort 0"
         );
@@ -811,6 +846,7 @@ SocksPort 0"
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+DormantTimeoutEnabled 0
 SocksPort 0
 MetricsPort 127.0.0.1:9035
 MetricsPortPolicy accept 127.0.0.1"
@@ -853,6 +889,7 @@ DataDirectory ${TOR_TMP_DIR}/home/.tor
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+DormantTimeoutEnabled 0
 SocksPort 0.0.0.0:9050
 SocksPolicy accept *
 "
@@ -938,6 +975,7 @@ SocksPolicy accept *
 ControlSocket /run/tor/control/socket
 CookieAuthentication 1
 CookieAuthFile /run/tor/control/cookie
+DormantTimeoutEnabled 0
 SocksPort 0.0.0.0:9050"
         );
     }
