@@ -166,6 +166,9 @@ kube-test-example:
   @kubectl apply --server-side --filename ./docs/custom_resource_definitions/
   @kubectl wait --for condition=established --timeout 60s customresourcedefinitions --all
   @helm template example ./example/ | kubectl apply --dry-run=server --filename -
+
+# Checks that the API server rejects invalid resources, after kube-test-example applies the definitions
+kube-test-invalid:
   @bash ./tests/fixtures/invalid/check.sh
 
 # Shows why the tests failed. Helm is already deleting the tor pods, so they come first

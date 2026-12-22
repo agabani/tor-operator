@@ -293,6 +293,43 @@ mod tests {
         let deployment = deployment(
             1,
             DeploymentStatus {
+                replicas: Some(1),
+                updated_replicas: Some(1),
+                ..Default::default()
+            },
+        );
+        let problem = Problem::new(Reason::OnionKeyNotFound, "OnionKey is missing.");
+
+        // Act
+        let actual = deployment_conditions(
+            ResourceName::new("web"),
+            Some(&deployment),
+            &[problem],
+            Some(1),
+            Timestamp::from_second(1).unwrap(),
+        );
+
+        // Assert
+        assert_eq!(
+            actual,
+            [
+                condition("Ready", "False", "OnionKeyNotFound", "OnionKey is missing."),
+                condition(
+                    "Reconciling",
+                    "True",
+                    "OnionKeyNotFound",
+                    "OnionKey is missing."
+                )
+            ]
+        );
+    }
+
+    #[test]
+    fn deployment_conditions_problem_with_zero_available_replicas_returns_only_the_problem() {
+        // Arrange
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
                 available_replicas: Some(0),
                 replicas: Some(1),
                 updated_replicas: Some(1),

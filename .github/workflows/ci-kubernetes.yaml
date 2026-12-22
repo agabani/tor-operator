@@ -84,7 +84,7 @@ jobs:
           # The oldest supported version, `earliest` in k8s-openapi
           node_image: kindest/node:v1.33.12@sha256:3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4
       - name: "Kubernetes: Test Example"
-        run: just kube-test-example
+        run: just kube-test-example kube-test-invalid
 
   helm-test:
     name: "Helm: Test (${{ matrix.arch }})"
