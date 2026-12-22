@@ -19,7 +19,6 @@ Put the values you change in a file, and pass it to `helm upgrade` with `-f valu
 | `rbac.*`, `serviceAccount.*`                          | [Your own cluster role](../security/cluster_role.md#your-own-clusterrole) |
 | `scope.namespaces`                                    | [Only some namespaces](../security/cluster_role.md#only-some-namespaces)  |
 | `podNetwork.ipFamilies`                               | [IPv6](#ipv6)                                                             |
-| `port`                                                | [Health checks](../operations/health_checks.md)                           |
 | `tests.*`                                             | [Testing the installation](#test)                                         |
 
 Every other option of the operator can be set in `env` too, as in the [command-line help](cli_help.md#tor-operator-controller-run).

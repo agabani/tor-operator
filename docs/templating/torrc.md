@@ -79,6 +79,12 @@ The operator relies on them: the `tor` container's [health checks](../operations
 
 To control tor from another container, see [Control Socket](control_socket.md).
 
+## Files
+
+tor can write only to `${TOR_TMP_DIR}`, `/run/tor` and volumes that you mount. `${TOR_TMP_DIR}` is the pod's `tmp-tor` volume, which holds tor's state. It is empty in each new pod, whose tor therefore chooses new entry guards. An OnionService without `spec.onionBalance` can keep its state: define `tmp-tor` in `spec.deployment.volumes` with another source, such as a PersistentVolumeClaim. A TorProxy and a TorIngress's OnionServices can't: their old and new pods run side by side during a restart, and a second tor doesn't start on the same state.
+
+The image has no GeoIP files, so a country code, as in `ExcludeExitNodes {de}`, matches no relay. To use them, mount the files and set `GeoIPFile` and `GeoIPv6File`.
+
 ## SOCKS port
 
 The generated `SocksPort 0` closes tor's default SOCKS port, which publishing a service does not need. If the template sets `SocksPort`, the operator leaves it out. To send traffic out through Tor, use a [TorProxy](../custom_resource_definitions/torproxy.md) instead.

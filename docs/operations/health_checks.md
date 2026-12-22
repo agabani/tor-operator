@@ -31,7 +31,3 @@ spec:
 ```
 
 A probe with its own `exec`, `grpc`, `httpGet` or `tcpSocket` replaces the operator's. The operator's check is internal, and its command can change in any release: don't copy it into your own probes.
-
-## OpenTelemetry
-
-`OTEL_*` variables that you set on the `tor` container apply to the checks too. A collector that does not answer, or an invalid value, can then fail the probe.
