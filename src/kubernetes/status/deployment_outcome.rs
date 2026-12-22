@@ -6,7 +6,7 @@ use super::{Problem, Reason, conditions, sanitize::sanitize};
 use crate::kubernetes::ResourceName;
 
 /// What the Kubernetes API sets `progressDeadlineSeconds` to when it is unset.
-pub(crate) const DEFAULT_PROGRESS_DEADLINE_SECONDS: i32 = 600;
+const DEFAULT_PROGRESS_DEADLINE_SECONDS: i32 = 600;
 
 const NEW_RS_AVAILABLE_REASON: &str = "NewReplicaSetAvailable";
 const TIMED_OUT_REASON: &str = "ProgressDeadlineExceeded";

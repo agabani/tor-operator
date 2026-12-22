@@ -55,9 +55,7 @@ fn reason(error: &Error) -> Reason {
         Error::Kube(kube::Error::Api(status)) if [400, 403, 422].contains(&status.code) => {
             Reason::ApplyRejected
         }
-        Error::HostnameMalformed(_) => Reason::HostnameMalformed,
         Error::NameConflict(_) => Reason::NameConflict,
-        Error::TooManyOnionServices(_) => Reason::TooManyOnionServices,
         _ => Reason::ReconcileError,
     }
 }

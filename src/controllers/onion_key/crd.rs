@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     kubernetes::{
         KubernetesResource, Object, RESOURCE_NAME_MAX_LENGTH, ResourceName, ResourceNameBuf,
-        Subset, resource_name_rule,
+        resource_name_rule,
     },
     tor::{Hostname, KeyId},
 };
@@ -123,13 +123,7 @@ impl OnionKey {
     }
 }
 
-impl KubernetesResource for OnionKey {
-    type Spec = OnionKeySpec;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for OnionKey {}
 
 impl Object for OnionKey {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str = "onion-key";
@@ -150,11 +144,5 @@ impl Object for OnionKey {
 
     fn status(&self) -> Option<&Self::Status> {
         self.status.as_ref()
-    }
-}
-
-impl Subset for OnionKeySpec {
-    fn is_subset(&self, superset: &Self) -> bool {
-        self == superset
     }
 }

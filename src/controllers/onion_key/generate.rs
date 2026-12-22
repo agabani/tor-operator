@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::{ByteString, api::core::v1::Secret};
-use kube::{ResourceExt, core::ObjectMeta};
+use kube::core::ObjectMeta;
 
 use super::{crd::OnionKey, error::SecretError};
 use crate::{
-    kubernetes::{Labels, Subset},
+    kubernetes::Labels,
     tor::{
         ExpandedSecretKey, HOSTNAME_FILE, HiddenServicePublicKey, HiddenServiceSecretKey, Hostname,
         KeyId, PUBLIC_KEY_FILE, PublicKey, SECRET_KEY_FILE,
@@ -28,7 +28,7 @@ pub(super) enum SecretChange {
     Updated(Secret),
 }
 
-/// The `OnionKey`'s key, and the change its Secret needs, if any.
+/// The `OnionKey`'s key, and the Secret to apply if the operator writes it.
 ///
 /// The secret key decides everything: the public key and the hostname follow from it.
 pub(super) fn generate_secret(
@@ -49,25 +49,15 @@ pub(super) fn generate_secret(
         Err(error) => return Err(error),
     };
 
-    let stored_hostname = stored_hostname(secret, &secret_key);
-
     if !object.auto_generate() {
         let key = Key {
-            hostname: stored_hostname?,
+            hostname: stored_hostname(secret, &secret_key)?,
             id: KeyId::from(&secret_key),
         };
         return Ok((key, None));
     }
 
     let (key, desired) = desired_secret(object, labels, &secret_key);
-
-    if stored_hostname.is_ok()
-        && desired.annotations().is_subset(secret.annotations())
-        && desired.labels().is_subset(secret.labels())
-    {
-        return Ok((key, None));
-    }
-
     Ok((key, Some(SecretChange::Updated(desired))))
 }
 
@@ -154,6 +144,8 @@ pub(crate) fn generated_secret(object: &OnionKey) -> Secret {
 
 #[cfg(test)]
 mod tests {
+    use kube::ResourceExt;
+
     use super::*;
     use crate::{
         controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret},
@@ -335,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_secret_auto_generate_valid_secret_returns_its_hostname_unchanged() {
+    fn generate_secret_auto_generate_valid_secret_returns_the_same_key_rewritten() {
         // Arrange
         let object = onion_key(true);
 
@@ -343,10 +335,14 @@ mod tests {
         let actual = run(&object, Some(&written_secret(&object)));
 
         // Assert
-        let Ok((key, None)) = actual else {
-            panic!("expected the Secret left unchanged");
+        let Ok((key, Some(SecretChange::Updated(secret)))) = actual else {
+            panic!("expected the Secret rewritten with the same key");
         };
         assert_eq!(key.hostname.to_string(), fixture_hostname());
+        assert_eq!(
+            secret_data(&secret, "hs_ed25519_secret_key"),
+            fixture("hs_ed25519_secret_key")
+        );
     }
 
     #[test]

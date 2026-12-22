@@ -20,13 +20,14 @@ use super::{
         generate_deployment, generate_horizontal_pod_autoscaler, generate_secret, generate_service,
         generate_torrc,
     },
-    state::{PortError, State},
+    state::State,
 };
 use crate::{
     Result,
     kubernetes::{
         Api, ConditionsExt, ConfigHash, Context, Failure, KubernetesResource, Labels, Object,
-        ReadyEvent, SelectorLabels, log_read_failure, publish_event,
+        Problem, REQUEUE_APPLIED, ReadyEvent, Reason, SelectorLabels, log_read_failure,
+        publish_event,
     },
 };
 
@@ -38,15 +39,9 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
     let labels = object.try_labels()?;
     let selector_labels = object.try_selector_labels()?;
 
-    let port = if object.service_ports_http_tunnel().next().is_none()
-        && object.service_ports_socks().next().is_none()
-    {
-        Err(PortError::NotFound)
-    } else {
-        Ok(())
-    };
+    let spec = validate_spec(&object);
 
-    let deployment: Result<_, Failure> = if port.is_ok()
+    let deployment: Result<_, Failure> = if spec.is_ok()
         && let Ok(torrc) = &torrc
     {
         let secret = generate_secret(&object, &labels, torrc);
@@ -86,7 +81,7 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
 
     let state = State {
         deployment,
-        port,
+        spec,
         torrc: torrc.map(|_| ()),
     };
 
@@ -99,10 +94,23 @@ pub(super) async fn reconciler(object: Arc<TorProxy>, ctx: Arc<Context<Config>>)
         reconcile_tor_proxy(&ctx.api(namespace), &ctx.recorder, &object, &state).await?;
     }
 
-    let action = state.action();
     ctx.finish(object.as_ref(), state.deployment)?;
 
-    Ok(action)
+    Ok(Action::requeue(REQUEUE_APPLIED))
+}
+
+/// Whether the spec holds what the schema checks, for a `TorProxy` stored before it did.
+fn validate_spec(object: &TorProxy) -> Result<(), Problem> {
+    if object.service_ports_http_tunnel().next().is_none()
+        && object.service_ports_socks().next().is_none()
+    {
+        return Err(Problem::new(
+            Reason::NoPortsConfigured,
+            "spec.service.ports has no SOCKS or HTTP_TUNNEL port.",
+        ));
+    }
+
+    Ok(())
 }
 
 /// Deletes the `ConfigMaps` that held the configuration before it moved to a Secret.
@@ -196,7 +204,7 @@ async fn reconcile_tor_proxy(
     let status = TorProxyStatus {
         available_replicas,
         conditions: previous.merge_from(&state.conditions(object, Timestamp::now())),
-        hostname: if state.deployment.is_ok() && state.port.is_ok() && state.torrc.is_ok() {
+        hostname: if state.deployment.is_ok() && state.spec.is_ok() && state.torrc.is_ok() {
             Some(object.service_name().into())
         } else {
             object
@@ -470,7 +478,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reconciler_unchanged_children_returns_ready_without_writing() {
+    async fn reconciler_unchanged_children_returns_ready_without_writing_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
         let ctx = context(client);
@@ -494,11 +502,20 @@ mod tests {
         let (actual, ()) = tokio::join!(reconciler(object, ctx), async {
             api_server.list(SECRETS_OWNED, &[&children.secret]).await;
             api_server
+                .ok(Method::PATCH, SECRET_APPLY, &children.secret)
+                .await;
+            api_server
                 .list(DEPLOYMENTS_OWNED, &[&children.deployment])
+                .await;
+            api_server
+                .ok(Method::PATCH, DEPLOYMENT_APPLY, &children.deployment)
                 .await;
             api_server.list(CONFIG_MAPS_OWNED, &[]).await;
             api_server.list(HORIZONTAL_POD_AUTOSCALERS_OWNED, &[]).await;
             api_server.list(SERVICES_OWNED, &[&children.service]).await;
+            api_server
+                .ok(Method::PATCH, SERVICE_APPLY, &children.service)
+                .await;
             api_server.no_more_requests().await;
         });
 

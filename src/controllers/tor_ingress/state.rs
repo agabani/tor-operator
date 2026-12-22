@@ -1,5 +1,5 @@
 use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Condition, jiff::Timestamp};
-use kube::{Resource, runtime::controller::Action};
+use kube::Resource;
 
 use super::crd::TorIngress;
 use crate::{
@@ -9,13 +9,12 @@ use crate::{
         onion_key::OnionKey,
         onion_service::{OnionService, onion_services_outcome},
     },
-    kubernetes::{
-        Failure, Object, Problem, REQUEUE_APPLIED, REQUEUE_WAITING, Readiness, conditions,
-    },
+    kubernetes::{Failure, Object, Problem, Readiness, conditions},
 };
 
 pub(super) struct State {
     pub(super) applied: Result<Applied, Failure>,
+    pub(super) spec: Result<(), Problem>,
 }
 
 #[expect(
@@ -25,7 +24,7 @@ pub(super) struct State {
 pub(super) struct Applied {
     pub(super) onion_balance: Option<OnionBalance>,
     pub(super) onion_balance_onion_key: Result<OnionKey, Problem>,
-    pub(super) onion_service_onion_keys: Result<Vec<OnionKey>, Problem>,
+    pub(super) onion_service_onion_keys: Result<(), Problem>,
     pub(super) onion_services: Vec<OnionService>,
 }
 
@@ -39,16 +38,6 @@ impl Applied {
 }
 
 impl State {
-    pub(super) fn action(&self) -> Action {
-        if self.applied.as_ref().is_ok_and(|applied| {
-            applied.onion_balance_onion_key.is_ok() && applied.onion_service_onion_keys.is_ok()
-        }) {
-            Action::requeue(REQUEUE_APPLIED)
-        } else {
-            Action::requeue(REQUEUE_WAITING)
-        }
-    }
-
     pub(super) fn conditions(&self, object: &TorIngress, now: Timestamp) -> Vec<Condition> {
         let generation = object.meta().generation;
 
@@ -59,6 +48,11 @@ impl State {
             }
         };
 
+        if let Err(problem) = &self.spec {
+            let current = onion_services_outcome(&applied.onion_services).unwrap_or_default();
+            return conditions(std::slice::from_ref(problem), &current, generation, now);
+        }
+
         let mut problems = vec![];
 
         if let Err(problem) = &applied.onion_balance_onion_key {
@@ -67,17 +61,6 @@ impl State {
 
         if let Err(problem) = &applied.onion_service_onion_keys {
             problems.push(problem.clone());
-        }
-
-        if !problems.is_empty() {
-            let current = match applied.available_onion_services() {
-                0 => String::new(),
-                1 => "1 OnionService is still serving the previous configuration.".into(),
-                serving => {
-                    format!("{serving} OnionServices are still serving the previous configuration.")
-                }
-            };
-            return conditions(&problems, &current, generation, now);
         }
 
         if let Err(problem) =
@@ -102,7 +85,10 @@ mod tests {
 
     use super::*;
     use crate::{
-        controllers::{onion_balance::OnionBalanceStatus, onion_service::OnionServiceStatus},
+        controllers::{
+            onion_balance::{OnionBalanceStatus, too_many_onion_services},
+            onion_service::OnionServiceStatus,
+        },
         kubernetes::{Reason, condition},
     };
 
@@ -160,6 +146,7 @@ mod tests {
                     "Failed to reconcile OnionServices: onionservices \"shop-1\" is forbidden: exceeded quota: shop.",
                 ),
             }),
+            spec: Ok(()),
         };
         let object = tor_ingress();
 
@@ -194,7 +181,7 @@ mod tests {
             applied: Ok(Applied {
                 onion_balance: None,
                 onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Ok(Vec::new()),
+                onion_service_onion_keys: Ok(()),
                 onion_services: vec![onion_service(
                     "shop-0",
                     vec![condition(
@@ -205,6 +192,7 @@ mod tests {
                     )],
                 )],
             }),
+            spec: Ok(()),
         };
         let object = tor_ingress();
 
@@ -243,11 +231,12 @@ mod tests {
                     "OnionKey \"shop-key\" was not found.",
                 )),
                 onion_service_onion_keys: Err(Problem::new(
-                    Reason::OnionServicesPending,
+                    Reason::OnionKeyPending,
                     "Waiting for OnionKey \"shop-0\" to be generated.",
                 )),
                 onion_services: vec![],
             }),
+            spec: Ok(()),
         };
         let object = tor_ingress();
 
@@ -262,29 +251,36 @@ mod tests {
                     "Ready",
                     "False",
                     "OnionKeyNotFound",
-                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
+                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated. OnionBalance \"shop\" is being created. 0 OnionServices: 0 Ready."
                 ),
                 condition(
                     "Reconciling",
                     "True",
                     "OnionKeyNotFound",
-                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated."
+                    "OnionKey \"shop-key\" was not found. Also: Waiting for OnionKey \"shop-0\" to be generated. OnionBalance \"shop\" is being created. 0 OnionServices: 0 Ready."
                 ),
             ]
         );
     }
 
     #[test]
-    fn conditions_onion_keys_pending_with_one_ready_onion_service_returns_the_still_serving_sentence_in_the_singular()
-     {
+    fn conditions_onion_keys_pending_with_ready_onion_services_returns_their_count() {
         // Arrange
         let state = State {
             applied: Ok(Applied {
-                onion_balance: None,
+                onion_balance: Some(onion_balance(
+                    "shop",
+                    vec![condition(
+                        "Ready",
+                        "True",
+                        "Ready",
+                        "Deployment \"shop\" has 1/1 available replicas.",
+                    )],
+                )),
                 onion_balance_onion_key: Ok(OnionKey::default()),
                 onion_service_onion_keys: Err(Problem::new(
-                    Reason::OnionServicesPending,
-                    "Waiting for OnionKey \"shop-2\" to be generated.",
+                    Reason::OnionKeyPending,
+                    "Waiting for OnionKey \"shop-1\" to be generated.",
                 )),
                 onion_services: vec![onion_service(
                     "shop-0",
@@ -296,6 +292,7 @@ mod tests {
                     )],
                 )],
             }),
+            spec: Ok(()),
         };
         let object = tor_ingress();
 
@@ -309,73 +306,14 @@ mod tests {
                 condition(
                     "Ready",
                     "Unknown",
-                    "OnionServicesPending",
-                    "Waiting for OnionKey \"shop-2\" to be generated. 1 OnionService is still serving the previous configuration."
+                    "OnionKeyPending",
+                    "Waiting for OnionKey \"shop-1\" to be generated. 1 OnionService: 1 Ready."
                 ),
                 condition(
                     "Reconciling",
                     "True",
-                    "OnionServicesPending",
-                    "Waiting for OnionKey \"shop-2\" to be generated. 1 OnionService is still serving the previous configuration."
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn conditions_onion_keys_pending_with_ready_onion_services_returns_the_still_serving_sentence()
-    {
-        // Arrange
-        let state = State {
-            applied: Ok(Applied {
-                onion_balance: None,
-                onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Err(Problem::new(
-                    Reason::OnionServicesPending,
-                    "Waiting for OnionKey \"shop-2\" to be generated.",
-                )),
-                onion_services: vec![
-                    onion_service(
-                        "shop-0",
-                        vec![condition(
-                            "Ready",
-                            "True",
-                            "Ready",
-                            "Deployment \"shop-0\" has 1/1 available replicas.",
-                        )],
-                    ),
-                    onion_service(
-                        "shop-1",
-                        vec![condition(
-                            "Ready",
-                            "True",
-                            "Ready",
-                            "Deployment \"shop-1\" has 1/1 available replicas.",
-                        )],
-                    ),
-                ],
-            }),
-        };
-        let object = tor_ingress();
-
-        // Act
-        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
-
-        // Assert
-        assert_eq!(
-            actual,
-            vec![
-                condition(
-                    "Ready",
-                    "Unknown",
-                    "OnionServicesPending",
-                    "Waiting for OnionKey \"shop-2\" to be generated. 2 OnionServices are still serving the previous configuration."
-                ),
-                condition(
-                    "Reconciling",
-                    "True",
-                    "OnionServicesPending",
-                    "Waiting for OnionKey \"shop-2\" to be generated. 2 OnionServices are still serving the previous configuration."
+                    "OnionKeyPending",
+                    "Waiting for OnionKey \"shop-1\" to be generated. 1 OnionService: 1 Ready."
                 ),
             ]
         );
@@ -396,7 +334,7 @@ mod tests {
                     )],
                 )),
                 onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Ok(Vec::new()),
+                onion_service_onion_keys: Ok(()),
                 onion_services: vec![onion_service(
                     "shop-0",
                     vec![condition(
@@ -407,6 +345,7 @@ mod tests {
                     )],
                 )],
             }),
+            spec: Ok(()),
         };
         let object = tor_ingress();
 
@@ -433,7 +372,7 @@ mod tests {
             applied: Ok(Applied {
                 onion_balance: None,
                 onion_balance_onion_key: Ok(OnionKey::default()),
-                onion_service_onion_keys: Ok(Vec::new()),
+                onion_service_onion_keys: Ok(()),
                 onion_services: vec![onion_service(
                     "shop-0",
                     vec![
@@ -442,6 +381,7 @@ mod tests {
                     ],
                 )],
             }),
+            spec: Ok(()),
         };
 
         let object = tor_ingress();
@@ -455,5 +395,50 @@ mod tests {
             .find(|condition| condition.type_ == "Ready")
             .map(|condition| (condition.status.as_str(), condition.reason.as_str()));
         assert_eq!(actual, Some(("False", "OnionServicesStalled")));
+    }
+
+    #[test]
+    fn conditions_too_many_onion_services_returns_stalled_with_their_count() {
+        // Arrange
+        let state = State {
+            applied: Ok(Applied {
+                onion_balance: None,
+                onion_balance_onion_key: Ok(OnionKey::default()),
+                onion_service_onion_keys: Ok(()),
+                onion_services: vec![onion_service(
+                    "shop-0",
+                    vec![condition(
+                        "Ready",
+                        "True",
+                        "Ready",
+                        "Deployment \"shop-0\" has 1/1 available replicas.",
+                    )],
+                )],
+            }),
+            spec: Err(too_many_onion_services("spec.onionService.replicas")),
+        };
+        let object = tor_ingress();
+
+        // Act
+        let actual = state.conditions(&object, Timestamp::from_second(1).unwrap());
+
+        // Assert
+        assert_eq!(
+            actual,
+            vec![
+                condition(
+                    "Ready",
+                    "False",
+                    "TooManyOnionServices",
+                    "spec.onionService.replicas asks for more than 10 OnionServices, and tor clients reject an address with more. 1 OnionService: 1 Ready."
+                ),
+                condition(
+                    "Stalled",
+                    "True",
+                    "TooManyOnionServices",
+                    "spec.onionService.replicas asks for more than 10 OnionServices, and tor clients reject an address with more. 1 OnionService: 1 Ready."
+                ),
+            ]
+        );
     }
 }

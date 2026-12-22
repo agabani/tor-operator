@@ -16,6 +16,7 @@ use kube::core::ObjectMeta;
 use super::{controller::Config, crd::TorProxy};
 use crate::{
     Result,
+    commands::internal::tor_check::TorCheckArgsCondition,
     commands::internal::tor_run,
     kubernetes::{
         ConfigHash, Labels, SelectorLabels, drain, drain_grace_period_seconds, empty_dir_volume,
@@ -129,6 +130,8 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             &mut containers,
             &config.tor_image,
             tor_run::container_args(None, None),
+            // An idle tor client builds no circuits, so it would never become ready again.
+            TorCheckArgsCondition::EnoughDirInfo,
         );
 
         let ports = container.ports.get_or_insert_with(Default::default);
@@ -155,12 +158,15 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, false);
     }
 
-    tor_metrics_container(
+    // Tor's metrics last while it drains.
+    if let Some(container) = tor_metrics_container(
         &mut containers,
         &config.tor_operator_image,
         object,
         object.metrics_enabled(),
-    );
+    ) {
+        drain(container, DRAIN_SECONDS);
+    }
 
     secure_containers(&mut containers);
     containers
@@ -301,6 +307,25 @@ mod tests {
     }
 
     #[test]
+    fn generate_deployment_containers_metrics_returns_tor_metrics_drained_with_tor() {
+        // Arrange
+        let object = TorProxy {
+            spec: TorProxySpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        let pre_stop = actual[1].lifecycle.as_ref().unwrap().pre_stop.as_ref();
+        assert_eq!(pre_stop.unwrap().sleep, Some(SleepAction { seconds: 30 }));
+    }
+
+    #[test]
     fn generate_deployment_containers_metrics_returns_tor_metrics() {
         // Arrange
         let object = TorProxy {
@@ -332,6 +357,22 @@ mod tests {
         // Assert
         let pre_stop = actual[0].lifecycle.as_ref().unwrap().pre_stop.as_ref();
         assert_eq!(pre_stop.unwrap().sleep, Some(SleepAction { seconds: 30 }));
+    }
+
+    #[test]
+    fn generate_deployment_containers_returns_ready_with_enough_dir_info() {
+        // Arrange
+        let object = TorProxy::default();
+
+        // Act
+        let actual = generate_deployment_containers(&object, &config());
+
+        // Assert
+        let command = actual[0].readiness_probe.as_ref().unwrap().exec.as_ref();
+        assert_eq!(
+            command.unwrap().command.as_ref().unwrap().last().unwrap(),
+            "enough-dir-info"
+        );
     }
 
     #[test]

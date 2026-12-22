@@ -2,7 +2,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     future, io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -22,7 +25,7 @@ use crate::{
     commands::shutdown_signal::shutdown_signal,
     kubernetes::pod::layout::{METRICS_ADDRESS, ONIONBALANCE_STATUS_SOCKET},
     telemetry::{attribute, otel},
-    tor::{Metric, MetricKind, parse_metrics, parse_onionbalance_status},
+    tor::{Metric, MetricKind, get_onionbalance_status, parse_metrics, parse_onionbalance_status},
 };
 
 /// tor's page has about 32 kB.
@@ -185,31 +188,13 @@ fn log_change(args: &TorMetricsArgs, source: &str, error: Option<&str>) {
 }
 
 async fn read_onion_balance(socket: &Path) -> io::Result<Metrics> {
-    let status = get_status(socket).await?;
+    let status = timeout(READ_TIMEOUT, get_onionbalance_status(socket)).await??;
     let now = Timestamp::now().to_zoned(TimeZone::UTC).datetime();
     parse_onionbalance_status(&status, now).map_err(io::Error::other)
 }
 
 async fn read_tor(address: &str) -> io::Result<Metrics> {
     get_page(address).await.map(|page| parse_metrics(&page))
-}
-
-#[cfg(unix)]
-async fn get_status(socket: &Path) -> io::Result<String> {
-    timeout(READ_TIMEOUT, async {
-        let mut status = String::new();
-        tokio::net::UnixStream::connect(socket)
-            .await?
-            .read_to_string(&mut status)
-            .await?;
-        Ok(status)
-    })
-    .await?
-}
-
-#[cfg(not(unix))]
-fn get_status(_: &Path) -> impl Future<Output = io::Result<String>> {
-    future::ready(Err(io::ErrorKind::Unsupported.into()))
 }
 
 /// Reads no further than the page: tor keeps the connection open.
@@ -253,11 +238,13 @@ async fn content_length<S: AsyncBufRead + Unpin>(stream: &mut S) -> io::Result<u
 /// Holds the latest metrics for the exporter, which asks for them when it sends.
 struct Forwarder {
     attributes: Vec<KeyValue>,
-    /// `None` while the source doesn't answer.
-    latest: Arc<Mutex<Option<Metrics>>>,
+    /// Kept while the source doesn't answer: a delta exporter would otherwise send a counter's
+    /// whole value again when it answers.
+    latest: Arc<Mutex<Metrics>>,
     meter: Meter,
     observed: BTreeSet<String>,
     source: Source,
+    up: Arc<AtomicBool>,
 }
 
 impl Forwarder {
@@ -272,28 +259,34 @@ impl Forwarder {
             meter,
             observed: BTreeSet::new(),
             source,
+            up: Arc::default(),
         };
         forwarder.observe_up();
         forwarder
     }
 
-    /// The other metrics are gone when the source doesn't answer, which no alert on their values sees.
+    /// The other metrics keep their last values while the source doesn't answer, so only this tells.
     fn observe_up(&self) {
         let attributes = self.attributes.clone();
-        let latest = Arc::clone(&self.latest);
+        let up = Arc::clone(&self.up);
         self.meter
             .u64_observable_gauge(self.source.up)
             .with_description(format!("Whether {} answers.", self.source.name))
             .with_unit("1")
             .with_callback(move |observer| {
-                let up = latest.lock().expect("no holder panics").is_some();
-                observer.observe(up.into(), &attributes);
+                observer.observe(up.load(Ordering::Relaxed).into(), &attributes);
             })
             .build();
     }
 
+    /// Sets what the source answered, or nothing if it didn't.
     fn set(&mut self, metrics: Option<Metrics>) {
-        for (name, metric) in metrics.iter().flatten() {
+        self.up.store(metrics.is_some(), Ordering::Relaxed);
+        let Some(metrics) = metrics else {
+            return;
+        };
+
+        for (name, metric) in &metrics {
             if self.observed.insert(name.clone()) {
                 self.observe(name, metric);
             }
@@ -309,11 +302,7 @@ impl Forwarder {
             let name = name.to_string();
             move |observer: &dyn AsyncInstrument<f64>| {
                 let latest = latest.lock().expect("no holder panics");
-                for (labels, value) in latest
-                    .iter()
-                    .filter_map(|metrics| metrics.get(&name))
-                    .flat_map(|metric| &metric.samples)
-                {
+                for (labels, value) in latest.get(&name).iter().flat_map(|metric| &metric.samples) {
                     let labels = labels
                         .iter()
                         .map(|(key, value)| KeyValue::new(key.clone(), value.clone()));
@@ -460,7 +449,7 @@ tor_hs_intro_established_count{onion="a"} 6
     }
 
     #[test]
-    fn forwarder_set_none_returns_no_metrics() {
+    fn forwarder_set_none_returns_the_last_metrics() {
         // Arrange
         let test = TestMetrics::new();
         let mut forwarder = Forwarder::new(&args(), TOR, test.provider.meter("test"));
@@ -472,7 +461,9 @@ tor_hs_intro_established_count{onion="a"} 6
         // Assert
         assert_eq!(
             test.series("tor_hs_intro_established_count"),
-            Vec::<String>::new()
+            [
+                "tor_operator.resource.kind=OnionService tor_operator.resource.name=web tor_operator.resource.namespace=shop 6"
+            ]
         );
     }
 

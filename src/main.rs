@@ -12,8 +12,8 @@ use tor_operator::{
     commands::{
         controller_run, crd_generate,
         internal::{
-            binary_copy, exec, http_wait, markdown_generate, onionbalance_run, resource_wait,
-            tor_check, tor_metrics, tor_run, tor_wait,
+            binary_copy, exec, http_wait, markdown_generate, onionbalance_check, onionbalance_run,
+            resource_wait, tor_check, tor_metrics, tor_run, tor_wait,
         },
         onion_key_generate,
     },
@@ -92,6 +92,9 @@ async fn run_internal(command: &InternalCommands, provider: &otel::Provider) -> 
         InternalCommands::Markdown(MarkdownCommands::Generate(args)) => {
             markdown_generate::run(args).await?;
             ExitCode::SUCCESS
+        }
+        InternalCommands::Onionbalance(OnionbalanceCommands::Check(args)) => {
+            onionbalance_check::run(args).await
         }
         InternalCommands::Onionbalance(OnionbalanceCommands::Run(args)) => {
             if let Some(command) = onionbalance_run::run(args).await? {

@@ -13,9 +13,9 @@
 - **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.
 - **Configuration in a Secret:** the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as `web-onionservice`, instead of a ConfigMap, because a torrc template can hold credentials. `spec.configMap` is now `spec.secret`.
 - **Torrc templates:** the `tor` container replaces only `${NAME}` with an environment variable, not `$NAME`.
-- **At most 10 OnionServices per address:** tor clients reject an address with more.
+- **At most 10 OnionServices per address:** tor clients reject an address with more. A resource from before 2.0 that asks for more is `Stalled` with the reason `TooManyOnionServices`.
 - **Private registries:** every tor pod now also pulls the operator's image, so set `imagePullSecrets` on its resource.
-- **Probes:** a pod is ready once tor has bootstrapped. A `livenessProbe` or `readinessProbe` you set on the `tor` container is now used, not ignored.
+- **Probes:** a pod is ready while tor has enough directory information and, except in a TorProxy, has built a circuit. An OnionBalance's `onionbalance` container restarts after 20 minutes without its OnionServices' descriptors. A `livenessProbe` or `readinessProbe` you set on the `tor` or `onionbalance` container is now used, not ignored.
 - **SOCKS port:** tor's default `127.0.0.1:9050` is closed, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port.
 - **Control port:** every control listener needs a cookie or a password, and OnionBalance pods no longer open `127.0.0.1:6666`.
 - **Pod security:** pods meet the `restricted` Pod Security Standard by default, and tor and Onion Balance run with a read-only root filesystem. A container's own `securityContext` is now used, not replaced.
@@ -69,6 +69,11 @@
 - Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
 - The operator sends the Kubernetes API fewer requests, and only so many at once, however many resources there are.
+- The operator applies every object it manages each time it reconciles, so a label or annotation you remove from a resource's settings is removed from its objects too.
+- A resource waiting for an OnionKey continues as soon as the OnionKey is ready, instead of checking every 5 seconds.
+- A TorIngress applies its HorizontalPodAutoscaler and OnionServices without waiting for its OnionBalance's OnionKey, and its OnionBalance lists the OnionServices whose OnionKeys are ready, without waiting for the others.
+- An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionService, which keeps serving its visitors for 2 minutes as it stops, overlaps its replacement.
+- The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.
 
 ### Fixed
 
@@ -78,6 +83,9 @@
 - Changes going unnoticed for minutes after an outage of the Kubernetes API.
 - `onionbalance` restarting until tor is connected.
 - Onion Balance logging onion addresses.
+- Pods staying ready after tor lost the directory information it needs to build circuits.
+- An Onion Balance that stopped publishing going unnoticed.
+- Reconciles failing when an object that the operator was deleting was already gone.
 - A resource's pods joining another resource's through a `tor.agabani.co.uk/part-of` label set on it.
 - Deleting a resource being logged, and counted in the metrics, as a failed reconcile.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.

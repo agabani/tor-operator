@@ -8,7 +8,7 @@ use opentelemetry::metrics::Meter;
 
 use crate::{
     controllers::{onion_balance, onion_key, onion_service, tor_ingress, tor_proxy},
-    kubernetes::{ImageConfig, IpFamily, Scope},
+    kubernetes::{Health, ImageConfig, IpFamily, Scope},
     telemetry::metrics::Metrics,
 };
 
@@ -179,16 +179,17 @@ pub async fn run(
     config.reset_reader_on_write = true;
     let client = Client::try_from(config)?;
 
-    let metrics = Metrics::new(meter);
+    let metrics = Metrics::new(&meter);
 
-    let scopes = Scope::from_namespaces(&args.scope_namespaces);
+    let health = Health::default();
+    let scopes = Scope::from_namespaces(&args.scope_namespaces, &health);
     let controllers = scopes
         .iter()
         .map(|scope| Box::pin(run_controllers(args, &client, &metrics, scope)));
 
     let http_server = async {
         match args.port {
-            Some(port) => http_server::run(port).await,
+            Some(port) => http_server::run(port, health).await,
             None => std::future::pending().await,
         }
     };

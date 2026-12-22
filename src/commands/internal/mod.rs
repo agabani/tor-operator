@@ -3,6 +3,7 @@ pub(crate) mod container_setup;
 mod envsubst;
 pub mod http_wait;
 pub mod markdown_generate;
+pub mod onionbalance_check;
 pub mod onionbalance_run;
 pub mod resource_wait;
 mod retry;

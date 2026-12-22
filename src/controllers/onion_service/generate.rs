@@ -12,6 +12,7 @@ use kube::core::ObjectMeta;
 
 use super::{controller::Config, crd::OnionService};
 use crate::{
+    commands::internal::tor_check::TorCheckArgsCondition,
     commands::internal::tor_run,
     controllers::onion_key::OnionKey,
     kubernetes::{
@@ -24,7 +25,8 @@ use crate::{
             TMP_HIDDEN_SERVICE_DIR, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME, TOR_TMP_SIZE_LIMIT,
             TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        secret_volume, secure_containers, tor_container, tor_metrics_container, volume_mount,
+        secret_volume, secure_containers, stop_before_start, tor_container, tor_metrics_container,
+        volume_mount,
     },
     tor::{HIDDEN_SERVICE_FILES, OBConfig, Torrc, TorrcTemplateError},
 };
@@ -83,6 +85,7 @@ pub(super) fn generate_deployment(
                 match_labels: Some(selector_labels.into()),
                 ..Default::default()
             },
+            strategy: Some(stop_before_start()),
             template: PodTemplateSpec {
                 metadata: Some(object.deployment().pod_metadata(labels, config_hash)),
                 spec: Some(PodSpec {
@@ -109,16 +112,24 @@ pub(super) fn generate_deployment(
 
 fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec<Container> {
     let mut containers = object.deployment().containers.clone().unwrap_or_default();
+    let drain_seconds = object
+        .onion_balanced()
+        .then_some(TOR_CONTAINER_DRAIN_SECONDS);
 
     {
         let ob_config = object
             .onion_balanced()
             .then(|| format!("{CONFIGS_MOUNT}/{OB_CONFIG_KEY}"));
         let args = tor_run::container_args(Some(SECRETS_MOUNT), ob_config.as_deref());
-        let container = tor_container(&mut containers, &config.tor_image, args);
+        let container = tor_container(
+            &mut containers,
+            &config.tor_image,
+            args,
+            TorCheckArgsCondition::CircuitEstablished,
+        );
 
-        if object.onion_balanced() {
-            drain(container, TOR_CONTAINER_DRAIN_SECONDS);
+        if let Some(seconds) = drain_seconds {
+            drain(container, seconds);
         }
 
         volume_mount(container, SECRETS_VOLUME, SECRETS_MOUNT, true);
@@ -128,12 +139,16 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
         hidden_service_mount(container, HIDDEN_SERVICE_VOLUME);
     }
 
-    tor_metrics_container(
+    // Tor's metrics last while it drains.
+    if let Some(container) = tor_metrics_container(
         &mut containers,
         &config.tor_operator_image,
         object,
         object.metrics_enabled(),
-    );
+    ) && let Some(seconds) = drain_seconds
+    {
+        drain(container, seconds);
+    }
 
     secure_containers(&mut containers);
     containers
@@ -382,6 +397,41 @@ mod tests {
     }
 
     #[test]
+    fn generate_deployment_containers_onion_balanced_metrics_returns_tor_metrics_drained_with_tor()
+    {
+        // Arrange
+        let object = &OnionService {
+            spec: OnionServiceSpec {
+                metrics: Some(MetricsSettings { enabled: true }),
+                onion_balance: Some(OnionServiceSpecOnionBalance {
+                    onion_key: OnionServiceSpecOnionBalanceOnionKey {
+                        hostname: Hostname::new("hostname.onion".into()),
+                    },
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        // Act
+        let containers = generate_deployment_containers(object, &config());
+        let actual = containers
+            .iter()
+            .find(|f| f.name == "tor-metrics")
+            .and_then(|f| f.lifecycle.as_ref())
+            .and_then(|f| f.pre_stop.as_ref());
+
+        // Assert
+        assert_eq!(
+            actual,
+            Some(&LifecycleHandler {
+                sleep: Some(SleepAction { seconds: 120 }),
+                ..Default::default()
+            })
+        );
+    }
+
+    #[test]
     fn generate_deployment_containers_onion_balanced_returns_drain() {
         // Arrange
         let object = &OnionService {
@@ -592,6 +642,36 @@ mod tests {
             hidden_service(actual),
             (Some("Memory".into()), Some("/tmp/tor/var/lib/tor".into()))
         );
+    }
+
+    #[test]
+    fn generate_deployment_default_returns_one_pod_at_a_time() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            ..Default::default()
+        };
+        let object = &OnionService {
+            metadata: metadata.clone(),
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &ConfigHash::new(None, None),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        );
+
+        // Assert
+        assert_eq!(actual.spec.unwrap().strategy, Some(stop_before_start()));
     }
 
     #[test]

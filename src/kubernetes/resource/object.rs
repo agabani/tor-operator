@@ -34,7 +34,7 @@ pub(crate) trait Object: kube::ResourceExt<DynamicType = ()> {
 
     fn patch_status(&self, status: &Self::Status) -> Patch<serde_json::Value> {
         Patch::Merge(serde_json::json!({
-            "status": nullify_removed(serde_json::json!(status), &serde_json::json!(self.status()))
+            "status": status
         }))
     }
 
@@ -156,25 +156,9 @@ pub(crate) trait Object: kube::ResourceExt<DynamicType = ()> {
     }
 }
 
-fn nullify_removed(mut patch: serde_json::Value, stored: &serde_json::Value) -> serde_json::Value {
-    if let (serde_json::Value::Object(patch), serde_json::Value::Object(stored)) =
-        (&mut patch, stored)
-    {
-        for (key, stored) in stored {
-            let value = match patch.remove(key) {
-                Some(value) => nullify_removed(value, stored),
-                None => serde_json::Value::Null,
-            };
-            patch.insert(key.clone(), value);
-        }
-    }
-    patch
-}
-
 #[cfg(test)]
 mod tests {
     use kube::core::ObjectMeta;
-    use serde_json::json;
 
     use super::*;
     use crate::controllers::onion_service::OnionService;
@@ -189,48 +173,6 @@ mod tests {
             },
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn nullify_removed_missing_fields_returns_null_for_them() {
-        // Arrange
-        let stored = json!({
-            "conditions": [{ "type": "Service" }, { "type": "Initialized" }],
-            "hostname": "hostname",
-            "replicas": 3,
-            "summary": { "Initialized": "Initialized", "Service": "Ready" },
-        });
-        let patch = json!({
-            "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
-            "replicas": 3,
-            "summary": { "Initialized": "PortNotFound", "Port": "NotFound" },
-        });
-
-        // Act
-        let actual = nullify_removed(patch, &stored);
-
-        // Assert
-        assert_eq!(
-            actual,
-            json!({
-                "conditions": [{ "type": "Port" }, { "type": "Initialized" }],
-                "hostname": null,
-                "replicas": 3,
-                "summary": { "Initialized": "PortNotFound", "Port": "NotFound", "Service": null },
-            })
-        );
-    }
-
-    #[test]
-    fn nullify_removed_nothing_stored_returns_the_patch() {
-        // Arrange
-        let patch = json!({ "replicas": 3, "summary": { "Port": "NotFound" } });
-
-        // Act
-        let actual = nullify_removed(patch.clone(), &json!(null));
-
-        // Assert
-        assert_eq!(actual, patch);
     }
 
     #[test]

@@ -503,13 +503,7 @@ impl TorIngress {
     }
 }
 
-impl KubernetesResource for TorIngress {
-    type Spec = TorIngressSpec;
-
-    fn spec(&self) -> &Self::Spec {
-        &self.spec
-    }
-}
+impl KubernetesResource for TorIngress {}
 
 impl Object for TorIngress {
     const APP_KUBERNETES_IO_COMPONENT_VALUE: &'static str = "tor-ingress";

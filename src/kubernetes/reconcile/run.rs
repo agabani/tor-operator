@@ -48,10 +48,19 @@ pub(crate) async fn run<O, C, F>(
     metrics.record_watch_errors::<O>(0);
     let mut logged = LoggedErrors::default();
     let limit = Arc::clone(&scope.limit);
+    let health = scope.health.register();
 
-    controller
+    let store = controller.store();
+    let synced = async {
+        if store.wait_until_ready().await.is_ok() {
+            health.synced();
+        }
+    };
+
+    let running = controller
         .with_config(controller::Config::default().concurrency(CONCURRENCY))
         .trigger_backoff(WatchBackoff::default())
+        // Without the web server, which stops the operator first.
         .shutdown_on_signal()
         .run(
             move |object, ctx| {
@@ -66,11 +75,13 @@ pub(crate) async fn run<O, C, F>(
         )
         .for_each(|result| {
             if let Err(controller::Error::QueueError(error)) = result {
+                health.watch_failed(Instant::now());
                 report_watch_error::<O>(&metrics, &mut logged, &error);
             }
             std::future::ready(())
-        })
-        .await;
+        });
+
+    futures::future::join(synced, running).await;
 }
 
 fn report_watch_error<O>(metrics: &Metrics, logged: &mut LoggedErrors, error: &impl Display)
@@ -118,7 +129,7 @@ mod tests {
     use super::*;
     use crate::{
         controllers::onion_key::OnionKey,
-        kubernetes::{ApiServer, scope::LIMIT},
+        kubernetes::{ApiServer, Health, scope::LIMIT},
         telemetry::{TestMetrics, logged},
     };
 
@@ -144,7 +155,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             "metadata": { "resourceVersion": "1" },
         });
-        let scopes = Scope::from_namespaces(namespaces);
+        let scopes = Scope::from_namespaces(namespaces, &Health::default());
         let controllers = scopes.iter().map(async |scope| {
             let (client, mut api_server) = ApiServer::new();
             let api = scope.api::<OnionKey>(&client);

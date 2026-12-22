@@ -12,10 +12,13 @@ use kube::core::ObjectMeta;
 
 use super::{controller::Config, crd::OnionBalance};
 use crate::{
-    commands::internal::{onionbalance_run, tor_metrics, tor_run},
+    commands::internal::{
+        onionbalance_run, tor_check::TorCheckArgsCondition, tor_metrics, tor_run,
+    },
     controllers::onion_key::OnionKey,
     kubernetes::{
         ConfigHash, Labels, SelectorLabels, empty_dir_volume,
+        onionbalance_container_liveness_probe,
         pod::layout::{
             CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
             ONIONBALANCE_CONFIGS_VOLUME, ONIONBALANCE_CONTAINER, ONIONBALANCE_STATUS_SOCKET,
@@ -24,8 +27,9 @@ use crate::{
             TOR_CONFIGS_VOLUME, TOR_OPERATOR_BINARY, TOR_OPERATOR_MOUNT, TOR_OPERATOR_VOLUME,
             TOR_TMP_SIZE_LIMIT, TOR_TMP_VOLUME, TORRC_KEY, VOLUME_SIZE_LIMIT, tmp_path,
         },
-        read_only_root_filesystem, secret_volume, secure_containers, tor_container, tor_env,
-        tor_metrics_container, tor_tmp_dir_mount, vec_get_or_insert, volume_mount,
+        read_only_root_filesystem, secret_volume, secure_containers, stop_before_start,
+        tor_container, tor_env, tor_metrics_container, tor_tmp_dir_mount, vec_get_or_insert,
+        volume_mount,
     },
     tor::{
         ConfigYaml, ConfigYamlService, ConfigYamlServiceInstance, SECRET_KEY_FILE, Torrc,
@@ -64,9 +68,7 @@ pub(super) fn generate_config_yaml(object: &OnionBalance) -> ConfigYaml {
                 .collect(),
             key: format!("{SECRETS_MOUNT}/{SECRET_KEY_FILE}"),
         }],
-        status_socket_location: object
-            .metrics_enabled()
-            .then(|| ONIONBALANCE_STATUS_SOCKET.into()),
+        status_socket_location: Some(ONIONBALANCE_STATUS_SOCKET.into()),
     }
 }
 
@@ -92,6 +94,7 @@ pub(super) fn generate_deployment(
                 match_labels: Some(selector_labels.into()),
                 ..Default::default()
             },
+            strategy: Some(stop_before_start()),
             template: PodTemplateSpec {
                 metadata: Some(object.deployment().pod_metadata(labels, config_hash)),
                 spec: Some(object.deployment().pod_spec(
@@ -117,18 +120,19 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
         container.image = Some(config.onion_balance_image.uri.clone());
         container.image_pull_policy = Some(config.onion_balance_image.pull_policy.clone());
+        container.liveness_probe = Some(onionbalance_container_liveness_probe(
+            container.liveness_probe.take(),
+        ));
         volume_mount(container, SECRETS_VOLUME, SECRETS_MOUNT, true);
         volume_mount(container, ONIONBALANCE_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
         volume_mount(container, RUN_TOR_VOLUME, RUN_TOR_MOUNT, true);
-        if object.metrics_enabled() {
-            volume_mount(
-                container,
-                RUN_ONIONBALANCE_VOLUME,
-                RUN_ONIONBALANCE_MOUNT,
-                false,
-            );
-        }
+        volume_mount(
+            container,
+            RUN_ONIONBALANCE_VOLUME,
+            RUN_ONIONBALANCE_MOUNT,
+            false,
+        );
         tor_tmp_dir_mount(container, ONIONBALANCE_TMP_VOLUME);
         read_only_root_filesystem(container);
     }
@@ -138,6 +142,7 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
             &mut containers,
             &config.tor_image,
             tor_run::container_args(None, None),
+            TorCheckArgsCondition::CircuitEstablished,
         );
         volume_mount(container, TOR_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
         volume_mount(container, TOR_OPERATOR_VOLUME, TOR_OPERATOR_MOUNT, true);
@@ -190,9 +195,7 @@ pub(super) fn generate_deployment_volumes(
         &[TORRC_KEY],
     );
     empty_dir_volume(&mut volumes, TOR_OPERATOR_VOLUME, VOLUME_SIZE_LIMIT);
-    if object.metrics_enabled() {
-        empty_dir_volume(&mut volumes, RUN_ONIONBALANCE_VOLUME, VOLUME_SIZE_LIMIT);
-    }
+    empty_dir_volume(&mut volumes, RUN_ONIONBALANCE_VOLUME, VOLUME_SIZE_LIMIT);
     empty_dir_volume(&mut volumes, RUN_TOR_VOLUME, VOLUME_SIZE_LIMIT);
     empty_dir_volume(&mut volumes, ONIONBALANCE_TMP_VOLUME, VOLUME_SIZE_LIMIT);
     empty_dir_volume(&mut volumes, TOR_TMP_VOLUME, TOR_TMP_SIZE_LIMIT);
@@ -260,27 +263,6 @@ mod tests {
     }
 
     #[test]
-    fn generate_config_yaml_metrics_returns_the_status_socket() {
-        // Arrange
-        let object = OnionBalance {
-            spec: OnionBalanceSpec {
-                metrics: Some(MetricsSettings { enabled: true }),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        // Act
-        let actual = generate_config_yaml(&object).to_string();
-
-        // Assert
-        assert!(
-            actual.contains("\nstatus-socket-location: /run/onionbalance/status\n"),
-            "{actual}"
-        );
-    }
-
-    #[test]
     fn generate_config_yaml_onion_services_returns_an_instance_each() {
         // Arrange
         let object = OnionBalance {
@@ -322,6 +304,7 @@ mod tests {
   - address: hostname3.onion
     name: hostname3.onion
   key: /etc/secrets/hs_ed25519_secret_key
+status-socket-location: /run/onionbalance/status
 "
         );
     }
@@ -487,6 +470,36 @@ mod tests {
 
         // Assert
         assert_pod_hardened(&actual.spec.unwrap().template.spec.unwrap());
+    }
+
+    #[test]
+    fn generate_deployment_default_returns_one_pod_at_a_time() {
+        // Arrange
+        let metadata = ObjectMeta {
+            name: Some("a".into()),
+            ..Default::default()
+        };
+        let object = &OnionBalance {
+            metadata: metadata.clone(),
+            ..Default::default()
+        };
+        let onion_key = &OnionKey {
+            metadata,
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_deployment(
+            object,
+            &config(),
+            &ConfigHash::new(None, None),
+            &Labels::default(),
+            &SelectorLabels::from(BTreeMap::new()),
+            onion_key,
+        );
+
+        // Assert
+        assert_eq!(actual.spec.unwrap().strategy, Some(stop_before_start()));
     }
 
     #[test]

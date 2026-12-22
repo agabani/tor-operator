@@ -23,7 +23,7 @@ use crate::{
 pub(super) fn generate_onion_balance(
     object: &TorIngress,
     labels: &Labels,
-    onion_service_onion_keys: &[OnionKey],
+    onion_service_onion_keys: &[&OnionKey],
 ) -> Result<OnionBalance> {
     Ok(OnionBalance {
         metadata: ObjectMeta {
@@ -316,7 +316,11 @@ mod tests {
         let onion_keys = [onion_key(Some("a.onion")), onion_key(None)];
 
         // Act
-        let actual = generate_onion_balance(&object, &labels(&object), &onion_keys);
+        let actual = generate_onion_balance(
+            &object,
+            &labels(&object),
+            &onion_keys.iter().collect::<Vec<_>>(),
+        );
 
         // Assert
         let Err(Error::MissingObjectKey(key)) = actual else {
@@ -332,7 +336,12 @@ mod tests {
         let onion_keys = [onion_key(Some("a.onion")), onion_key(Some("b.onion"))];
 
         // Act
-        let actual = generate_onion_balance(&object, &labels(&object), &onion_keys).unwrap();
+        let actual = generate_onion_balance(
+            &object,
+            &labels(&object),
+            &onion_keys.iter().collect::<Vec<_>>(),
+        )
+        .unwrap();
 
         // Assert
         let hostnames: Vec<_> = actual

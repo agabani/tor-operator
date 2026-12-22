@@ -34,7 +34,7 @@ use k8s_openapi::{
 use crate::tor::TorrcTemplateError;
 
 pub(crate) use conditions_ext::ConditionsExt;
-pub(crate) use deployment_outcome::{DEFAULT_PROGRESS_DEADLINE_SECONDS, deployment_conditions};
+pub(crate) use deployment_outcome::deployment_conditions;
 pub(crate) use failure::Failure;
 #[cfg(test)]
 pub(crate) use fixtures::condition;
@@ -66,7 +66,7 @@ pub(crate) enum Reason {
     // Progressing
     /// The `OnionBalance` has not caught up with its latest change yet.
     OnionBalancePending,
-    /// The referenced `OnionKey` has not caught up with its latest change yet.
+    /// An `OnionKey` is being generated or has not caught up with its latest change yet.
     OnionKeyPending,
     /// One or more `OnionServices` are being created or have not caught up yet.
     OnionServicesPending,
@@ -80,7 +80,7 @@ pub(crate) enum Reason {
     OnionBalanceNotReady,
     /// The referenced `OnionKey` does not exist.
     OnionKeyNotFound,
-    /// The referenced `OnionKey` is not ready.
+    /// An `OnionKey` is not ready.
     OnionKeyNotReady,
     /// None of the `OnionServices` are ready.
     OnionServicesNotReady,
@@ -108,7 +108,7 @@ pub(crate) enum Reason {
     NoPortsConfigured,
     /// The `OnionBalance` is stalled.
     OnionBalanceStalled,
-    /// The referenced `OnionKey` is stalled.
+    /// An `OnionKey` is stalled.
     OnionKeyStalled,
     /// One or more `OnionServices` are stalled.
     OnionServicesStalled,

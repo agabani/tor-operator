@@ -19,16 +19,25 @@ pub struct TorCheckArgs {
     pub tor_control_port: TorCheckArgsTorControlPort,
 }
 
-#[derive(ValueEnum, Debug, Clone, PartialEq, Eq)]
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TorCheckArgsCondition {
-    /// Tor has bootstrapped to 100%
-    Bootstrapped,
+    /// Tor has enough directory information and has built a circuit
+    CircuitEstablished,
 
     /// Tor has enough directory information to build circuits
     EnoughDirInfo,
 
     /// Tor answers on its control port
     Responsive,
+}
+
+impl From<TorCheckArgsCondition> for String {
+    fn from(value: TorCheckArgsCondition) -> Self {
+        ValueEnum::to_possible_value(&value)
+            .expect("no variant is skipped")
+            .get_name()
+            .into()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,19 +103,15 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
     control.authenticate().await?;
 
     match condition {
-        TorCheckArgsCondition::Bootstrapped => {
-            let phase = control.bootstrap_phase().await?;
-            if phase.progress < 100 {
-                return Err(format!("tor is bootstrapping: {phase}").into());
+        TorCheckArgsCondition::CircuitEstablished => {
+            enough_dir_info(&mut control).await?;
+            if !control.circuit_established().await? {
+                return Err("tor has not built a circuit".to_string().into());
             }
-            Ok(format!("tor has bootstrapped: {phase}"))
+            Ok("tor has built a circuit".to_string())
         }
         TorCheckArgsCondition::EnoughDirInfo => {
-            if !control.enough_dir_info().await? {
-                return Err("tor does not have enough directory information"
-                    .to_string()
-                    .into());
-            }
+            enough_dir_info(&mut control).await?;
             Ok("tor has enough directory information".to_string())
         }
         TorCheckArgsCondition::Responsive => {
@@ -114,6 +119,17 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
             Ok(format!("tor is responsive: {version}"))
         }
     }
+}
+
+async fn enough_dir_info<S: AsyncRead + AsyncWrite + Unpin>(
+    control: &mut Control<S>,
+) -> Result<(), ControlError> {
+    if !control.enough_dir_info().await? {
+        return Err("tor does not have enough directory information"
+            .to_string()
+            .into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -203,36 +219,51 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn control_condition_bootstrapped_returns_phase() {
+    async fn control_condition_circuit_established_returns_message() {
         // Arrange
         let (control, _server) = control(concat!(
-            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n",
-            "250 OK\r\n",
+            "250-status/enough-dir-info=1\r\n250 OK\r\n",
+            "250-status/circuit-established=1\r\n250 OK\r\n",
         ))
         .await;
 
         // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::Bootstrapped).await;
+        let actual = control_condition(control, &TorCheckArgsCondition::CircuitEstablished).await;
 
         // Assert
-        assert_eq!("tor has bootstrapped: 100% (done): Done", actual.unwrap());
+        assert_eq!("tor has built a circuit", actual.unwrap());
     }
 
     #[tokio::test]
-    async fn control_condition_bootstrapping_returns_error() {
+    async fn control_condition_circuit_not_established_returns_error() {
         // Arrange
         let (control, _server) = control(concat!(
-            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=50 TAG=loading_descriptors SUMMARY=\"Loading relay descriptors\"\r\n",
-            "250 OK\r\n",
+            "250-status/enough-dir-info=1\r\n250 OK\r\n",
+            "250-status/circuit-established=0\r\n250 OK\r\n",
         ))
         .await;
 
         // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::Bootstrapped).await;
+        let actual = control_condition(control, &TorCheckArgsCondition::CircuitEstablished).await;
 
         // Assert
         assert_eq!(
-            "tor is bootstrapping: 50% (loading_descriptors): Loading relay descriptors",
+            "tor has not built a circuit",
+            actual.unwrap_err().to_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_circuit_established_without_enough_dir_info_returns_error() {
+        // Arrange
+        let (control, _server) = control("250-status/enough-dir-info=0\r\n250 OK\r\n").await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::CircuitEstablished).await;
+
+        // Assert
+        assert_eq!(
+            "tor does not have enough directory information",
             actual.unwrap_err().to_string()
         );
     }

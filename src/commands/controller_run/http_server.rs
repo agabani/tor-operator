@@ -1,10 +1,13 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    time::Instant,
+};
 
-use axum::{Router, routing::get};
+use axum::{Router, extract::State, http::StatusCode, routing::get};
 use socket2::{Domain, Socket, Type};
 use tokio::net::TcpListener;
 
-use crate::commands::shutdown_signal::shutdown_signal;
+use crate::{commands::shutdown_signal::shutdown_signal, kubernetes::Health};
 
 /// Connections waiting to be accepted, as many as tokio allows by default.
 const BACKLOG: i32 = 1024;
@@ -12,10 +15,11 @@ const BACKLOG: i32 = 1024;
 /// # Errors
 ///
 /// Returns an error if the TCP listener fails to bind or the server encounters an I/O error.
-pub(super) async fn run(port: u16) -> std::io::Result<()> {
+pub(super) async fn run(port: u16, health: Health) -> std::io::Result<()> {
     let app = Router::new()
-        .route("/livez", get(handler))
-        .route("/readyz", get(handler));
+        .route("/livez", get(livez))
+        .route("/readyz", get(readyz))
+        .with_state(health);
 
     let listener = bind(port)?;
 
@@ -54,7 +58,16 @@ fn bind(port: u16) -> std::io::Result<TcpListener> {
     TcpListener::from_std(socket.into())
 }
 
-async fn handler() {}
+async fn livez() {}
+
+/// Ready once every controller has seen its resources, and while none keeps failing to watch them.
+async fn readyz(State(health): State<Health>) -> StatusCode {
+    if health.is_ready(Instant::now()) {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -75,5 +88,31 @@ mod tests {
 
         // Assert
         assert!(actual.is_ok());
+    }
+
+    #[tokio::test]
+    async fn readyz_synced_controllers_returns_ok() {
+        // Arrange
+        let health = Health::default();
+        health.register().synced();
+
+        // Act
+        let actual = readyz(State(health)).await;
+
+        // Assert
+        assert_eq!(actual, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn readyz_unsynced_controller_returns_unavailable() {
+        // Arrange
+        let health = Health::default();
+        health.register();
+
+        // Act
+        let actual = readyz(State(health)).await;
+
+        // Assert
+        assert_eq!(actual, StatusCode::SERVICE_UNAVAILABLE);
     }
 }

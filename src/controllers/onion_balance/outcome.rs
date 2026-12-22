@@ -1,4 +1,4 @@
-use super::crd::OnionBalance;
+use super::crd::{MAX_ONION_SERVICES, OnionBalance};
 use crate::{
     Result,
     kubernetes::{Object, Problem, Readiness, Reason, ResourceName},
@@ -35,6 +35,16 @@ pub(crate) fn onion_balance_outcome<'a>(
             format!("OnionBalance \"{name}\" is stalled: {message}"),
         )),
     }
+}
+
+/// The problem with a spec whose `field` asks for more `OnionServices` than one address can have.
+pub(crate) fn too_many_onion_services(field: &str) -> Problem {
+    Problem::new(
+        Reason::TooManyOnionServices,
+        format!(
+            "{field} asks for more than {MAX_ONION_SERVICES} OnionServices, and tor clients reject an address with more."
+        ),
+    )
 }
 
 #[cfg(test)]

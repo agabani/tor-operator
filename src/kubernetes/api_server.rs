@@ -185,6 +185,13 @@ impl Concurrent {
         received.body
     }
 
+    /// Answers the request with `body`, and returns the request's body.
+    pub(crate) fn ok(&mut self, method: Method, uri: &str, body: &Value) -> Value {
+        let received = self.take(method, uri);
+        respond(received.send, StatusCode::OK, body);
+        received.body
+    }
+
     fn received(&self) -> Vec<String> {
         self.requests
             .iter()
