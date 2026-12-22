@@ -4,11 +4,9 @@ An OnionBalance publishes several OnionServices under the onion address of an [O
 
 ```console
 $ kubectl get onionbalance web
-NAME   HOSTNAME        ONIONSERVICES   READY   REASON   AGE
-web    example.onion   3               True    Ready    5m
+NAME   HOSTNAME        READY   REASON   AGE
+web    example.onion   True    Ready    5m
 ```
-
-`ONIONSERVICES` is the number of OnionServices it balances.
 
 ## Examples
 

@@ -9,14 +9,14 @@
 [Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) shows which changes affect you, and what to do.
 
 - **Kubernetes:** 1.33 or newer. Helm refuses to install the chart on an older version.
-- **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`.
+- **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`, and no longer an OnionBalance's number of OnionServices.
 - **OnionKey reasons:** `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` are now `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`.
 - **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.
 - **Configuration in a Secret:** the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as `web-onionservice`, instead of a ConfigMap, because a torrc template can hold credentials. `spec.configMap` is now `spec.secret`.
 - **Torrc templates:** the `tor` container replaces only `${NAME}` with an environment variable, not `$NAME`.
 - **At most 10 OnionServices per address:** tor clients reject an address with more. A resource from before 2.0 that asks for more is `Stalled` with the reason `TooManyOnionServices`.
 - **Private registries:** every tor pod now also pulls the operator's image, so set `imagePullSecrets` on its resource.
-- **Probes:** a pod is ready while tor has enough directory information and, except in a TorProxy, has built a circuit. An OnionBalance's `onionbalance` container restarts after 20 minutes without its OnionServices' descriptors. A `livenessProbe` or `readinessProbe` you set on the `tor` or `onionbalance` container is now used, not ignored.
+- **Probes:** a pod is ready while tor has enough directory information and, except in a TorProxy, has built a circuit. An OnionBalance's `onionbalance` container restarts after 20 minutes without its OnionServices' descriptors. A `livenessProbe` or `readinessProbe` you set on the `tor` container is now used, not ignored.
 - **SOCKS port:** tor's default `127.0.0.1:9050` is closed, unless the torrc template sets `SocksPort` or a TorProxy has a `SOCKS` port.
 - **Control port:** every control listener needs a cookie or a password, and OnionBalance pods no longer open `127.0.0.1:6666`.
 - **Pod security:** pods meet the `restricted` Pod Security Standard by default, and tor and Onion Balance run with a read-only root filesystem. A container's own `securityContext` is now used, not replaced.
@@ -29,7 +29,7 @@
 - **Removed fields:** a TorIngress's `spec.onionBalance.onionKey.annotations` and `labels`, which were never applied.
 - **Pod labels:** `spec.deployment.labels` and `annotations` go on the Deployment only. `spec.deployment.podLabels` and `podAnnotations` go on the pods.
 - **Helm values:** `onionBalance.image` and `tor.image` are removed. Use `env.ONION_BALANCE_IMAGE_*` and `env.TOR_IMAGE_*`. `clusterRole` and `clusterRoleBinding` are now `rbac.create` and `rbac.annotations`. `service.port` is now `port`, and the chart creates the Service only for `helm test`. Helm refuses a removed value, and one that the operator can't start with.
-- **`--otel-*` options:** removed. Set the `OTEL_*` environment variables, which they read already. Only `controller run` sends telemetry.
+- **`--otel-*` options:** removed. Set the `OTEL_*` environment variables, which they read already.
 - **Image pull policies:** the operator does not start if one is empty or unknown.
 - **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.
 - **`onion-key generate`:** stops instead of overwriting a key.

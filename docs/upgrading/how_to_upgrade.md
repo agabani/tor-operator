@@ -24,11 +24,11 @@ docker run --rm ghcr.io/agabani/tor-operator:<version> crd generate \
   | kubectl apply --server-side -f -
 ```
 
-`--server-side` is needed because the definitions are too large for the annotation that a client-side `kubectl apply` keeps. If you created them with `kubectl create` or another tool, kubectl reports a conflict with that tool the first time: add `--force-conflicts` once.
+If you created them without `--server-side`, kubectl reports a conflict the first time: add `--force-conflicts` once.
 
 > **Setting `customResourceDefinition.create: false` on an existing install deletes every resource**, and the keys that the operator generated, because Helm removes the definitions. [Set `helm.sh/resource-policy: keep`](../installation/helm.md#uninstall) with a `helm upgrade` of its own first.
 
-The order matters: the old operator works with the new definitions, but the new operator does not work properly with the old ones, because Kubernetes drops the fields they don't have.
+Upgrade the operator straight after. Until then, the 1.1 operator can't change what a TorIngress runs, though its pods keep serving. In the other order, Kubernetes drops the new operator's fields that the old definitions don't have.
 
 ## Restarts
 
@@ -44,6 +44,6 @@ helm history tor-operator --namespace tor-operator
 helm rollback tor-operator <revision> --namespace tor-operator
 ```
 
-Onion addresses stay the same, and every pod restarts again. Settings that the older version doesn't have are deleted from your resources: apply them again when you upgrade again.
+Onion addresses stay the same, and every pod restarts again. Settings that only one of the two versions has are gone from your resources: apply your manifests for the older version.
 
-With custom resource definitions you manage yourself, keep the new ones: the old operator works with them.
+With custom resource definitions you manage yourself, apply the older version's after you stop the operator, and before `helm rollback`: the 1.1 operator can't manage a TorIngress with the 2.0 ones.

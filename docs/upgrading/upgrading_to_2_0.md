@@ -12,7 +12,7 @@ Two changes affect everyone:
 This lists your resources that another change affects, and the section to read. It needs [jq](https://jqlang.org).
 
 ```shell
-kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq -r '
+kubectl get onionbalances,onionkeys,onionservices,toringresses,torproxies -A -o json | jq -r '
   .items[]
   | "\(.kind) \(.metadata.namespace)/\(.metadata.name)" as $name
   | any(.metadata.ownerReferences[]?; .kind == "TorIngress") as $managed
@@ -24,8 +24,10 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
         then "Probes and hooks" else empty end),
       (if ($all | length) > ($ours | length) or any($all[]; .securityContext) or any($ours[]; .image or .imagePullPolicy)
         then "Your own containers" else empty end),
-      (if .spec.torrc.template // "" | test("(^|\\n)[ \\t]*[+/]?controlport[ \\t]"; "i")
+      (if .spec.torrc.template // "" | test("(^|\\n)[ \\t]*[+/]?control(port|socket)[ \\t]"; "i")
         then "ControlPort" else empty end),
+      (if .spec.torrc.template // "" | test("(^|\\n)[ \\t]*[+/]?(log[ \\t].*[ \\t]file|\\w+(dir|directory|file))[ \\t]+/"; "i")
+        then "Files" else empty end),
       (if .kind == "TorProxy" and any(.spec.service.ports[]?; .protocol != "SOCKS" and .protocol != "HTTP_TUNNEL")
         then "TorProxy protocol" else empty end),
       (if (.kind == "TorIngress" and (.spec.onionService.replicas == 0
@@ -34,7 +36,7 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
         then "Number of OnionServices" else empty end),
       (if any((.spec.ports, .spec.onionService.ports)[]?; .target == "")
         then "Empty target" else empty end),
-      (if .spec.configMap or .spec.onionBalance.configMap or .spec.onionService.configMap
+      (if ($managed | not) and (.spec.configMap or .spec.onionBalance.configMap or .spec.onionService.configMap)
         then "Configuration Secret" else empty end),
       (if any((.spec.torrc, .spec.onionBalance.torrc, .spec.onionService.torrc) | .template? | strings;
           test("\\$[A-Za-z_]"))
@@ -42,7 +44,8 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
       (if any((.spec.onionBalance.onionKey.hostname, .spec.onionServices[]?.onionKey.hostname) | strings;
           test("^[a-z2-7]{56}\\.onion$") | not)
         then "Onion addresses" else empty end),
-      (if .kind == "TorIngress" and (.spec.onionBalance.onionKey.annotations or .spec.onionBalance.onionKey.labels)
+      (if (.kind == "TorIngress" and (.spec.onionBalance.onionKey.annotations or .spec.onionBalance.onionKey.labels))
+          or (.kind == "OnionKey" and (.spec.autoGenerate | not) and (.spec.secret.annotations or .spec.secret.labels))
         then "Removed fields" else empty end),
       (if ($managed | not) and any((.spec.deployment, .spec.onionBalance.deployment, .spec.onionService.deployment)
           | objects; .labels or .annotations)
@@ -51,7 +54,7 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
   | "\(.)\t\($name)"' | sort
 ```
 
-A TorIngress manages the OnionBalance and OnionServices with its name: change them in its `spec.onionBalance` and `spec.onionService`.
+A TorIngress manages the OnionBalance and OnionServices it owns: change them in its `spec.onionBalance` and `spec.onionService`.
 
 ## Check your installation
 
@@ -61,6 +64,7 @@ A TorIngress manages the OnionBalance and OnionServices with its name: change th
 | Set `onionBalance`, `tor` or an image pull policy in Helm values    | [Helm values](#helm-values)                               |
 | Set `clusterRole`, `clusterRoleBinding` or `service` in Helm values | [Helm values](#helm-values)                               |
 | Pass `--otel-*` options to the CLI                                  | [OpenTelemetry options](#opentelemetry-options)           |
+| Run the operator without the chart                                  | [Without the chart](#without-the-chart)                   |
 | Use your own Tor or Onion Balance image                             | [Your own images](#your-own-images)                       |
 | Manage the operator's cluster role yourself                         | [Your own cluster role](#your-own-cluster-role)           |
 | Run `onion-key generate` in a script                                | [Generating a key](#generating-a-key)                     |
@@ -72,6 +76,7 @@ A TorIngress manages the OnionBalance and OnionServices with its name: change th
 | 1.1                                                                                       | 2.0                                                          |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `State` column                                                                            | `Ready` and `Reason` columns                                 |
+| `OnionServices` column of an OnionBalance                                                 | none: `spec.onionServices` lists them                        |
 | `status.summary`                                                                          | the `Ready` condition                                        |
 | `Initialized` condition                                                                   | the `Ready` condition                                        |
 | `OnionKey`, `Torrc`, `Port`, `OnionBalanceOnionKey` and `OnionServiceOnionKey` conditions | the `Ready` condition's `reason`                             |
@@ -126,20 +131,27 @@ These changes affect containers that you add to a pod:
 | Your `securityContext` is used, not ignored                                                   | Check that the container still works with it                                                                                  |
 | Containers can't gain privileges, for example with `sudo`                                     | On 1.1, set `securityContext.allowPrivilegeEscalation: true` on the container                                                 |
 | An `image` or `imagePullPolicy` on the `tor` or `onionbalance` container is used, not ignored | On 1.1, remove it, unless you want it                                                                                         |
+| The directory in `TOR_TMP_DIR` has a volume of the operator's                                 | On 1.1, don't mount your own there                                                                                            |
 | The `RuntimeDefault` seccomp profile applies                                                  | On 1.1, set another `seccompProfile` in `spec.deployment.securityContext`                                                     |
 
 ## ControlPort
 
-A `ControlPort` in the torrc template now needs a password or a cookie. Without one, clients get `515 Authentication failed`.
+A `ControlPort` or `ControlSocket` in the torrc template now needs a password or a cookie. Without one, clients get `515 Authentication failed`. The cookie is in `/run/tor/control/cookie`, even if the template sets `CookieAuthFile`.
 
-**After upgrading:** move the client to the [control socket](../templating/control_socket.md), and remove the `ControlPort`.
+**After upgrading:** move the client to the [control socket](../templating/control_socket.md), and remove yours.
 
-**To keep the `ControlPort`:** add the output of `tor --hash-password` to the template, and have the client send the password. On an OnionService or TorProxy, do this on 1.1. On an OnionBalance, do it after upgrading, because 1.1 itself connects without a password.
+**To keep it:** add the output of `tor --hash-password` to the template, and have the client send the password. On an OnionService or TorProxy, do this on 1.1. On an OnionBalance, do it after upgrading, because 1.1 itself connects without a password.
 
 ```text
 ControlPort 127.0.0.1:9051
 HashedControlPassword 16:<hash>
 ```
+
+## Files
+
+The root filesystem of the `tor` container is now read-only, so tor stops if the torrc template has it write anywhere but `${TOR_TMP_DIR}` or a volume you mount, as in `Log notice file /tmp/notices.log`.
+
+**On 1.1:** change the path to one in `${TOR_TMP_DIR}`. Files that tor only reads can stay.
 
 ## TorProxy protocol
 
@@ -173,7 +185,7 @@ The configuration that the operator generates for tor and Onion Balance is now i
 
 **After upgrading:** rename the field. Until then, Kubernetes ignores `configMap`, so a name, annotations or labels that you set there are back to their defaults, and `kubectl apply` refuses it. A name that you set must not be the name of an OnionKey's Secret.
 
-If you roll back to 1.1, it creates the ConfigMaps again, and the Secrets stay until you delete their resource.
+If you roll back to 1.1, it creates the ConfigMaps again, without your `configMap` settings until you apply them, and the Secrets stay until you delete their resource.
 
 ## Onion addresses
 
@@ -183,7 +195,7 @@ An onion address in `onionKey.hostname` must now be exactly as tor writes it: lo
 
 ## Removed fields
 
-A TorIngress's `spec.onionBalance.onionKey.annotations` and `labels` are removed: they were never applied, and `kubectl apply` refuses them.
+A TorIngress's `spec.onionBalance.onionKey.annotations` and `labels` are removed. An OnionKey's `spec.secret.annotations` and `labels` need `autoGenerate: true`. They were never applied, and `kubectl apply` refuses them.
 
 **On 1.1:** remove them.
 
@@ -234,7 +246,13 @@ Look through the values you set with `helm get values tor-operator --namespace t
 
 ## OpenTelemetry options
 
-The CLI's `--otel-*` options are removed: set the `OTEL_*` environment variables, which they read already. Only `controller run` sends telemetry.
+The CLI's `--otel-*` options are removed: set the `OTEL_*` environment variables, which they read already. Of the commands you run, only `controller run` sends telemetry.
+
+## Without the chart
+
+`controller run` serves the health checks only with `--port`, which no longer defaults to 8080, and on every address: `--host` is removed.
+
+**When upgrading:** pass `--port 8080`, and remove `--host` or `HOST`.
 
 ## Your own images
 
@@ -263,7 +281,15 @@ Tor and Onion Balance now run with a read-only root filesystem. Both may write t
 | `tor_operator_reconciliation_errors_total` | The count of `tor_operator.reconcile.duration` with an `error.type`                       |
 | `tor_operator_kubernetes_api_usage_total`  | The count of `tor_operator.kubernetes.request.duration`, which no longer includes watches |
 
-The attribute `controller`, such as `onion-key`, is now `tor_operator.resource.kind`, such as `OnionKey`.
+And their attributes:
+
+| 1.1                               | 2.0                                              |
+| --------------------------------- | ------------------------------------------------ |
+| `controller`, such as `onion-key` | `tor_operator.resource.kind`, such as `OnionKey` |
+| `error`                           | `error.type`                                     |
+| `kind`                            | `tor_operator.object.kind`                       |
+| `verb`                            | `tor_operator.kubernetes.verb`                   |
+| `group`, `version`                | none                                             |
 
 See [OpenTelemetry](../operations/opentelemetry.md#metrics).
 
