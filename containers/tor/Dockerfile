@@ -120,4 +120,6 @@ FROM gcr.io/distroless/static:latest@sha256:4c2cd1dee442c9a99924a378c7c126fac8fe
 
 COPY --from=rootfs / /
 
+USER 10001:10001
+
 CMD ["/usr/local/bin/tor"]

@@ -1,0 +1,6 @@
+# onionbalance's install_requires, except setuptools. The Dockerfile checks that nothing is missing
+cryptography>=2.5
+pycryptodomex
+PyYAML>=4.2b1
+setproctitle
+stem>=1.8

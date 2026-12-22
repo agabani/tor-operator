@@ -1,266 +1,201 @@
 name: "CD: Post Release"
+
 on:
   push:
     tags:
       - "v*"
 
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+permissions: {}
 
 jobs:
-  release-github:
-    name: "Release: GitHub"
+  check:
+    name: "Check"
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    outputs:
-      version: ${{ github.ref_name }}
+      actions: read
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          persist-credentials: false
+      - name: "The tag is the version"
+        run: |
+          grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          grep -qxF "version: ${GITHUB_REF_NAME#v}" charts/tor-operator/Chart.yaml
+          grep -qxF "appVersion: \"${GITHUB_REF_NAME#v}\"" charts/tor-operator/Chart.yaml
+          grep -qF "## [${GITHUB_REF_NAME#v}] - " CHANGELOG.md
+      - name: "The default images exist"
+        run: |
+          mapfile -t images < <(grep -oP '^ +default_value = "\Kghcr\.io/[^"]+' src/commands/controller_run/mod.rs)
+          test "${#images[@]}" -eq 2
+          for image in "${images[@]}"; do
+            docker buildx imagetools inspect "$image"
+          done
+      - name: "CI passed on main"
+        run: |
+          for workflow in ci-documentation.yaml ci-kubernetes.yaml ci-rust.yaml; do
+            conclusion=$(gh run list --branch main --commit "$GITHUB_SHA" --workflow "$workflow" --limit 1 --json conclusion --jq '.[].conclusion')
+            echo "$workflow: ${conclusion:-has not finished}"
+            test "$conclusion" = success
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-  release-binary:
-    name: "Release: Binary"
-    needs: release-github
+  binary:
+    name: "Binary (${{ matrix.build }})"
+    needs: check
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
-        build: [x86_64-linux, x86_64-macos, x86_64-windows]
         include:
-          - build: x86_64-linux
-            os: ubuntu-latest
-            rust: stable
-            target: x86_64-unknown-linux-musl
           - build: aarch64-linux
             os: ubuntu-24.04-arm
-            rust: stable
             target: aarch64-unknown-linux-musl
-          - build: x86_64-macos
-            os: macos-latest
-            rust: stable
-            target: x86_64-apple-darwin
           - build: aarch64-macos
             os: macos-latest
-            rust: stable
             target: aarch64-apple-darwin
+          - build: x86_64-linux
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - build: x86_64-macos
+            os: macos-latest
+            target: x86_64-apple-darwin
           - build: x86_64-windows
             os: windows-latest
-            rust: stable
             target: x86_64-pc-windows-msvc
-    runs-on: ${{ matrix.os }}
-    permissions:
-      attestations: write
-      contents: write
-      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: tor-operator-${{ github.ref_name }}-${{ matrix.build }}
+      TARGET: ${{ matrix.target }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Toolchain
         run: |
-          rustup toolchain install ${{ matrix.rust }} --profile minimal --target ${{ matrix.target }}
-          rustup default ${{ matrix.rust }}
+          rustup toolchain install
+          rustup target add "$TARGET"
       - name: musl
-        if: ${{ endsWith(matrix.target, '-musl') }}
+        if: endsWith(matrix.target, '-musl')
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
-      - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: "Toolchain: cargo-auditable"
-        run: just auditable-install
+        run: cargo install cargo-auditable --locked --version "$(sed -n 's/^cargo-auditable = "=\(.*\)"$/\1/p' tools/Cargo.toml)"
       - name: Build
-        run: cargo auditable build --release --target ${{ matrix.target }} --verbose
+        run: cargo auditable build --locked --release --target "$TARGET"
         env:
           # gcc's default outline atomics on aarch64 need glibc's `__getauxval`
           CFLAGS_aarch64_unknown_linux_musl: -mno-outline-atomics
       - name: Archive
-        id: archive
         run: |
-          mkdir -p dist
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then
-            cp "target/${{ matrix.target }}/release/tor-operator.exe" "dist/"
-            7z a tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.zip ./dist/tor-operator.exe
-            echo "asset=tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.zip" >> "$GITHUB_OUTPUT"
+          mkdir archive dist
+          cp LICENSE docs/licenses/third_party.yaml archive/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/tor-operator.exe" archive/
+            (cd archive && 7z a "../dist/$NAME.zip" .)
           else
-            cp "target/${{ matrix.target }}/release/tor-operator" "dist/"
-            tar czf "tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.tar.gz" -C "dist" .
-            echo "asset=tor-operator-${{ needs.release-github.outputs.version }}-${{ matrix.build }}.tar.gz" >> "$GITHUB_OUTPUT"
+            cp "target/$TARGET/release/tor-operator" archive/
+            tar czf "dist/$NAME.tar.gz" -C archive .
           fi
-        shell: bash
-      - name: "Attest: Provenance"
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ steps.archive.outputs.asset }}
-      - name: Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
-        with:
-          files: ${{ steps.archive.outputs.asset }}
-
-  release-container-image:
-    name: "Release: Container Image"
-    needs: release-github
-    runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux/amd64
-            os: ubuntu-latest
-          - platform: linux/arm64
-            os: ubuntu-24.04-arm
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Prepare
-        run: |
-          platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push by digest
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          platforms: ${{ matrix.platform }}
-          labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
-          sbom: true
-      - name: Export digest
-        run: |
-          mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "/tmp/digests/${digest#sha256:}"
-      - name: Upload digest
+      - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digests-${{ env.PLATFORM_PAIR }}
-          path: /tmp/digests/*
+          name: release-${{ matrix.build }}
+          path: dist/*
           if-no-files-found: error
           retention-days: 1
 
-  release-container-manifest:
-    name: "Release: Container Manifest"
-    runs-on: ubuntu-latest
+  image:
+    name: "Image"
+    needs: binary
     permissions:
       attestations: write
       contents: read
       id-token: write
       packages: write
-    needs:
-      - release-container-image
-    steps:
-      - name: Download digests
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          merge-multiple: true
-          pattern: digests-*
-          path: /tmp/digests
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create manifest list and push
-        working-directory: /tmp/digests
-        run: |
-          # shellcheck disable=SC2046
-          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@sha256:%s ' *)
-      - name: Inspect image
-        id: inspect
-        run: |
-          docker buildx imagetools inspect "$IMAGE"
-          echo "digest=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
-          for arch in amd64 arm64; do
-            docker buildx imagetools inspect "$IMAGE" --format "{{json (index .SBOM \"linux/$arch\").SPDX}}" > "/tmp/sbom-$arch.spdx.json"
-          done
-        env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
-      - name: "Attest: Provenance"
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-digest: ${{ steps.inspect.outputs.digest }}
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-      - name: "Attest: SBOM (amd64)"
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          sbom-path: /tmp/sbom-amd64.spdx.json
-          subject-digest: ${{ steps.inspect.outputs.digest }}
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-      - name: "Attest: SBOM (arm64)"
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          sbom-path: /tmp/sbom-arm64.spdx.json
-          subject-digest: ${{ steps.inspect.outputs.digest }}
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+    uses: ./.github/workflows/release-image.yaml
+    with:
+      context: .
+      labels: ""
+      tags: |
+        type=semver,pattern={{version}}
+        type=semver,pattern={{major}}.{{minor}}
 
-  release-helm:
-    name: "Release: Helm"
+  # Runs no build code, as it can sign and publish.
+  release:
+    name: "Release"
+    needs: image
     runs-on: ubuntu-latest
     permissions:
+      attestations: write
       contents: write
-    needs:
-      - release-container-manifest
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "Toolchain: helm"
+        uses: ./.github/actions/helm
+      - name: Download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-      - name: Configure Git
+          merge-multiple: true
+          pattern: release-*
+          path: dist
+      - name: Package the chart
+        run: helm package charts/tor-operator --destination dist
+      - name: "Attest: Provenance"
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Release
+        run: |
+          awk -v version="[${GITHUB_REF_NAME#v}]" '/^## /{found = $2 == version; next} /^\[[^]]*\]: /{found = 0} found' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --notes-file notes.md --title "$GITHUB_REF_NAME" --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Apart from the release, so that it can run again without it.
+  index:
+    name: "Index"
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "Toolchain: helm"
+        uses: ./.github/actions/helm
+      - name: Download the chart
+        run: gh release download "$GITHUB_REF_NAME" --dir index --pattern '*.tgz'
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Index the chart
         run: |
           git config user.name "$GITHUB_ACTOR"
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
-      - name: Install Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-      - name: Package Helm
-        run: |
-          rm -rf .cr-release-packages
-          mkdir -p .cr-release-packages
-          cd .cr-release-packages
-          helm package ../charts/tor-operator/
-          cd ..
-      - name: Run chart-releaser
-        uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
-        with:
-          config: chart-releaser.yaml
-          mark_as_latest: false
-          skip_packaging: true
-        env:
-          CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          git fetch origin gh-pages
+          git worktree add gh-pages origin/gh-pages
+          helm repo index index --merge gh-pages/index.yaml --url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          cp index/index.yaml gh-pages/index.yaml
+          cd gh-pages
+          git commit -m "chart: $GITHUB_REF_NAME" index.yaml
+          git push origin HEAD:gh-pages
+
+  documentation:
+    name: "Documentation"
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/cd-post-release-documentation.yaml

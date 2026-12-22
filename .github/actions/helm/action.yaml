@@ -1,0 +1,9 @@
+name: "Toolchain: helm"
+description: "Installs the version of Helm that every workflow uses"
+runs:
+  using: composite
+  steps:
+    - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      with:
+        checksum-policy: required
+        version: v4.3.3

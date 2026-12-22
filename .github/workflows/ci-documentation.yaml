@@ -24,10 +24,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/just
       - name: "Toolchain: mdBook"
-        run: just mdbook-install
+        uses: ./.github/actions/cargo-tool
+        with:
+          tool: mdbook
       - name: Build
         run: just mdbook-build

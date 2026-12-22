@@ -17,13 +17,25 @@ use crate::{
 /// Inside the probe's 5 s timeout.
 const READ_TIMEOUT: Duration = Duration::from_secs(4);
 
-/// How long Onion Balance can go without receiving any `OnionService`'s descriptor. It asks every
-/// minute, but tor asks each of the 6 or so directories of an address at most once in 15 minutes
+/// How long Onion Balance can go without receiving any `OnionService`'s descriptor, however often
+/// it asks. Tor asks each of the 6 or so directories of an address at most once in 15 minutes
 /// (`REND_HID_SERV_DIR_REQUERY_PERIOD`), so about 10 minutes without one is normal.
-const MAX_DESCRIPTOR_AGE: SignedDuration = SignedDuration::from_mins(20);
+const MIN_DESCRIPTOR_AGE_LIMIT: SignedDuration = SignedDuration::from_mins(20);
+
+/// How many times in a row Onion Balance can ask without receiving one, if it asks rarely.
+const MAX_MISSED_FETCHES: i32 = 3;
 
 #[derive(Args, Debug, PartialEq, Eq)]
 pub struct OnionbalanceCheckArgs {
+    /// Seconds between Onion Balance's requests for descriptors, as the container sets it for Onion
+    /// Balance
+    #[arg(
+        long,
+        env = "ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY",
+        default_value_t = 60
+    )]
+    pub fetch_descriptor_frequency: u32,
+
     /// Onion Balance's status socket
     #[arg(long)]
     pub status_socket: PathBuf,
@@ -45,7 +57,7 @@ pub(crate) fn container_args() -> Vec<String> {
 pub async fn run(args: &OnionbalanceCheckArgs) -> ExitCode {
     let status = read_status(&args.status_socket).await;
     let now = Timestamp::now().to_zoned(TimeZone::UTC).datetime();
-    match check(status, now) {
+    match check(status, now, args.fetch_descriptor_frequency) {
         Ok(message) => {
             tracing::info!(detail =% message, "onionbalance check passed");
             println!("{message}");
@@ -62,7 +74,11 @@ pub async fn run(args: &OnionbalanceCheckArgs) -> ExitCode {
 /// Checks that Onion Balance still receives the descriptors of its `OnionServices`, given what
 /// its status socket answered at `now`, in UTC. Before it opens the socket or receives a first
 /// descriptor, there is nothing to check.
-fn check(status: io::Result<String>, now: DateTime) -> Result<String, String> {
+fn check(
+    status: io::Result<String>,
+    now: DateTime,
+    fetch_descriptor_frequency: u32,
+) -> Result<String, String> {
     let status = match status {
         Ok(status) => status,
         Err(error)
@@ -76,9 +92,11 @@ fn check(status: io::Result<String>, now: DateTime) -> Result<String, String> {
 
     let age = newest_descriptor_age(&status, now)
         .map_err(|error| format!("Onion Balance's status is malformed: {error}"))?;
+    let limit = MIN_DESCRIPTOR_AGE_LIMIT
+        .max(SignedDuration::from_secs(fetch_descriptor_frequency.into()) * MAX_MISSED_FETCHES);
     match age {
         None => Ok("Onion Balance has not received a descriptor yet".to_string()),
-        Some(age) if age > MAX_DESCRIPTOR_AGE => Err(format!(
+        Some(age) if age > limit => Err(format!(
             "Onion Balance last received a descriptor {}s ago",
             age.as_secs()
         )),
@@ -101,6 +119,7 @@ mod tests {
         kubernetes::pod::layout::TOR_OPERATOR_BINARY,
     };
 
+    const FREQUENCY: u32 = 60;
     const NOW: DateTime = DateTime::constant(2026, 12, 19, 21, 31, 0, 0);
 
     fn received(at: &str) -> String {
@@ -112,7 +131,7 @@ mod tests {
     #[test]
     fn check_malformed_status_returns_error() {
         // Act
-        let actual = check(Ok("{}".into()), NOW);
+        let actual = check(Ok("{}".into()), NOW, FREQUENCY);
 
         // Assert
         assert!(
@@ -125,7 +144,7 @@ mod tests {
     #[test]
     fn check_missing_socket_returns_not_opened() {
         // Act
-        let actual = check(Err(io::ErrorKind::NotFound.into()), NOW);
+        let actual = check(Err(io::ErrorKind::NotFound.into()), NOW, FREQUENCY);
 
         // Assert
         assert_eq!(
@@ -141,7 +160,7 @@ mod tests {
             r#"{"services": [{"instances": [{"onionAddress": "a.onion", "received": null}]}]}"#;
 
         // Act
-        let actual = check(Ok(status.into()), NOW);
+        let actual = check(Ok(status.into()), NOW, FREQUENCY);
 
         // Assert
         assert_eq!(
@@ -153,7 +172,7 @@ mod tests {
     #[test]
     fn check_received_at_the_limit_returns_its_age() {
         // Act
-        let actual = check(Ok(received("2026-12-19 21:11:00")), NOW);
+        let actual = check(Ok(received("2026-12-19 21:11:00")), NOW, FREQUENCY);
 
         // Assert
         assert_eq!(
@@ -163,9 +182,21 @@ mod tests {
     }
 
     #[test]
+    fn check_received_at_the_limit_of_rare_fetches_returns_its_age() {
+        // Act
+        let actual = check(Ok(received("2026-12-19 20:31:00")), NOW, 1200);
+
+        // Assert
+        assert_eq!(
+            actual,
+            Ok("Onion Balance received a descriptor 3600s ago".into())
+        );
+    }
+
+    #[test]
     fn check_received_too_long_ago_returns_error() {
         // Act
-        let actual = check(Ok(received("2026-12-19 21:10:59")), NOW);
+        let actual = check(Ok(received("2026-12-19 21:10:59")), NOW, FREQUENCY);
 
         // Assert
         assert_eq!(
@@ -177,7 +208,7 @@ mod tests {
     #[test]
     fn check_unanswered_socket_returns_error() {
         // Act
-        let actual = check(Err(io::ErrorKind::TimedOut.into()), NOW);
+        let actual = check(Err(io::ErrorKind::TimedOut.into()), NOW, FREQUENCY);
 
         // Assert
         assert!(
@@ -203,6 +234,7 @@ mod tests {
         assert_eq!(
             actual,
             OnionbalanceCheckArgs {
+                fetch_descriptor_frequency: 60,
                 status_socket: ONIONBALANCE_STATUS_SOCKET.into(),
             }
         );

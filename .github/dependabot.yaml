@@ -35,7 +35,9 @@ updates:
 
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     cooldown:
       default-days: 7
     schedule:
@@ -53,6 +55,22 @@ updates:
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "daily"
+
+  # Maintain the Python packages of the Onion Balance image
+  - package-ecosystem: "pip"
+    directory: "/containers/onion-balance"
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: "daily"
+
+  # Maintain the version of Rust
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
     cooldown:
       default-days: 7
     schedule:

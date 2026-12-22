@@ -23,25 +23,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Cargo Cache
-        id: cargo-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: "Cache: target"
+        uses: ./.github/actions/cargo-target
         with:
-          path: |
-            ~/.cargo/.crates.toml
-            ~/.cargo/bin
-            ./target
-          key: ${{ runner.os }}-cargo-clippy-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-clippy-
+          name: cargo-clippy
       - name: Toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --component clippy
-          rustup default stable
+        run: rustup toolchain install
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/just
       - name: Clippy
         run: just lint
 
@@ -51,27 +40,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Cargo Cache
-        id: cargo-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: "Cache: target"
+        uses: ./.github/actions/cargo-target
         with:
-          path: |
-            ~/.cargo/.crates.toml
-            ~/.cargo/bin
-            ./target
-          key: ${{ runner.os }}-cargo-llvm-cov-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-llvm-cov-
+          name: cargo-llvm-cov
       - name: Toolchain
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+        run: rustup toolchain install
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/just
       - name: "Toolchain: cargo-llvm-cov"
-        run: just coverage-install
+        uses: ./.github/actions/cargo-tool
+        with:
+          tool: coverage
       - name: Coverage
         run: just coverage
       - name: Summary
@@ -91,8 +71,16 @@ jobs:
     name: "Cargo: Deny"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: "Toolchain: just"
+        uses: ./.github/actions/just
+      - name: "Toolchain: cargo-deny"
+        uses: ./.github/actions/cargo-tool
+        with:
+          tool: deny
+      - name: Deny
+        run: just deny
 
   cargo-format:
     name: "Cargo: Format"
@@ -101,13 +89,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt
-          rustup default stable
+        run: rustup toolchain install
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/just
       - name: Format
         run: just format-check
 
@@ -118,13 +102,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+        run: rustup toolchain install
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        uses: ./.github/actions/just
+      - name: "Cache: target"
+        uses: ./.github/actions/cargo-target
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: cargo-test
+          save: "false"
+      # Not the licenses, which Dependabot can't update with a dependency. A release does.
       - name: Generate
         run: just cli-crd-generate cli-markdown-generate
       - name: Check
@@ -142,24 +128,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Cargo Cache
-        id: cargo-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: "Cache: target"
+        uses: ./.github/actions/cargo-target
         with:
-          path: |
-            ~/.cargo/.crates.toml
-            ~/.cargo/bin
-            ./target
-          key: ${{ runner.os }}-cargo-test-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-test-
+          name: cargo-test
       - name: Toolchain
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+        run: rustup toolchain install
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/just
       - name: Test
         run: just test-unit

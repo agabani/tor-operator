@@ -62,6 +62,13 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+The operator's image
+*/}}
+{{- define "tor-operator.image" -}}
+{{ print .Values.image.repository ":" (.Values.image.tag | default .Chart.AppVersion) | quote }}
+{{- end }}
+
+{{/*
 Names of the test's resources
 */}}
 {{- define "tor-operator.testServiceName" -}}

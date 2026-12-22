@@ -92,7 +92,7 @@ spec:
   serviceAccountName: {{ include "tor-operator.fullname" . }}-test-ready
   containers:
     - name: resource-wait
-      image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+      image: {{ include "tor-operator.image" . }}
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       args:
         - internal

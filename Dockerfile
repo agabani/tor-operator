@@ -20,18 +20,21 @@ WORKDIR /root
 COPY --chown=0 .docker/main.rs src/
 COPY --chown=0 Cargo.toml Cargo.lock ./
 
-RUN cargo auditable build --release --target "$(uname -m)-unknown-linux-musl"
+RUN cargo auditable build --locked --release --target "$(uname -m)-unknown-linux-musl"
 
 # 1c: Build the application using the real source code
 COPY --chown=0 . .
 
-RUN cargo auditable build --release --target "$(uname -m)-unknown-linux-musl" \
+RUN cargo auditable build --locked --release --target "$(uname -m)-unknown-linux-musl" \
   && cp "target/$(uname -m)-unknown-linux-musl/release/tor-operator" /root/tor-operator
 
 # 2: Copy the static executable to an empty Docker image
 FROM gcr.io/distroless/static:latest@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a
 
+COPY --chown=0 --chmod=644 LICENSE docs/licenses/third_party.yaml /licenses/tor-operator/
 COPY --chown=0 --from=build /root/tor-operator /usr/bin/tor-operator
+
+USER 10001:10001
 
 ENTRYPOINT [ "tor-operator" ]
 CMD [ "--help" ]

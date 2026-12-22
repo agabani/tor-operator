@@ -30,17 +30,32 @@ jobs:
             os: ubuntu-latest
           - arch: arm64
             os: ubuntu-24.04-arm
+          - context: ./containers/onion-balance
+            software: onion-balance
+          - context: ./containers/tor
+            software: tor
+          - context: .
+            software: tor-operator
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: "Toolchain: Set up Docker Buildx"
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/just
+      - name: "Docker: Tag"
+        id: tag
+        run: echo "tag=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      # Only main saves, as no other branch can use a pull request's cache. An image whose files
+      # haven't changed is not built again.
       - name: "Docker: Build"
-        run: just docker-build-${{ matrix.software }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          cache-from: type=gha,scope=${{ matrix.software }}-${{ matrix.arch }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,scope={0}-{1}', matrix.software, matrix.arch) || '' }}
+          context: ${{ matrix.context }}
+          load: true
+          tags: agabani/${{ matrix.software }}:${{ steps.tag.outputs.tag }}
       - name: "Docker: Save"
         run: just docker-save-${{ matrix.software }}
       - name: Upload
@@ -57,13 +72,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: "Toolchain: kubectl"
-        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        uses: ./.github/actions/just
       - name: "Toolchain: helm"
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/helm
+      - name: "Helm: Lint"
+        run: just helm-lint
       - name: "Kubernetes: kind"
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
@@ -82,27 +95,26 @@ jobs:
       matrix:
         arch: ["amd64", "arm64"]
         include:
+          # The oldest supported version, `earliest` in k8s-openapi
           - arch: amd64
+            node_image: kindest/node:v1.33.12@sha256:3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4
             os: ubuntu-latest
+          # The newest version of kind
           - arch: arm64
+            node_image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
             os: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: "Toolchain: just"
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: "Toolchain: kubectl"
-        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        uses: ./.github/actions/just
       - name: "Toolchain: helm"
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/helm
       - name: "Kubernetes: kind"
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           cluster_name: kind
-          # The oldest supported version, `earliest` in k8s-openapi
-          node_image: kindest/node:v1.33.12@sha256:3f5c8443c620245e4d355cfe09e96a91ead32ceaa569d3f1ca9edf0cb2fe2ff4
+          node_image: ${{ matrix.node_image }}
       - name: Download
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

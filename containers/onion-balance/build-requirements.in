@@ -1,0 +1,2 @@
+# What builds onionbalance and stem, which onionbalance also needs to run
+setuptools

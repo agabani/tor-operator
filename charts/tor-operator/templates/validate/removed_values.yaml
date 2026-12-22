@@ -1,0 +1,16 @@
+{{- /*
+Values of 1.1 that would otherwise be ignored. Helm renders this directory first, before a template
+that fails without the values of 2.0, as --reuse-values leaves them out.
+*/}}
+{{- $removed := dict
+  "clusterRole" "rbac"
+  "clusterRoleBinding" "rbac"
+  "onionBalance" "env.ONION_BALANCE_IMAGE_*"
+  "service" "port"
+  "tor" "env.TOR_IMAGE_*"
+}}
+{{- range $name, $replacement := $removed }}
+{{- if hasKey $.Values $name }}
+{{- fail (printf "the value %s was removed in 2.0: use %s. If you didn't set it, upgrade with --reset-then-reuse-values instead of --reuse-values." $name $replacement) }}
+{{- end }}
+{{- end }}
