@@ -50,12 +50,12 @@ The names that start with `tor_hs_` and `tor_relay_` are tor's own, so some say 
 
 A pod of an OnionBalance also sends how Onion Balance itself is doing:
 
-| Metric                                                         | Type  | Attributes                                       | Description                                                                                                                                   |
-| -------------------------------------------------------------- | ----- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tor_operator.onion_balance.up`                                | gauge |                                                  | `1` if Onion Balance answers. At `0`, the other metrics in this table keep their last values.                                                 |
-| `tor_operator.onion_balance.onion_service.introduction_points` | gauge | `tor_operator.onion_balance.onion_service.index` | Introduction points of each OnionService, as Onion Balance last saw them.                                                                     |
-| `tor_operator.onion_balance.onion_service.descriptor.age`      | gauge | `tor_operator.onion_balance.onion_service.index` | Seconds since Onion Balance last found each OnionService on the Tor network. It looks every minute, and finds it up to 6 times in 15 minutes. |
-| `tor_operator.onion_balance.publish_attempt.age`               | gauge |                                                  | Seconds since Onion Balance last tried to publish the onion address, which it does about every hour.                                          |
+| Metric                                                         | Type  | Attributes                                       | Description                                                                                            |
+| -------------------------------------------------------------- | ----- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `tor_operator.onion_balance.up`                                | gauge |                                                  | `1` if Onion Balance answers. At `0`, the other metrics in this table keep their last values.          |
+| `tor_operator.onion_balance.onion_service.introduction_points` | gauge | `tor_operator.onion_balance.onion_service.index` | Introduction points of each OnionService, as Onion Balance last saw them.                              |
+| `tor_operator.onion_balance.onion_service.descriptor.age`      | gauge | `tor_operator.onion_balance.onion_service.index` | Seconds since Onion Balance last found each OnionService on the Tor network. It looks every 3 minutes. |
+| `tor_operator.onion_balance.publish_attempt.age`               | gauge |                                                  | Seconds since Onion Balance last tried to publish the onion address, which it does about every hour.   |
 
 The index is the OnionService's position in `spec.onionServices`, from `0`.
 

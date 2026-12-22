@@ -22,7 +22,7 @@ kubectl get onionbalances,onionservices,toringresses,torproxies -A -o json | jq 
   | (
       (if any($ours[]; .livenessProbe or .readinessProbe or .startupProbe or .lifecycle)
         then "Probes and hooks" else empty end),
-      (if ($all | length) > ($ours | length) or any($all[]; .securityContext)
+      (if ($all | length) > ($ours | length) or any($all[]; .securityContext) or any($ours[]; .image or .imagePullPolicy)
         then "Your own containers" else empty end),
       (if .spec.torrc.template // "" | test("(^|\\n)[ \\t]*[+/]?controlport[ \\t]"; "i")
         then "ControlPort" else empty end),
@@ -118,14 +118,15 @@ See [Health Checks](../operations/health_checks.md#your-own-probes).
 
 These changes affect containers that you add to a pod:
 
-| In 2.0                                                                              | If a container needs it                                                                                                       |
-| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| tor no longer listens on `127.0.0.1:9050`, except in a TorProxy with a `SOCKS` port | On 1.1, add `SocksPort 127.0.0.1:9050` to the torrc template, or use a [TorProxy](../custom_resource_definitions/torproxy.md) |
-| OnionBalance pods no longer listen on `127.0.0.1:6666`                              | After upgrading, use the [control socket](../templating/control_socket.md)                                                    |
-| Pods have no service account token                                                  | After upgrading, set `automountServiceAccountToken: true` in `spec.deployment`                                                |
-| Your `securityContext` is used, not ignored                                         | Check that the container still works with it                                                                                  |
-| Containers can't gain privileges, for example with `sudo`                           | On 1.1, set `securityContext.allowPrivilegeEscalation: true` on the container                                                 |
-| The `RuntimeDefault` seccomp profile applies                                        | On 1.1, set another `seccompProfile` in `spec.deployment.securityContext`                                                     |
+| In 2.0                                                                                        | If a container needs it                                                                                                       |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| tor no longer listens on `127.0.0.1:9050`, except in a TorProxy with a `SOCKS` port           | On 1.1, add `SocksPort 127.0.0.1:9050` to the torrc template, or use a [TorProxy](../custom_resource_definitions/torproxy.md) |
+| OnionBalance pods no longer listen on `127.0.0.1:6666`                                        | After upgrading, use the [control socket](../templating/control_socket.md)                                                    |
+| Pods have no service account token                                                            | After upgrading, set `automountServiceAccountToken: true` in `spec.deployment`                                                |
+| Your `securityContext` is used, not ignored                                                   | Check that the container still works with it                                                                                  |
+| Containers can't gain privileges, for example with `sudo`                                     | On 1.1, set `securityContext.allowPrivilegeEscalation: true` on the container                                                 |
+| An `image` or `imagePullPolicy` on the `tor` or `onionbalance` container is used, not ignored | On 1.1, remove it, unless you want it                                                                                         |
+| The `RuntimeDefault` seccomp profile applies                                                  | On 1.1, set another `seccompProfile` in `spec.deployment.securityContext`                                                     |
 
 ## ControlPort
 

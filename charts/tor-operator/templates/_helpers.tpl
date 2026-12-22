@@ -69,22 +69,29 @@ The operator's image
 {{- end }}
 
 {{/*
+The start of the names of the test's resources, so that the longest has at most 63 characters
+*/}}
+{{- define "tor-operator.testFullname" -}}
+{{- include "tor-operator.fullname" . | trunc 36 | trimSuffix "-" }}
+{{- end }}
+
+{{/*
 Names of the test's resources
 */}}
 {{- define "tor-operator.testServiceName" -}}
-{{ include "tor-operator.fullname" . }}-test
+{{ include "tor-operator.testFullname" . }}-test
 {{- end }}
 
 {{- define "tor-operator.testOnionKeyName" -}}
-{{ include "tor-operator.fullname" . }}-test-tor-ingress-onion-key
+{{ include "tor-operator.testFullname" . }}-test-tor-ingress-onion-key
 {{- end }}
 
 {{- define "tor-operator.testTorIngressName" -}}
-{{ include "tor-operator.fullname" . }}-test-tor-ingress
+{{ include "tor-operator.testFullname" . }}-test-tor-ingress
 {{- end }}
 
 {{- define "tor-operator.testTorProxyName" -}}
-{{ include "tor-operator.fullname" . }}-test-tor-proxy
+{{ include "tor-operator.testFullname" . }}-test-tor-proxy
 {{- end }}
 
 {{/*

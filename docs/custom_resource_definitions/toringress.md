@@ -134,11 +134,11 @@ Changing the number of OnionServices, by hand or with a HorizontalPodAutoscaler,
 
 | When                           | What happens                                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| An OnionService is added       | It takes connections once the OnionBalance publishes it, usually within 2 minutes.               |
-| An OnionService is removed     | It keeps serving for 2 minutes, so requests in flight can finish, while new ones go to the rest. |
-| An OnionService's pod restarts | The OnionBalance publishes its new introduction points within 2 minutes.                         |
+| An OnionService is added       | It takes connections once the OnionBalance publishes it, usually within 5 minutes.               |
+| An OnionService is removed     | It keeps serving for 5 minutes, so requests in flight can finish, while new ones go to the rest. |
+| An OnionService's pod restarts | The OnionBalance publishes its new introduction points within 5 minutes.                         |
 
-To change the 2 minutes, set your own `lifecycle.preStop` on the `tor` container in `spec.onionService.deployment.containers`. The pod has 150 seconds to stop.
+To change the 5 minutes that it keeps serving, set your own `lifecycle.preStop` on the `tor` container in `spec.onionService.deployment.containers`. It can take up to 330 seconds: Kubernetes then stops the pod.
 
 ## Every field and reason
 

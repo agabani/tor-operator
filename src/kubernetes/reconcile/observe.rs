@@ -20,6 +20,11 @@ where
     O: Object + KubernetesResource,
     F: Future<Output = Result<Action>>,
 {
+    // Its objects are being deleted too, and applying them again would undo that.
+    if object.meta().deletion_timestamp.is_some() {
+        return Ok(Action::await_change());
+    }
+
     // kube's own span, the root of the trace.
     let root = Span::current();
     // At the error level, so that every log line has the resource, whatever `RUST_LOG` is.
@@ -70,6 +75,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::{apimachinery::pkg::apis::meta::v1::Time, jiff::Timestamp};
     use kube::core::ObjectMeta;
     use opentelemetry::trace::Status;
     use tracing::Instrument as _;
@@ -122,6 +128,20 @@ mod tests {
 
         // Act
         let actual = observe(reconciler, onion_key(), context(TestMetrics::new().metrics)).await;
+
+        // Assert
+        assert_eq!(actual.unwrap(), Action::await_change());
+    }
+
+    #[tokio::test]
+    async fn observe_deleting_resource_returns_await_change_without_reconciling() {
+        // Arrange
+        let reconciler = async |_, _| panic!("reconciled");
+        let mut object = onion_key();
+        Arc::make_mut(&mut object).metadata.deletion_timestamp = Some(Time(Timestamp::UNIX_EPOCH));
+
+        // Act
+        let actual = observe(reconciler, object, context(TestMetrics::new().metrics)).await;
 
         // Assert
         assert_eq!(actual.unwrap(), Action::await_change());

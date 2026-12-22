@@ -136,9 +136,10 @@ fn deployment_outcome(
         .unwrap_or(0);
 
     let complete = updated == desired && replicas == desired && available == desired;
-    let rolled_out = complete
-        || progressing
-            .is_some_and(|condition| condition.reason.as_deref() == Some(NEW_RS_AVAILABLE_REASON));
+    // The reason stays when the template goes back to an earlier one, so it isn't enough alone.
+    let progressed = progressing
+        .is_some_and(|condition| condition.reason.as_deref() == Some(NEW_RS_AVAILABLE_REASON));
+    let rolled_out = complete || (progressed && updated >= desired && replicas == updated);
 
     if !rolled_out {
         return Err(Problem::new(
@@ -416,6 +417,7 @@ mod tests {
                     "NewReplicaSetAvailable",
                     "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
                 )]),
+                replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
             },
@@ -556,6 +558,7 @@ mod tests {
                     "NewReplicaSetAvailable",
                     "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
                 )]),
+                replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
             },
@@ -761,6 +764,31 @@ mod tests {
     }
 
     #[test]
+    fn deployment_outcome_rollout_to_an_earlier_template_returns_rollout_in_progress() {
+        // Arrange
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                available_replicas: Some(1),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
+                replicas: Some(1),
+                ..Default::default()
+            },
+        );
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(actual.unwrap_err().reason, Reason::RolloutInProgress);
+    }
+
+    #[test]
     fn deployment_outcome_some_replicas_available_returns_waiting_for_replicas() {
         // Arrange
         let deployment = deployment(
@@ -773,6 +801,7 @@ mod tests {
                     "NewReplicaSetAvailable",
                     "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
                 )]),
+                replicas: Some(4),
                 updated_replicas: Some(4),
                 ..Default::default()
             },
@@ -789,6 +818,32 @@ mod tests {
                 reason: Reason::WaitingForReplicas,
             })
         );
+    }
+
+    #[test]
+    fn deployment_outcome_surge_pod_left_returns_rollout_in_progress() {
+        // Arrange
+        let deployment = deployment(
+            1,
+            DeploymentStatus {
+                available_replicas: Some(1),
+                conditions: Some(vec![deployment_condition(
+                    "Progressing",
+                    "True",
+                    "NewReplicaSetAvailable",
+                    "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
+                )]),
+                replicas: Some(2),
+                updated_replicas: Some(1),
+                ..Default::default()
+            },
+        );
+
+        // Act
+        let actual = deployment_outcome(ResourceName::new("web"), Some(&deployment));
+
+        // Assert
+        assert_eq!(actual.unwrap_err().reason, Reason::RolloutInProgress);
     }
 
     #[test]
@@ -873,6 +928,7 @@ mod tests {
                     "ReplicaSet \"web-5d8f7c\" has successfully progressed.",
                 )]),
                 observed_generation: Some(1),
+                replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()
             }),

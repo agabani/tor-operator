@@ -10,6 +10,17 @@
         }
       }
     },
+    "env": {
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "string" },
+          "valueFrom": { "type": "object" }
+        },
+        "additionalProperties": false
+      }
+    },
     "image": {
       "type": "object",
       "properties": {

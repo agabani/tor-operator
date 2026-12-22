@@ -118,6 +118,16 @@ impl TorrcBuilder {
         self
     }
 
+    /// `DormantTimeoutEnabled 0`, unless the template sets `DormantTimeoutEnabled`: a dormant tor
+    /// that restarts would wait for clients to wake it, and Kubernetes for tor to be ready.
+    pub(crate) fn default_dormant_timeout_disabled(mut self) -> Self {
+        self.0.push(TorrcLine {
+            text: "DormantTimeoutEnabled 0".into(),
+            unless: Some(Unless::TemplateSetsOption),
+        });
+        self
+    }
+
     /// `MetricsPort`, for the pod itself only, unless the template sets `MetricsPort`: tor opens
     /// only the first one.
     pub(crate) fn default_metrics_port(mut self, addr: &str) -> Self {
@@ -314,6 +324,24 @@ mod tests {
 
         // Assert
         assert_eq!(actual, "ClientUseIPv4 1");
+    }
+
+    #[test]
+    fn default_dormant_timeout_disabled_template_sets_it_returns_omitted() {
+        // Arrange
+        let builder = Torrc::builder().default_dormant_timeout_disabled();
+
+        // Act
+        let actual = builder
+            .render(
+                TorrcTemplateEngine::Prepend,
+                Some("DormantTimeoutEnabled 1"),
+            )
+            .unwrap()
+            .to_string();
+
+        // Assert
+        assert_eq!(actual, "DormantTimeoutEnabled 1");
     }
 
     #[test]

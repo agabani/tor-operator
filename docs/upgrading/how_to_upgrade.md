@@ -32,7 +32,7 @@ The order matters: the old operator works with the new definitions, but the new 
 
 ## Restarts
 
-Every upgrade restarts the pods of every OnionBalance, OnionService and TorProxy, because their `tor-operator` init container uses the operator's image. An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionServices overlap their replacements, as they keep serving for 2 minutes as they stop, so that visitors' connections can finish.
+Every upgrade restarts the pods of every OnionBalance, OnionService and TorProxy, because their `tor-operator` init container uses the operator's image. An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionServices overlap their replacements, as they keep serving for 5 minutes as they stop, so that visitors' connections can finish.
 
 ## Rolling back
 

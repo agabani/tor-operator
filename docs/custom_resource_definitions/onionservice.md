@@ -30,7 +30,7 @@ Publishes `example:80` at a test address, from an OnionKey with `autoGenerate: t
 
 ### OnionBalance
 
-Registers with an OnionBalance, which publishes it under the OnionBalance's address. Set `spec.onionBalance.onionKey.hostname` to the OnionBalance's `HOSTNAME`, and list this OnionService's `HOSTNAME` in the OnionBalance's `spec.onionServices`, as in [OnionBalance](onionbalance.md#minimal). When its pod is told to stop, tor keeps serving for 2 minutes, so requests in flight can finish: see [Scaling](toringress.md#scaling).
+Registers with an OnionBalance, which publishes it under the OnionBalance's address. Set `spec.onionBalance.onionKey.hostname` to the OnionBalance's `HOSTNAME`, and list this OnionService's `HOSTNAME` in the OnionBalance's `spec.onionServices`, as in [OnionBalance](onionbalance.md#minimal). When its pod is told to stop, tor keeps serving for 5 minutes, so requests in flight can finish: see [Scaling](toringress.md#scaling).
 
 ```yaml
 # onionkey.yaml

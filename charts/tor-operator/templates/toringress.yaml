@@ -814,7 +814,7 @@ spec:
                       containers:
                         description: >-
                           Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes
-                          the operator's container of that name.
+                          the operator's container of that name, except its `command` and `args`.
                         items:
                           properties:
                             args:
@@ -3702,7 +3702,7 @@ spec:
                       containers:
                         description: >-
                           Your own containers. One named `tor`, `tor-metrics` or `onionbalance` changes
-                          the operator's container of that name.
+                          the operator's container of that name, except its `command` and `args`.
                         items:
                           properties:
                             args:
@@ -6320,7 +6320,8 @@ spec:
         type: object
         x-kubernetes-validations:
         - message: metadata.name must be at most 61 characters, since it goes in labels
-          rule: self.metadata.name.size() <= 61
+          optionalOldSelf: true
+          rule: oldSelf.hasValue() || self.metadata.name.size() <= 61
     served: true
     storage: true
     subresources:

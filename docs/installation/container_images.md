@@ -43,15 +43,17 @@ env:
     value: registry.example.com/tor-operator
 ```
 
+To change the image of one resource's containers, set `image` and `imagePullPolicy` on its `tor`, `tor-metrics`, `onionbalance` or `tor-operator` container.
+
 `imagePullSecrets` applies only to the operator's pod. Each resource's pods pull the images themselves: set its `spec.deployment.imagePullSecrets` too, or on a TorIngress both `spec.onionBalance.deployment.imagePullSecrets` and `spec.onionService.deployment.imagePullSecrets`.
 
 ## Using your own Tor or Onion Balance image
 
 Set `TOR_IMAGE_URI` or `ONION_BALANCE_IMAGE_URI` in the Helm values' `env`. The operator starts the `tor` and `onionbalance` containers with its own binary, which an init container copies into the pod, so the image needs only `tor` or `onionbalance` on its `PATH`.
 
-Upstream onionbalance takes up to 15 minutes to publish a changed OnionService. The operator's image has a patch that shortens this to 2 minutes; it is in the image at `/usr/src/onionbalance`. To change how often it looks for changes, set these on the `onionbalance` container in `spec.deployment.containers`, in seconds:
+Upstream onionbalance takes up to 15 minutes to publish a changed OnionService. The operator's image has a patch that shortens this to 5 minutes; it is in the image at `/usr/src/onionbalance`. To change how often it looks for changes, set these on the `onionbalance` container in `spec.deployment.containers`, in seconds:
 
 | Environment variable                              | Default | How often Onion Balance                                        |
 | ------------------------------------------------- | ------- | -------------------------------------------------------------- |
-| `ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY`         | `60`    | Asks the Tor network for its OnionServices' descriptors        |
+| `ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY`         | `180`   | Asks the Tor network for its OnionServices' descriptors        |
 | `ONIONBALANCE_PUBLISH_DESCRIPTOR_CHECK_FREQUENCY` | `30`    | Publishes its own descriptor, if an OnionService's has changed |

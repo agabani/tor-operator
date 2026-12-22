@@ -61,7 +61,7 @@ pub(super) fn generate_torrc(
 
 /// How long the tor container keeps serving after its pod is told to stop, while the `OnionBalance`
 /// publishes a descriptor without it.
-const TOR_CONTAINER_DRAIN_SECONDS: i64 = 120;
+const TOR_CONTAINER_DRAIN_SECONDS: i64 = 300;
 
 pub(super) fn generate_deployment(
     object: &OnionService,
@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(
             actual,
             Some(&LifecycleHandler {
-                sleep: Some(SleepAction { seconds: 120 }),
+                sleep: Some(SleepAction { seconds: 300 }),
                 ..Default::default()
             })
         );
@@ -458,7 +458,7 @@ mod tests {
         assert_eq!(
             actual,
             Some(&LifecycleHandler {
-                sleep: Some(SleepAction { seconds: 120 }),
+                sleep: Some(SleepAction { seconds: 300 }),
                 ..Default::default()
             })
         );
@@ -762,7 +762,7 @@ mod tests {
 
         // Assert
         let pod = actual.spec.unwrap().template.spec.unwrap();
-        assert_eq!(pod.termination_grace_period_seconds, Some(150));
+        assert_eq!(pod.termination_grace_period_seconds, Some(330));
     }
 
     #[test]

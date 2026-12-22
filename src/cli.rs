@@ -26,7 +26,7 @@ pub struct CliArgs {
     pub command: CliCommands,
 
     /// The format of the logs on standard output
-    #[arg(long, env, default_value = "text")]
+    #[arg(long, env, default_value = "text", global = true)]
     pub log_format: LogFormat,
 }
 

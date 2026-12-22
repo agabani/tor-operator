@@ -33,6 +33,7 @@
 - **Image pull policies:** the operator does not start if one is empty or unknown.
 - **Metrics:** their names and attributes follow the OpenTelemetry conventions, such as `tor_operator.reconcile.duration`, which also replaces the metrics that counted reconciles and their errors.
 - **`onion-key generate`:** stops instead of overwriting a key.
+- **`FORMAT` and `OUTPUT` environment variables:** `crd generate` and `onion-key generate` no longer read them. Use `--format` and `--output`.
 - **`controller run --host`:** removed. The web server for the operator's probes listens on every address of its pod, and runs only with `--port`, as the Helm chart sets it.
 
 ### Added
@@ -44,7 +45,7 @@
 - `tor_operator.resource.condition` metric, to alert on resources that are not ready.
 - `tor_operator.watch.errors` metric, to alert when the operator misses changes.
 - `LOG_FORMAT`, for logs as JSON.
-- `--tor-operator-image-uri`, and its `-repository`, `-tag` and `-pull-policy`, for the operator's image in the tor pods. The Helm chart sets them from `image`.
+- `--tor-operator-image-uri` and `--tor-operator-image-pull-policy`, for the operator's image in the tor pods. The Helm chart sets them from `image`.
 - Flags on a TorProxy's ports, such as `IsolateDestAddr`: a `SocksPort` or `HTTPTunnelPort` line in the torrc template replaces the operator's for the same address.
 - `spec.metrics`, to send tor's own metrics, and those of Onion Balance, to an OpenTelemetry collector. (OnionBalance, OnionService, TorIngress, TorProxy)
 - `service.version`, `service.instance.id`, `k8s.pod.name` and `k8s.namespace.name` on the operator's logs, metrics and traces.
@@ -59,11 +60,12 @@
 
 ### Changed
 
-- Scaling or restarting a TorIngress disrupts less: a removed OnionService serves for 2 more minutes, and changes are published within 2 minutes instead of up to 15.
+- Scaling or restarting a TorIngress disrupts less: a removed OnionService serves for 5 more minutes, and changes are published within 5 minutes instead of up to 15.
 - Scaling or restarting a TorProxy disrupts less: a removed pod serves for 30 more seconds, so requests in progress can finish.
 - Your own Tor or Onion Balance image needs only `tor` or `onionbalance` on its `PATH`.
 - `status.hostname` keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)
 - `status.replicas` is the number that exist, not the number requested. (TorIngress, TorProxy)
+- An `image` or `imagePullPolicy` on the operator's own containers in `spec.deployment` is used, not ignored.
 - The pods' `emptyDir` volumes have a size limit, which `spec.deployment.volumes` can change.
 - Onion service keys stay in memory, never on a node's disk, and an OnionBalance pod's `tor` container no longer has the key.
 - Pods restart when their configuration or key changes, and carry one `tor.agabani.co.uk/config-hash` annotation, which reveals neither, instead of one per file on the pod, its Deployment and its ConfigMap.
@@ -77,7 +79,7 @@
 - The operator applies every object it manages each time it reconciles, so a label or annotation you remove from a resource's settings is removed from its objects too.
 - A resource waiting for an OnionKey continues as soon as the OnionKey is ready, instead of checking every 5 seconds.
 - A TorIngress applies its HorizontalPodAutoscaler and OnionServices without waiting for its OnionBalance's OnionKey, and its OnionBalance lists the OnionServices whose OnionKeys are ready, without waiting for the others.
-- An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionService, which keeps serving its visitors for 2 minutes as it stops, overlaps its replacement.
+- An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionService, which keeps serving its visitors for 5 minutes as it stops, overlaps its replacement.
 - The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.
 - The images run as user 10001 by default, not as root.
 
@@ -93,6 +95,7 @@
 - An Onion Balance that stopped publishing going unnoticed.
 - Reconciles failing when an object that the operator was deleting was already gone.
 - A resource's pods joining another resource's through a `tor.agabani.co.uk/part-of` label set on it.
+- A resource deleted in the foreground getting its Deployment and other objects back while they were being deleted.
 - Deleting a resource being logged, and counted in the metrics, as a failed reconcile.
 - Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.
 - `onion-key generate` writing a secret key that other users can read.

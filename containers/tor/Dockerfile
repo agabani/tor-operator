@@ -77,10 +77,13 @@ RUN cd tor-${TOR_VERSION} && \
     --enable-gpl \
     --with-libevent-dir=/libevent-${LIBEVENT_VERSION}-stable/install \
     --with-openssl-dir=/openssl-${OPENSSL_VERSION}/install \
-    --with-zlib-dir=/zlib-${ZLIB_VERSION}/install &&  \
-    make -j$(nproc) && \
+    --with-zlib-dir=/zlib-${ZLIB_VERSION}/install && \
+    sed -i 's/ -static$/ -static-pie/' Makefile && \
+    make -j$(nproc) LDFLAGS="-z relro -z now -rdynamic" && \
     make install && \
     ./install/bin/tor --list-modules | grep -qx 'pow: yes' && \
+    readelf -h ./install/bin/tor | grep -q 'Type: *DYN' && \
+    ! readelf -l ./install/bin/tor | grep -q INTERP && \
     cd ..
 
 FROM scratch AS rootfs

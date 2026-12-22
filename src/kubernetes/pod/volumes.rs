@@ -25,8 +25,17 @@ fn empty_dir<'a>(
 }
 
 /// Sets the volume `name` to an empty directory, limited to `size_limit` unless the volume sets
-/// its own limit.
+/// its own limit. A volume with another source, such as a `PersistentVolumeClaim`, is kept.
 pub(crate) fn empty_dir_volume(volumes: &mut Vec<Volume>, name: &str, size_limit: &str) {
+    let without_source = Volume {
+        name: name.to_string(),
+        ..Default::default()
+    };
+    if volumes.iter().any(|volume| {
+        volume.name == name && volume.empty_dir.is_none() && *volume != without_source
+    }) {
+        return;
+    }
     empty_dir(volumes, name, size_limit);
 }
 
@@ -80,7 +89,7 @@ pub(crate) fn volume_mount(
 
 #[cfg(test)]
 mod tests {
-    use k8s_openapi::api::core::v1::VolumeMount;
+    use k8s_openapi::api::core::v1::{PersistentVolumeClaimVolumeSource, VolumeMount};
 
     use super::*;
 
@@ -99,6 +108,27 @@ mod tests {
 
         // Act
         empty_dir_volume(&mut volumes, "run-tor", "64Mi");
+
+        // Assert
+        let actual = volumes;
+        assert_eq!(actual, vec![customer]);
+    }
+
+    #[test]
+    fn empty_dir_volume_customer_source_returns_kept() {
+        // Arrange
+        let customer = Volume {
+            name: "tmp-tor".to_string(),
+            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                claim_name: "tor-data".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut volumes = vec![customer.clone()];
+
+        // Act
+        empty_dir_volume(&mut volumes, "tmp-tor", "64Mi");
 
         // Assert
         let actual = volumes;

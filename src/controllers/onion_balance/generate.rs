@@ -17,7 +17,7 @@ use crate::{
     },
     controllers::onion_key::OnionKey,
     kubernetes::{
-        ConfigHash, Labels, SelectorLabels, empty_dir_volume,
+        ConfigHash, Labels, SelectorLabels, default_image, empty_dir_volume,
         onionbalance_container_liveness_probe,
         pod::layout::{
             CONFIG_YAML_KEY, CONFIGS_MOUNT, CONTROL_SOCKET, COOKIE_AUTH_FILE, METRICS_ADDRESS,
@@ -118,8 +118,7 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
         container.args = Some(onionbalance_run::container_args());
         container.command = Some(vec![TOR_OPERATOR_BINARY.into()]);
         container.env = Some(tor_env(container.env.take().unwrap_or_default()));
-        container.image = Some(config.onion_balance_image.uri.clone());
-        container.image_pull_policy = Some(config.onion_balance_image.pull_policy.clone());
+        default_image(container, &config.onion_balance_image);
         container.liveness_probe = Some(onionbalance_container_liveness_probe(
             container.liveness_probe.take(),
         ));

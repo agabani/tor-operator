@@ -23,7 +23,7 @@ pub(crate) use container_probe::{
 };
 pub(crate) use container_security_context::{read_only_root_filesystem, secure_containers};
 pub(crate) use drain::{drain, drain_grace_period_seconds};
-pub(crate) use image_config::ImageConfig;
+pub(crate) use image_config::{ImageConfig, default_image};
 pub(crate) use security_context::pod_security_context;
 pub(crate) use strategy::stop_before_start;
 pub(crate) use tor_container::{tor_container, tor_operator_init_containers};

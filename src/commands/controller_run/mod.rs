@@ -98,14 +98,6 @@ pub struct ControllerRunArgs {
     #[arg(long, env, default_value = "IfNotPresent")]
     tor_operator_image_pull_policy: ImagePullPolicy,
 
-    /// Tor Operator image repository
-    #[arg(long, env)]
-    tor_operator_image_repository: Option<String>,
-
-    /// Tor Operator image tag
-    #[arg(long, env)]
-    tor_operator_image_tag: Option<String>,
-
     /// Tor Operator image uri
     #[arg(
         long,
@@ -150,11 +142,7 @@ impl ControllerRunArgs {
     fn tor_operator_image(&self) -> ImageConfig {
         ImageConfig {
             pull_policy: self.tor_operator_image_pull_policy.into(),
-            uri: image_uri(
-                &self.tor_operator_image_uri,
-                self.tor_operator_image_repository.as_deref(),
-                self.tor_operator_image_tag.as_deref(),
-            ),
+            uri: self.tor_operator_image_uri.clone(),
         }
     }
 }
@@ -287,8 +275,8 @@ mod tests {
     }
 
     fn controller_run_args(
-        tor_operator_image_repository: Option<&str>,
-        tor_operator_image_tag: Option<&str>,
+        tor_image_repository: Option<&str>,
+        tor_image_tag: Option<&str>,
     ) -> ControllerRunArgs {
         ControllerRunArgs {
             onion_balance_image_pull_policy: ImagePullPolicy::Always,
@@ -298,12 +286,10 @@ mod tests {
             pod_network_ip_families: vec![IpFamily::Ipv4],
             port: None,
             tor_image_pull_policy: ImagePullPolicy::IfNotPresent,
-            tor_image_repository: None,
-            tor_image_tag: None,
+            tor_image_repository: tor_image_repository.map(str::to_string),
+            tor_image_tag: tor_image_tag.map(str::to_string),
             tor_image_uri: "tor:tag".to_string(),
             tor_operator_image_pull_policy: ImagePullPolicy::Never,
-            tor_operator_image_repository: tor_operator_image_repository.map(str::to_string),
-            tor_operator_image_tag: tor_operator_image_tag.map(str::to_string),
             tor_operator_image_uri: "tor-operator:tag".to_string(),
             scope_namespaces: Vec::new(),
         }
@@ -506,26 +492,26 @@ mod tests {
     }
 
     #[test]
-    fn tor_operator_image_repository_and_tag_returns_overridden() {
+    fn tor_image_repository_and_tag_returns_overridden() {
         // Arrange
         let args = controller_run_args(Some("repository"), Some("version"));
 
         // Act
-        let actual = args.tor_operator_image().uri;
+        let actual = args.tor_image().uri;
 
         // Assert
         assert_eq!(actual, "repository:version");
     }
 
     #[test]
-    fn tor_operator_image_unset_returns_uri() {
+    fn tor_image_unset_returns_uri() {
         // Arrange
         let args = controller_run_args(None, None);
 
         // Act
-        let actual = args.tor_operator_image().uri;
+        let actual = args.tor_image().uri;
 
         // Assert
-        assert_eq!(actual, "tor-operator:tag");
+        assert_eq!(actual, "tor:tag");
     }
 }

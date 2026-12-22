@@ -254,4 +254,26 @@ mod tests {
             Some("service-uid")
         );
     }
+
+    #[test]
+    fn try_selector_labels_returns_component_instance_and_name() {
+        // Arrange
+        let object = onion_service(Vec::new());
+
+        // Act
+        let actual = object.try_selector_labels().unwrap();
+
+        // Assert
+        assert_eq!(
+            BTreeMap::from(actual),
+            BTreeMap::from([
+                (
+                    "app.kubernetes.io/component".to_string(),
+                    "onion-service".to_string()
+                ),
+                ("app.kubernetes.io/instance".to_string(), "web".to_string()),
+                ("app.kubernetes.io/name".to_string(), "tor".to_string()),
+            ])
+        );
+    }
 }

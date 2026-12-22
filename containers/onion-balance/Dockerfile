@@ -23,7 +23,9 @@ RUN mkdir /sources && \
     git archive --format=tar.gz --prefix=onionbalance-${ONIONBALANCE_VERSION}/ \
     -o /sources/onionbalance-${ONIONBALANCE_VERSION}.tar.gz ${ONIONBALANCE_COMMIT}
 
-# Publish changed instances within 2 minutes instead of up to 15, and let both intervals be set.
+# Publish changed instances within 5 minutes instead of up to 15, and let both intervals be set. tor
+# asks each of an address's 6 directories once in 15 minutes, so a fetch more often than every 150
+# seconds would run out of them.
 RUN cat >> onionbalance/hs_v3/params.py <<'EOF'
 
 
@@ -35,7 +37,7 @@ def _seconds(name, default):
 
 
 INITIAL_CALLBACK_DELAY = 30
-FETCH_DESCRIPTOR_FREQUENCY = _seconds("ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY", "60")
+FETCH_DESCRIPTOR_FREQUENCY = _seconds("ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY", "180")
 PUBLISH_DESCRIPTOR_CHECK_FREQUENCY = _seconds("ONIONBALANCE_PUBLISH_DESCRIPTOR_CHECK_FREQUENCY", "30")
 EOF
 
@@ -50,7 +52,7 @@ print(p.INITIAL_CALLBACK_DELAY, p.FETCH_DESCRIPTOR_FREQUENCY, p.PUBLISH_DESCRIPT
 for name in INITIAL_CALLBACK_DELAY FETCH_DESCRIPTOR_FREQUENCY PUBLISH_DESCRIPTOR_CHECK_FREQUENCY; do
     grep -q "params\.$name\b" onionbalance/hs_v3/manager.py
 done
-test "$(params)" = "30 60 30"
+test "$(params)" = "30 180 30"
 export ONIONBALANCE_PUBLISH_DESCRIPTOR_CHECK_FREQUENCY=300
 test "$(ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY=600 params)" = "30 600 300"
 for value in "" 0 -1 1.5 fast; do
@@ -68,7 +70,7 @@ RUN grep -qx 'import logging' onionbalance/common/log.py && \
 import re
 
 _SCRUBBED = re.compile(
-    r"[a-z2-7]{56,}(?:\.onion)?|\b[0-9a-f]{64,}\b|\b[0-9a-f]{40}\b|[a-z0-9+/]{43}="
+    r"[a-z2-7]{56,}(?:\.onion)?|\b[0-9a-f]{64,}\b|\$?\b[0-9a-f]{40}\b(?:[~=]\w+)?|[a-z0-9+/]{43}="
     r"|(?<=position )\d+",
     re.IGNORECASE,
 )
@@ -93,10 +95,11 @@ RUN export PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_DEPS=1 && \
     -r /requirements/requirements.txt && \
     /venv/bin/pip install --no-build-isolation . && \
     /venv/bin/pip check && \
+    /venv/bin/pip uninstall --yes pip && \
     /venv/bin/python -c 'import logging, onionbalance.common.log; \
-    message = "a" * 56 + ".onion " + "0f" * 32 + " " + "0F" * 20 + " b\x27" + "A+/9" * 10 + "Ab0=\x27 position 3957"; \
+    message = "a" * 56 + ".onion " + "0f" * 32 + " " + "0F" * 20 + " $" + "0F" * 20 + "~Relay b\x27" + "A+/9" * 10 + "Ab0=\x27 position 3957"; \
     record = logging.makeLogRecord({"msg": message}); \
-    assert logging.Formatter().format(record) == "[scrubbed] [scrubbed] [scrubbed] b\x27[scrubbed]\x27 position [scrubbed]"'
+    assert logging.Formatter().format(record) == "[scrubbed] [scrubbed] [scrubbed] [scrubbed] b\x27[scrubbed]\x27 position [scrubbed]"'
 
 FROM scratch AS rootfs
 

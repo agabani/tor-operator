@@ -12,6 +12,16 @@ pub(crate) fn kubernetes_type(schema: &mut Schema) {
     }
 }
 
+/// Makes `null` mean that an optional enum of strings is unset. The API server refuses `null` for a nullable
+/// enum, even with `null` among its values, but leaves it out of a field that isn't nullable.
+pub(crate) fn optional_enum(schema: &mut Schema) {
+    schema.remove("nullable");
+    if let Some(Value::Array(values)) = schema.get_mut("enum") {
+        values.retain(|value| !value.is_null());
+    }
+    schema.insert("type".into(), "string".into());
+}
+
 fn subschemas(object: &mut Map<String, Value>) -> Vec<&mut Value> {
     let mut subschemas = Vec::new();
     for (key, value) in object {
@@ -102,5 +112,21 @@ mod tests {
             actual,
             json_schema!({"properties": {"description": {"type": "string"}}})
         );
+    }
+
+    #[test]
+    fn optional_enum_returns_no_null() {
+        // Arrange
+        let mut actual = json_schema!({
+            "enum": ["a", null],
+            "nullable": true,
+            "type": ["string", "null"],
+        });
+
+        // Act
+        optional_enum(&mut actual);
+
+        // Assert
+        assert_eq!(actual, json_schema!({ "enum": ["a"], "type": "string" }));
     }
 }
