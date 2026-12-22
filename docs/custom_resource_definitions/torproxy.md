@@ -1,6 +1,6 @@
 # TorProxy
 
-A TorProxy sends your workloads' traffic through Tor, from tor clients behind a Service.
+A TorProxy sends your workloads' traffic through Tor, from tor pods behind a Service.
 
 ```console
 $ kubectl get torproxy proxy
@@ -15,7 +15,7 @@ curl --socks5-hostname proxy:9050 https://example.com
 curl --proxy http://proxy:1080 https://example.com
 ```
 
-Use SOCKS where your client supports it: with `--socks5-hostname`, or `socks5h://`, DNS goes through Tor too. Use the HTTP tunnel for clients that only take an HTTP proxy, such as through `HTTPS_PROXY`. It supports only `CONNECT`, so for an `http://` URL, curl needs `-p`. From another namespace, use `proxy.<namespace>`.
+Have a SOCKS client send the host's name, not its IP address, so that DNS goes through Tor too. The HTTP tunnel supports only `CONNECT`.
 
 Every pod that can reach the Service can use it. To limit that, and for what Tor does not hide, see [Security](../security/cluster_role.md#who-can-use-a-torproxy).
 
@@ -32,7 +32,7 @@ A SOCKS port and an HTTP tunnel port.
 
 ### Replica
 
-Runs a fixed number of tor clients, instead of the default 3.
+Runs a fixed number of tor pods, instead of the default 3.
 
 ```yaml
 # torproxy.yaml
@@ -41,7 +41,7 @@ Runs a fixed number of tor clients, instead of the default 3.
 
 ### HorizontalPodAutoscaler
 
-Scales the tor clients with a HorizontalPodAutoscaler that the operator creates. Unless you set `metrics`, it keeps CPU use at 80% of the `tor` container's CPU request, so set one. The cluster needs a metrics server.
+Scales the tor pods with a HorizontalPodAutoscaler that the operator creates.
 
 ```yaml
 # torproxy.yaml
@@ -50,7 +50,7 @@ Scales the tor clients with a HorizontalPodAutoscaler that the operator creates.
 
 ### HorizontalPodAutoscaler (External)
 
-Scales the tor clients with a HorizontalPodAutoscaler that you manage.
+Scales the tor pods with a HorizontalPodAutoscaler that you manage.
 
 ```yaml
 # torproxy.yaml
@@ -91,7 +91,7 @@ Adds your own containers to each pod: here a container that can control tor over
 
 ### Deployment
 
-Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes most other settings of a Deployment and its pods: see [every field](#every-field-and-reason).
 
 ```yaml
 # torproxy.yaml
@@ -124,17 +124,7 @@ Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.m
 
 ## IPv6
 
-tor listens on each IP version in the Helm value [`podNetwork.ipFamilies`](../installation/helm.md#ipv6). In a cluster with both IPv4 and IPv6, the Service has an address of the cluster's main version only. To give it both:
-
-```yaml
-spec:
-  service:
-    ipFamilyPolicy: PreferDualStack
-```
-
-To go back to one address, set `SingleStack`: Kubernetes keeps both if you only remove the field.
-
-`spec.service` takes [`ipFamilies` and `ipFamilyPolicy`](https://kubernetes.io/docs/concepts/services-networking/dual-stack/#services) as a Service does.
+tor listens on each IP version in the Helm value [`podNetwork.ipFamilies`](../installation/helm.md#ipv6). `spec.service.ipFamilies` and `spec.service.ipFamilyPolicy` choose the IP versions of the Service.
 
 ## Scaling and restarts
 
@@ -142,10 +132,6 @@ A pod that is removed or replaced keeps serving for 30 seconds, so requests in p
 
 To change the 30 seconds, set your own `lifecycle.preStop` on the `tor` container in `spec.deployment.containers`. It can take up to 60 seconds: Kubernetes then stops the pod.
 
-## Status
+## Every field and reason
 
-[Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
-
-## Every Field
-
-`kubectl explain torproxy.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [torproxy.yaml](torproxy.yaml).
+`kubectl explain torproxy.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [torproxy.yaml](torproxy.yaml). [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.

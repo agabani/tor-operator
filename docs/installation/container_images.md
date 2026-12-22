@@ -2,11 +2,11 @@
 
 Tor Operator runs three images, built for `linux/amd64` and `linux/arm64` and published at [ghcr.io/agabani/tor-operator](https://github.com/agabani/tor-operator/pkgs/container/tor-operator).
 
-| Image         | Tag                                            | Runs in                                                                                                                    |
-| ------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Tor Operator  | `<version>`                                    | The operator's pod, and the `tor-operator` init container of every OnionBalance, OnionService, TorIngress and TorProxy pod |
-| Tor           | `tor-<tor version>.<build>`                    | The `tor` container                                                                                                        |
-| Onion Balance | `onion-balance-<onionbalance version>.<build>` | The `onionbalance` container of OnionBalance and TorIngress pods                                                           |
+| Image         | Tag                                            | Runs in                                                                                                                                                               |
+| ------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tor Operator  | `<version>`                                    | The operator's pod, and in every OnionBalance, OnionService and TorProxy pod, the `tor-operator` init container and, with `spec.metrics`, the `tor-metrics` container |
+| Tor           | `tor-<tor version>.<build>`                    | The `tor` container                                                                                                                                                   |
+| Onion Balance | `onion-balance-<onionbalance version>.<build>` | The `onionbalance` container of every OnionBalance pod                                                                                                                |
 
 The build number goes up when an image is rebuilt for the same upstream version, for example with a newer OpenSSL. Each release of the operator uses the Tor and Onion Balance images it was tested with: the defaults of `--tor-image-uri` and `--onion-balance-image-uri` in the [command-line help](cli_help.md#tor-operator-controller-run).
 

@@ -81,7 +81,7 @@ These only occur with `autoGenerate: false`. Fix the Secret from your copy of th
 | `WaitingForReplicas`       | Progressing | Nothing: some replicas are available but not all, for example while scaling up.                                                                            |
 | `ReplicaFailure`           | Blocked     | The Deployment cannot create pods, often because of a `ResourceQuota` or an admission webhook; the message says why. Fix that, and the Deployment retries. |
 | `Unavailable`              | Blocked     | No pod is available. Look at the pods with `kubectl describe deployment <name>` and `kubectl logs deployment/<name> -c tor`, or `-c onionbalance`.         |
-| `ProgressDeadlineExceeded` | Stalled     | The rollout did not finish within `progressDeadlineSeconds` (600 by default). Look at the pods as for `Unavailable`. It clears when a rollout finishes.    |
+| `ProgressDeadlineExceeded` | Stalled     | The rollout did not finish within `progressDeadlineSeconds`. Look at the pods as for `Unavailable`. It clears when a rollout finishes.                     |
 
 If tor's log says `Unparseable address in hidden service port configuration`, the host of a `target` does not exist. Create the Service, or correct the `target`.
 

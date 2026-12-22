@@ -45,10 +45,10 @@ helm test tor-operator --namespace tor-operator
 
 The cluster needs to reach the Tor network, and the test takes a few minutes. It publishes the operator's HTTP port at a new onion address with a TorIngress, and requests it through a TorProxy. Helm deletes the test's resources when it passes.
 
-When it fails, the pod's log says which step failed:
+The output lists each test and its `Phase`. The log of the one that failed says which step failed:
 
 ```shell
-kubectl logs --namespace tor-operator tor-operator-test-tor-connection-socks
+kubectl logs --namespace tor-operator <test>
 ```
 
 If a new address needs longer to become reachable on your cluster, raise `tests.timeoutSeconds` and `helm test --timeout` together. Set `tests.extended: true` to also check that the resources report Ready. The other `tests.*` [values](#values) place and size the test's pods.

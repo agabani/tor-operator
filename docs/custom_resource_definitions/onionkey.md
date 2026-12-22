@@ -14,17 +14,7 @@ web-key   example.onion   false            True    Ready    5m
 
 ### Generate a Key
 
-Generate the key into a new directory:
-
-```shell
-mkdir web-key
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/web-key:/keys" \
-  ghcr.io/agabani/tor-operator:1.1.0 onion-key generate --output /keys
-```
-
-The `hostname` file is the onion address. Back up the three files somewhere safe, outside the cluster.
-
-> **If you lose these files, you lose this address.** Nobody, not even you, can publish at it again, and anyone you gave it to can no longer reach you.
+{{#include ../getting_started.md:key}}
 
 Then import the key, as in [Import a Key](#import-a-key).
 
@@ -33,7 +23,7 @@ Then import the key, as in [Import a Key](#import-a-key).
 Create a Secret from a directory with only the key's three files, and an OnionKey that refers to it:
 
 ```shell
-kubectl create secret generic web-key --from-file=web-key/
+kubectl create secret generic web-key --from-file=onion-key/
 ```
 
 ```yaml
@@ -45,12 +35,6 @@ metadata:
 spec:
   secret:
     name: web-key
-```
-
-To keep the Secret as a manifest, for example in Git, write it to a file instead. It holds the secret key, so encrypt it, for example with SOPS or Sealed Secrets, before you commit it:
-
-```shell
-kubectl create secret generic web-key --from-file=web-key/ --dry-run=client -o yaml > secret.yaml
 ```
 
 ### Auto Generate
@@ -79,10 +63,6 @@ Sets your own annotations, labels and names on the Secret that the operator gene
 {{#include ../../example/templates/onionkey_aln/onionkey.yaml}}
 ```
 
-## Status
+## Every field and reason
 
-[Troubleshooting](../operations/troubleshooting.md#onionkey) says what to do about each reason.
-
-## Every Field
-
-`kubectl explain onionkey.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionkey.yaml](onionkey.yaml).
+`kubectl explain onionkey.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionkey.yaml](onionkey.yaml). [Troubleshooting](../operations/troubleshooting.md#onionkey) says what to do about each reason.

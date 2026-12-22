@@ -49,4 +49,4 @@ status:
   observedGeneration: 2
 ```
 
-While a problem stops the operator from applying the spec, the resources it created earlier keep running, and `hostname` is still the address being served.
+While a problem stops the operator from applying the spec, the resources it created earlier keep running, and `hostname` is still the address being served. An OnionKey has a `hostname` only while it is ready.

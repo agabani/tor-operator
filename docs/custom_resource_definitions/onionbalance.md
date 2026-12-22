@@ -63,7 +63,7 @@ Adds your own containers to each pod: here a container that can control tor over
 
 ### Deployment
 
-Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes `affinity`, `automountServiceAccountToken`, `imagePullSecrets`, `nodeSelector`, `progressDeadlineSeconds`, `tolerations` and `topologySpreadConstraints`.
+Sets the pod's `securityContext` in the Deployment that the operator creates. `spec.deployment` also takes most other settings of a Deployment and its pods: see [every field](#every-field-and-reason).
 
 ```yaml
 # onionbalance.yaml
@@ -83,10 +83,6 @@ Sets your own annotations, labels and names on the resources that the operator c
 
 Adds your own tor options: set `spec.torrc`, as in [Torrc](../templating/torrc.md).
 
-## Status
+## Every field and reason
 
-[Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.
-
-## Every Field
-
-`kubectl explain onionbalance.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionbalance.yaml](onionbalance.yaml).
+`kubectl explain onionbalance.spec --recursive` lists every field, and leaving out `--recursive` describes them. The whole definition is in [onionbalance.yaml](onionbalance.yaml). [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) says what to do about each reason.

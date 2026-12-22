@@ -23,13 +23,13 @@
 
 - [Helm](installation/helm.md)
 - [Container Images](installation/container_images.md)
-- [Security](security/cluster_role.md)
 - [CLI](installation/cli.md)
   - [Command-Line Help](installation/cli_help.md)
 
 # Operate
 
 - [Troubleshooting](operations/troubleshooting.md)
+- [Security](security/cluster_role.md)
 - [Status Conditions](operations/status_conditions.md)
 - [Waiting Until Ready](operations/automation.md)
 - [Health Checks](operations/health_checks.md)

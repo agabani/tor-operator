@@ -1,6 +1,6 @@
 # Upgrading to 2.0
 
-On 1.0, upgrade to 1.1 first. Then find out what affects you, change it on 1.1 where this page says so, and [upgrade](how_to_upgrade.md).
+You need Kubernetes 1.33 or newer. On 1.0, upgrade to 1.1 first. Then find out what affects you, change it on 1.1 where this page says so, and [upgrade](how_to_upgrade.md).
 
 Two changes affect everyone:
 
@@ -59,7 +59,7 @@ A TorIngress manages the OnionBalance and OnionServices with its name: change th
 | ------------------------------------------------------------------- | --------------------------------------------------------- |
 | Pull the operator's image from a private registry                   | [Private registry](#private-registry)                     |
 | Set `onionBalance`, `tor` or an image pull policy in Helm values    | [Helm values](#helm-values)                               |
-| Set `clusterRole`, `clusterRoleBinding`, `roleBinding` or `service` | [Helm values](#helm-values)                               |
+| Set `clusterRole`, `clusterRoleBinding` or `service` in Helm values | [Helm values](#helm-values)                               |
 | Pass `--otel-*` options to the CLI                                  | [OpenTelemetry options](#opentelemetry-options)           |
 | Use your own Tor or Onion Balance image                             | [Your own images](#your-own-images)                       |
 | Manage the operator's cluster role yourself                         | [Your own cluster role](#your-own-cluster-role)           |
@@ -80,7 +80,7 @@ A TorIngress manages the OnionBalance and OnionServices with its name: change th
 **After upgrading:** wait with `kubectl wait --for=condition=Ready`; waiting for `Initialized` times out. [Waiting Until Ready](../operations/automation.md) covers `kubectl`, Flux and Argo CD, and [Troubleshooting](../operations/troubleshooting.md#what-to-do-about-each-reason) lists every reason.
 
 <details>
-<summary>An Argo CD health check that works on 1.1 and 2.0, so that applications stay healthy during the upgrade</summary>
+<summary>An Argo CD health check that works on 1.1 and 2.0, so that applications stay healthy during the upgrade or a rollback</summary>
 
 ```yaml
 apiVersion: v1
@@ -94,28 +94,14 @@ data:
       health.lua: |
         local hs = { status = "Progressing", message = "Waiting for the operator to observe this resource." }
         if obj.status == nil then return hs end
-        if obj.status.observedGeneration == nil then
-          for _, c in ipairs(obj.status.conditions or {}) do
-            if (c.type == "Initialized" or (obj.kind == "OnionKey" and c.type == "Ready"))
-               and c.observedGeneration == obj.metadata.generation then
-              if c.status == "True" then return { status = "Healthy", message = c.message } end
-              return { status = "Degraded", message = c.message }
-            end
-          end
-          return hs
-        end
-        if obj.status.observedGeneration < obj.metadata.generation then return hs end
-        local ready = nil
         for _, c in ipairs(obj.status.conditions or {}) do
-          if c.type == "Stalled" and c.status == "True" then
-            return { status = "Degraded", message = c.message }
+          if (c.type == "Ready" or c.type == "Initialized") and c.observedGeneration == obj.metadata.generation then
+            hs.message = c.message
+            if c.status == "True" then hs.status = "Healthy" end
+            if c.status == "False" then hs.status = "Degraded" end
           end
-          if c.type == "Ready" then ready = c end
         end
-        if ready == nil then return hs end
-        if ready.status == "True" then return { status = "Healthy", message = ready.message } end
-        if ready.status == "False" then return { status = "Degraded", message = ready.message } end
-        return { status = "Progressing", message = ready.message }
+        return hs
 ```
 
 </details>
@@ -227,9 +213,9 @@ spec:
 
 ## Helm values
 
-**On 1.1:** look through the values you set with `helm get values tor-operator --namespace tor-operator`.
+Look through the values you set with `helm get values tor-operator --namespace tor-operator`, and pass the new ones when you upgrade. The upgrade stops, and changes nothing, while a removed value is set.
 
-- `onionBalance.image` and `tor.image` are ignored, so the operator would use its default images. Set them in `env` instead:
+- `onionBalance.image` and `tor.image` are removed. Set them in `env` instead:
 
   ```yaml
   env:
@@ -239,9 +225,9 @@ spec:
       value: registry.example.com/tor-operator
   ```
 
-- An image pull policy must be `Always`, `IfNotPresent` or `Never`. The operator doesn't start with an empty one.
-- `clusterRole`, `clusterRoleBinding` and `roleBinding` are now one `rbac.create`, and one `rbac.annotations` for all of them. Each is named after the release, such as `tor-operator`.
-  - If you set `clusterRole.name`, delete the chart's ClusterRoleBinding, or with `scope.namespaces` its RoleBindings, just before upgrading: Kubernetes can't change the role that a binding grants. The operator can't reach the Kubernetes API until the upgrade is done.
+- An image pull policy must be `Always`, `IfNotPresent` or `Never`, not empty.
+- `clusterRole` and `clusterRoleBinding` are now one `rbac.create`, and one `rbac.annotations` for both. Each is named after the release, such as `tor-operator`.
+  - If you set `clusterRole.name`, delete the chart's ClusterRoleBinding just before upgrading: Kubernetes can't change the role that a binding grants. The operator can't reach the Kubernetes API until the upgrade is done.
   - If you created your own ClusterRole with `clusterRole.create: false`, the chart no longer binds it. Set `rbac.create: false`, and create the binding too.
 - `service.port` is now `port`, and `service.type` is removed: the chart creates the Service only for `helm test`.
 
@@ -251,7 +237,7 @@ The CLI's `--otel-*` options are removed: set the `OTEL_*` environment variables
 
 ## Your own images
 
-Tor and Onion Balance now run with a read-only root filesystem, and may write only to `/run/tor` and the directory in their `TOR_TMP_DIR` variable.
+Tor and Onion Balance now run with a read-only root filesystem. Both may write to the directory in their `TOR_TMP_DIR` variable, tor to `/run/tor` too, and Onion Balance to `/run/onionbalance`.
 
 **On 1.1:** if your image writes elsewhere, set `securityContext.readOnlyRootFilesystem: false` on the `tor` or `onionbalance` container in `spec.deployment.containers`.
 

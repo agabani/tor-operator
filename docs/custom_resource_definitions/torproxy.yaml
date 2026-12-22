@@ -42,7 +42,7 @@ spec:
     name: v1
     schema:
       openAPIV3Schema:
-        description: "Sends workloads' traffic through Tor, from tor clients behind a Service. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html"
+        description: "Sends workloads' traffic through Tor, from tor pods behind a Service. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html"
         properties:
           spec:
             description: The desired state of the `TorProxy`.

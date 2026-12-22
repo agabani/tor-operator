@@ -36,7 +36,7 @@ fn service_name_rule() -> Rule {
 #[kube(
     derive = "Default",
     derive = "PartialEq",
-    doc = "Sends workloads' traffic through Tor, from tor clients behind a Service. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html",
+    doc = "Sends workloads' traffic through Tor, from tor pods behind a Service. More info: https://agabani.github.io/tor-operator/docs/custom_resource_definitions/torproxy.html",
     group = "tor.agabani.co.uk",
     kind = "TorProxy",
     namespaced,

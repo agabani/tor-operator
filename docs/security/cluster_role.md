@@ -49,29 +49,17 @@ Anyone who can create an OnionBalance, OnionService, TorIngress or TorProxy can 
 
 ## How the pods run
 
-By default the pods meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/): they run as a user other than root, with no capabilities, a read-only root filesystem and the `RuntimeDefault` seccomp profile. They have no service account token. `spec.deployment` can change all of these.
+By default the pods meet the `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/): they run as a user other than root, with no capabilities and the `RuntimeDefault` seccomp profile. The operator's containers also have a read-only root filesystem. The pods have no service account token. `spec.deployment` can change all of these.
 
 A container that you add to a pod and that mounts the `run-tor` volume can [control tor](../templating/control_socket.md).
 
 ## Who can use a TorProxy
 
-A TorProxy has no password: every pod in the cluster that can reach its Service can send traffic through it, even when a NetworkPolicy stops that pod from reaching the internet itself. To limit it to pods of your choice, select the TorProxy's pods in a NetworkPolicy:
+A TorProxy has no password: every pod in the cluster that can reach its Service can send traffic through it, even when a NetworkPolicy stops that pod from reaching the internet itself. To limit it, select the TorProxy's pods in a NetworkPolicy, by these labels:
 
 ```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: proxy
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: tor-proxy
-      app.kubernetes.io/instance: proxy # the TorProxy's name
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              example.com/uses-tor: "true"
+app.kubernetes.io/component: tor-proxy
+app.kubernetes.io/instance: <TorProxy name>
 ```
 
 ## What Tor does not hide

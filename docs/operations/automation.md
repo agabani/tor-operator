@@ -41,21 +41,15 @@ data:
     tor.agabani.co.uk/*:
       health.lua: |
         local hs = { status = "Progressing", message = "Waiting for the operator to observe this resource." }
-        if obj.status == nil or obj.status.observedGeneration == nil
-           or obj.status.observedGeneration < obj.metadata.generation then
-          return hs
-        end
-        local ready = nil
+        if obj.status == nil then return hs end
         for _, c in ipairs(obj.status.conditions or {}) do
-          if c.type == "Stalled" and c.status == "True" then
-            return { status = "Degraded", message = c.message }
+          if c.type == "Ready" and c.observedGeneration == obj.metadata.generation then
+            hs.message = c.message
+            if c.status == "True" then hs.status = "Healthy" end
+            if c.status == "False" then hs.status = "Degraded" end
           end
-          if c.type == "Ready" then ready = c end
         end
-        if ready == nil then return hs end
-        if ready.status == "True" then return { status = "Healthy", message = ready.message } end
-        if ready.status == "False" then return { status = "Degraded", message = ready.message } end
-        return { status = "Progressing", message = ready.message }
+        return hs
 ```
 
 | Outcome     | Argo CD     |
