@@ -293,6 +293,7 @@ mod tests {
         let deployment = deployment(
             1,
             DeploymentStatus {
+                available_replicas: Some(0),
                 replicas: Some(1),
                 updated_replicas: Some(1),
                 ..Default::default()

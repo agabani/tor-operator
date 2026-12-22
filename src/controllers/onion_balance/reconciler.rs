@@ -136,14 +136,14 @@ async fn reconcile_onion_key(
     let onion_key = api
         .get_opt(object.onion_key_name())
         .await
-        .map_err(|error| Failure::new("OnionKey", object.onion_key_name(), error))?;
+        .map_err(|error| api.failure(object.onion_key_name(), error))?;
 
     Ok(onion_key_outcome(object.onion_key_name(), onion_key))
 }
 
 /// Deletes the `ConfigMaps` that held the configuration before it moved to a Secret.
 async fn reconcile_config_maps(api: &Api<ConfigMap>, object: &OnionBalance) -> Result<(), Failure> {
-    let failed = |error| Failure::for_all("ConfigMaps", error);
+    let failed = |error| api.failure_for_all(error);
     api.sync(object, Vec::new()).await.map_err(failed)?;
     Ok(())
 }
@@ -157,7 +157,7 @@ async fn reconcile_deployment(
     selector_labels: &SelectorLabels,
     onion_key: &OnionKey,
 ) -> Result<Option<Deployment>, Failure> {
-    let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
+    let failed = |error| api.failure(object.deployment_name(), error);
     let deployment = generate_deployment(
         object,
         config,
@@ -176,7 +176,7 @@ async fn reconcile_secret(
     secret: Secret,
 ) -> Result<(), Failure> {
     let name = object.secret_name();
-    let failed = |error| Failure::new("Secret", (&name).into(), error);
+    let failed = |error| api.failure((&name).into(), error);
     api.sync(object, vec![secret]).await.map_err(failed)?;
     Ok(())
 }
@@ -482,7 +482,13 @@ mod tests {
             secret_names,
             ["web-secret", "web-onionbalance", "web-onionbalance"]
         );
-        assert_eq!(status["status"]["hostname"], "example.onion");
+        assert_eq!(
+            (
+                &status["status"]["hostname"],
+                &status["status"]["observedGeneration"]
+            ),
+            (&json!("example.onion"), &json!(1))
+        );
         assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");
     }
@@ -642,5 +648,19 @@ mod tests {
             (&ready_event["type"], &ready_event["reason"]),
             (&json!("Warning"), &json!("OnionKeyNotFound"))
         );
+    }
+
+    #[test]
+    fn validate_spec_most_onion_services_returns_ok() {
+        // Arrange
+        let mut object = onion_balance();
+        let onion_services = &mut Arc::make_mut(&mut object).spec.onion_services;
+        *onion_services = vec![onion_services[0].clone(); MAX_ONION_SERVICES.into()];
+
+        // Act
+        let actual = validate_spec(&object);
+
+        // Assert
+        assert_eq!(actual, Ok(()));
     }
 }

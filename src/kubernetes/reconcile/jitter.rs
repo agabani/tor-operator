@@ -43,18 +43,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn jitter_returns_the_delay_give_or_take_a_tenth() {
-        // Act
-        let actual: Vec<_> = (0..100).map(|_| jitter(Duration::from_secs(10))).collect();
-
-        // Assert
-        for delay in &actual {
-            assert_jittered(*delay, Duration::from_secs(10));
-        }
-        assert!(actual.iter().any(|delay| *delay != actual[0]));
-    }
-
-    #[test]
     fn jitter_for_other_keys_returns_other_delays_give_or_take_a_tenth() {
         // Act
         let actual: Vec<_> = (0..100)
@@ -75,6 +63,18 @@ pub(super) mod tests {
 
         // Assert
         assert_eq!(actual, jitter_for("uid", Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn jitter_returns_the_delay_give_or_take_a_tenth() {
+        // Act
+        let actual: Vec<_> = (0..100).map(|_| jitter(Duration::from_secs(10))).collect();
+
+        // Assert
+        for delay in &actual {
+            assert_jittered(*delay, Duration::from_secs(10));
+        }
+        assert!(actual.iter().any(|delay| *delay != actual[0]));
     }
 
     #[test]

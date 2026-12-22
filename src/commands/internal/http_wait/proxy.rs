@@ -371,11 +371,11 @@ fn socks_reply_meaning(code: u8) -> &'static str {
 #[cfg(test)]
 mod tests {
     use tokio::{
-        io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex},
+        io::{DuplexStream, duplex},
         net::TcpListener,
     };
 
-    use super::{Proxy, Url, get, get_through};
+    use super::*;
 
     /// Reads exactly `expected.len()` bytes and checks them.
     async fn expect(stream: &mut DuplexStream, expected: &[u8]) {

@@ -1,0 +1,16 @@
+# minReplicas must not be more than maxReplicas
+apiVersion: tor.agabani.co.uk/v1
+kind: TorIngress
+metadata:
+  name: example
+spec:
+  horizontalPodAutoscaler:
+    maxReplicas: 2
+    minReplicas: 3
+  onionBalance:
+    onionKey:
+      name: example
+  onionService:
+    ports:
+      - target: example:80
+        virtport: 80

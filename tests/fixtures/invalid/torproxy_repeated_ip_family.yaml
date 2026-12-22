@@ -1,0 +1,14 @@
+# name each IP version only once
+apiVersion: tor.agabani.co.uk/v1
+kind: TorProxy
+metadata:
+  name: example
+spec:
+  service:
+    ipFamilies:
+      - IPv4
+      - IPv4
+    ports:
+      - name: socks
+        port: 9050
+        protocol: SOCKS

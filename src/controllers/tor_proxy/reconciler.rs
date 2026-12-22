@@ -115,7 +115,7 @@ fn validate_spec(object: &TorProxy) -> Result<(), Problem> {
 
 /// Deletes the `ConfigMaps` that held the configuration before it moved to a Secret.
 async fn reconcile_config_maps(api: &Api<ConfigMap>, object: &TorProxy) -> Result<(), Failure> {
-    let failed = |error| Failure::for_all("ConfigMaps", error);
+    let failed = |error| api.failure_for_all(error);
     api.sync(object, Vec::new()).await.map_err(failed)?;
     Ok(())
 }
@@ -128,7 +128,7 @@ async fn reconcile_deployment(
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<Option<Deployment>, Failure> {
-    let failed = |error| Failure::new("Deployment", object.deployment_name(), error);
+    let failed = |error| api.failure(object.deployment_name(), error);
     let deployment = generate_deployment(object, config, config_hash, labels, selector_labels);
     let mut deployments = api.sync(object, vec![deployment]).await.map_err(failed)?;
     Ok(deployments.pop())
@@ -139,13 +139,7 @@ async fn reconcile_horizontal_pod_autoscaler(
     object: &TorProxy,
     labels: &Labels,
 ) -> Result<(), Failure> {
-    let failed = |error| {
-        Failure::new(
-            "HorizontalPodAutoscaler",
-            object.horizontal_pod_autoscaler_name(),
-            error,
-        )
-    };
+    let failed = |error| api.failure(object.horizontal_pod_autoscaler_name(), error);
     let horizontal_pod_autoscaler = generate_horizontal_pod_autoscaler(object, labels);
     api.sync(object, horizontal_pod_autoscaler.into_iter().collect())
         .await
@@ -159,7 +153,7 @@ async fn reconcile_secret(
     secret: Secret,
 ) -> Result<(), Failure> {
     let name = object.secret_name();
-    let failed = |error| Failure::new("Secret", (&name).into(), error);
+    let failed = |error| api.failure((&name).into(), error);
     api.sync(object, vec![secret]).await.map_err(failed)?;
     Ok(())
 }
@@ -170,7 +164,7 @@ async fn reconcile_service(
     labels: &Labels,
     selector_labels: &SelectorLabels,
 ) -> Result<(), Failure> {
-    let failed = |error| Failure::new("Service", object.service_name(), error);
+    let failed = |error| api.failure(object.service_name(), error);
     let service = generate_service(object, labels, selector_labels);
     api.sync(object, vec![service]).await.map_err(failed)?;
     Ok(())
@@ -350,6 +344,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reconciler_api_error_returns_status_with_the_previous_hostname_and_replicas() {
+        // Arrange
+        let (client, mut api_server) = ApiServer::new();
+        let ctx = context(client);
+        let mut object = tor_proxy(socks());
+        Arc::make_mut(&mut object).status = Some(TorProxyStatus {
+            available_replicas: 1,
+            hostname: Some("proxy".into()),
+            replicas: 2,
+            ..Default::default()
+        });
+        ctx.error_backoff.next_delay(object.as_ref());
+        ctx.error_backoff.next_delay(object.as_ref());
+
+        // Act
+        let (_, actual) = tokio::join!(reconciler(Arc::clone(&object), ctx), async {
+            api_server
+                .error(
+                    Method::GET,
+                    SECRETS_OWNED,
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                )
+                .await;
+            let status = api_server
+                .patch_status(TOR_PROXY_STATUS, object.as_ref())
+                .await;
+            api_server.echo(Method::POST, EVENTS).await;
+            api_server.no_more_requests().await;
+            status
+        });
+
+        // Assert
+        assert_eq!(
+            (
+                &actual["status"]["availableReplicas"],
+                &actual["status"]["hostname"],
+                &actual["status"]["replicas"]
+            ),
+            (&json!(1), &json!("proxy"), &json!(2))
+        );
+    }
+
+    #[tokio::test]
     async fn reconciler_api_error_unreported_returns_error_without_status() {
         // Arrange
         let (client, mut api_server) = ApiServer::new();
@@ -400,9 +437,10 @@ mod tests {
             (
                 &status["status"]["availableReplicas"],
                 &status["status"]["hostname"],
+                &status["status"]["observedGeneration"],
                 &status["status"]["replicas"]
             ),
-            (&json!(3), &json!("proxy"), &json!(3))
+            (&json!(3), &json!("proxy"), &json!(1), &json!(3))
         );
         assert_eq!(ready_condition(&status), (&json!("True"), &json!("Ready")));
         assert_eq!(ready_event["reason"], "Ready");

@@ -212,12 +212,10 @@ mod tests {
         for _ in 0..2 {
             report_watch_error::<OnionKey>(&test.metrics, &mut logged, &"refused");
         }
+        let actual = test.series("tor_operator.watch.errors");
 
         // Assert
-        assert_eq!(
-            test.series("tor_operator.watch.errors"),
-            ["tor_operator.resource.kind=OnionKey 2"]
-        );
+        assert_eq!(actual, ["tor_operator.resource.kind=OnionKey 2"]);
     }
 
     #[tokio::test]

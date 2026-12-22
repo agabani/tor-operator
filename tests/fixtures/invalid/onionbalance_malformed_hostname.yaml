@@ -1,0 +1,11 @@
+# spec.onionServices[0].onionKey.hostname in body should match
+apiVersion: tor.agabani.co.uk/v1
+kind: OnionBalance
+metadata:
+  name: example
+spec:
+  onionKey:
+    name: example
+  onionServices:
+    - onionKey:
+        hostname: example.com

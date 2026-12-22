@@ -197,10 +197,11 @@ mod tests {
         controllers::{
             onion_key::OnionKeyStatus,
             tor_ingress::crd::{
-                TorIngressSpec, TorIngressSpecHorizontalPodAutoscaler, TorIngressSpecOnionService,
-                TorIngressSpecOnionServiceDeployment, TorIngressSpecOnionServiceOnionKey,
-                TorIngressSpecOnionServiceOnionKeySecret, TorIngressSpecOnionServicePort,
-                TorIngressSpecOnionServiceSecret,
+                TorIngressSpec, TorIngressSpecHorizontalPodAutoscaler, TorIngressSpecOnionBalance,
+                TorIngressSpecOnionBalanceDeployment, TorIngressSpecOnionBalanceSecret,
+                TorIngressSpecOnionService, TorIngressSpecOnionServiceDeployment,
+                TorIngressSpecOnionServiceOnionKey, TorIngressSpecOnionServiceOnionKeySecret,
+                TorIngressSpecOnionServicePort, TorIngressSpecOnionServiceSecret,
             },
         },
         kubernetes::{HorizontalPodAutoscalerSettings, MetricsSettings, Object, ResourceNameBuf},
@@ -243,6 +244,22 @@ mod tests {
             },
             status: None,
         }
+    }
+
+    #[test]
+    fn generate_horizontal_pod_autoscaler_name_returns_it() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.horizontal_pod_autoscaler = Some(TorIngressSpecHorizontalPodAutoscaler {
+            name: Some("scaler".into()),
+            ..Default::default()
+        });
+
+        // Act
+        let actual = generate_horizontal_pod_autoscaler(&object, &labels(&object)).unwrap();
+
+        // Assert
+        assert_eq!(actual.metadata.name.as_deref(), Some("scaler"));
     }
 
     #[test]
@@ -367,6 +384,44 @@ mod tests {
     }
 
     #[test]
+    fn generate_onion_balance_names_returns_them() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_balance = TorIngressSpecOnionBalance {
+            deployment: Some(TorIngressSpecOnionBalanceDeployment {
+                name: Some("deployment".into()),
+                ..Default::default()
+            }),
+            name: Some("balance".into()),
+            secret: Some(TorIngressSpecOnionBalanceSecret {
+                name: Some("config".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        // Act
+        let actual = generate_onion_balance(&object, &labels(&object), &[]).unwrap();
+
+        // Assert
+        assert_eq!(
+            (
+                actual.metadata.name.as_deref(),
+                actual
+                    .spec
+                    .deployment
+                    .and_then(|deployment| deployment.name),
+                actual.spec.secret.and_then(|secret| secret.name)
+            ),
+            (
+                Some("balance"),
+                Some("deployment".into()),
+                Some("config".into())
+            )
+        );
+    }
+
+    #[test]
     fn generate_onion_service_instance_returns_numbered_names() {
         // Arrange
         let object = tor_ingress();
@@ -414,6 +469,38 @@ mod tests {
 
         // Assert
         assert_eq!(actual.spec.metrics, object.spec.onion_service.metrics);
+    }
+
+    #[test]
+    fn generate_onion_service_name_prefixes_returns_them_numbered() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_service.deployment = Some(TorIngressSpecOnionServiceDeployment {
+            name_prefix: Some("deployment".into()),
+            ..Default::default()
+        });
+        object.spec.onion_service.name_prefix = Some("service".into());
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            2,
+        )
+        .unwrap();
+
+        // Assert
+        assert_eq!(
+            (
+                actual.metadata.name.as_deref(),
+                actual
+                    .spec
+                    .deployment
+                    .and_then(|deployment| deployment.name)
+            ),
+            (Some("service-2"), Some("deployment-2".into()))
+        );
     }
 
     #[test]
@@ -488,6 +575,35 @@ mod tests {
     }
 
     #[test]
+    fn generate_onion_service_pod_labels_returns_them_with_the_tor_ingress_labels() {
+        // Arrange
+        let mut object = tor_ingress();
+        object.spec.onion_service.deployment = Some(TorIngressSpecOnionServiceDeployment {
+            settings: DeploymentSettings {
+                pod_labels: Some(BTreeMap::from([("team".into(), "shop".into())])),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+        // Act
+        let actual = generate_onion_service(
+            &object,
+            &labels(&object),
+            &onion_key(Some("balance.onion")),
+            0,
+        )
+        .unwrap();
+
+        // Assert
+        let actual = actual.spec.deployment.unwrap().settings.pod_labels.unwrap();
+        assert_eq!(
+            actual,
+            labels(&object).merged_with(Some(&BTreeMap::from([("team".into(), "shop".into())])))
+        );
+    }
+
+    #[test]
     fn generate_onion_service_ports_returns_them() {
         // Arrange
         let object = tor_ingress();
@@ -538,35 +654,6 @@ mod tests {
                 .as_ref()
                 .map(ResourceNameBuf::as_str),
             Some("config-2")
-        );
-    }
-
-    #[test]
-    fn generate_onion_service_pod_labels_returns_them_with_the_tor_ingress_labels() {
-        // Arrange
-        let mut object = tor_ingress();
-        object.spec.onion_service.deployment = Some(TorIngressSpecOnionServiceDeployment {
-            settings: DeploymentSettings {
-                pod_labels: Some(BTreeMap::from([("team".into(), "shop".into())])),
-                ..Default::default()
-            },
-            ..Default::default()
-        });
-
-        // Act
-        let actual = generate_onion_service(
-            &object,
-            &labels(&object),
-            &onion_key(Some("balance.onion")),
-            0,
-        )
-        .unwrap();
-
-        // Assert
-        let actual = actual.spec.deployment.unwrap().settings.pod_labels.unwrap();
-        assert_eq!(
-            actual,
-            labels(&object).merged_with(Some(&BTreeMap::from([("team".into(), "shop".into())])))
         );
     }
 

@@ -1,0 +1,14 @@
+# minReplicas must not be more than maxReplicas
+apiVersion: tor.agabani.co.uk/v1
+kind: TorProxy
+metadata:
+  name: example
+spec:
+  horizontalPodAutoscaler:
+    maxReplicas: 2
+    minReplicas: 3
+  service:
+    ports:
+      - name: socks
+        port: 9050
+        protocol: SOCKS

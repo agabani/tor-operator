@@ -318,6 +318,8 @@ fn message(problems: &[Problem], winner: usize, current: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     /// Every reason, in declaration order, so that `reason_declaration_order_returns_every_reason` catches one
@@ -562,5 +564,36 @@ mod tests {
 
         // Assert
         assert_eq!(actual, (0..reasons.len()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn reason_outcome_returns_the_documented_one() {
+        // Arrange
+        let documented = include_str!("../../../docs/operations/troubleshooting.md")
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `")?.split_once('|'))
+            .flat_map(|(reasons, rest)| {
+                let outcome = rest.split('|').next().unwrap().trim();
+                reasons.split(',').map(move |reason| {
+                    let reason = reason.trim().trim_matches('`');
+                    (reason.to_string(), outcome.to_string())
+                })
+            })
+            .filter(|(_, outcome)| outcome != "As above")
+            .collect::<BTreeSet<_>>();
+
+        // Act
+        let actual = REASONS
+            .iter()
+            .map(|reason| {
+                (
+                    reason.as_str().to_string(),
+                    format!("{:?}", reason.outcome()),
+                )
+            })
+            .collect::<BTreeSet<_>>();
+
+        // Assert
+        assert_eq!(actual, documented);
     }
 }

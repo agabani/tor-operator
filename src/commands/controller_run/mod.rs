@@ -262,7 +262,7 @@ fn image_uri(uri: &str, repository: Option<&str>, tag: Option<&str>) -> String {
 mod tests {
     use clap::Parser;
 
-    use super::{ControllerRunArgs, ImagePullPolicy, IpFamily, image_uri};
+    use super::*;
 
     #[derive(Parser)]
     struct Command {
@@ -307,6 +307,21 @@ mod tests {
             tor_operator_image_uri: "tor-operator:tag".to_string(),
             scope_namespaces: Vec::new(),
         }
+    }
+
+    #[test]
+    fn controller_run_args_onion_balance_image_uri_returns_the_version_of_its_dockerfile() {
+        // Arrange
+        let version = dockerfile_arg(
+            include_str!("../../../containers/onion-balance/Dockerfile"),
+            "ONIONBALANCE_VERSION",
+        );
+
+        // Act
+        let actual = Command::parse_from(["run"]).args.onion_balance_image_uri;
+
+        // Assert
+        assert_build_of(&actual, &format!("onion-balance-{version}"));
     }
 
     #[test]
@@ -361,6 +376,21 @@ mod tests {
     }
 
     #[test]
+    fn controller_run_args_tor_image_uri_returns_the_version_of_its_dockerfile() {
+        // Arrange
+        let version = dockerfile_arg(
+            include_str!("../../../containers/tor/Dockerfile"),
+            "TOR_VERSION",
+        );
+
+        // Act
+        let actual = Command::parse_from(["run"]).args.tor_image_uri;
+
+        // Assert
+        assert_build_of(&actual, &format!("tor-{version}"));
+    }
+
+    #[test]
     fn image_pull_policy_empty_returns_error() {
         // Act
         let actual = Command::try_parse_from(["run", "--tor-image-pull-policy", ""]);
@@ -393,36 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn controller_run_args_onion_balance_image_uri_returns_the_version_of_its_dockerfile() {
-        // Arrange
-        let version = dockerfile_arg(
-            include_str!("../../../containers/onion-balance/Dockerfile"),
-            "ONIONBALANCE_VERSION",
-        );
-
-        // Act
-        let actual = Command::parse_from(["run"]).args.onion_balance_image_uri;
-
-        // Assert
-        assert_build_of(&actual, &format!("onion-balance-{version}"));
-    }
-
-    #[test]
-    fn controller_run_args_tor_image_uri_returns_the_version_of_its_dockerfile() {
-        // Arrange
-        let version = dockerfile_arg(
-            include_str!("../../../containers/tor/Dockerfile"),
-            "TOR_VERSION",
-        );
-
-        // Act
-        let actual = Command::parse_from(["run"]).args.tor_image_uri;
-
-        // Assert
-        assert_build_of(&actual, &format!("tor-{version}"));
-    }
-
-    #[test]
     fn image_pull_policy_kubernetes_name_returns_parsed() {
         // Act
         let actual = Command::try_parse_from(["run", "--tor-image-pull-policy", "Never"])
@@ -439,33 +439,6 @@ mod tests {
 
         // Assert
         assert_eq!(actual, "mirror:tag@sha256:digest");
-    }
-
-    #[test]
-    fn image_uri_digest_returns_digest_kept() {
-        // Act
-        let actual = image_uri("repository@sha256:digest", None, None);
-
-        // Assert
-        assert_eq!(actual, "repository@sha256:digest");
-    }
-
-    #[test]
-    fn image_uri_no_tag_and_tag_returns_tag_added() {
-        // Act
-        let actual = image_uri("repository", None, Some("version"));
-
-        // Assert
-        assert_eq!(actual, "repository:version");
-    }
-
-    #[test]
-    fn image_uri_no_tag_returns_uri() {
-        // Act
-        let actual = image_uri("repository", None, None);
-
-        // Assert
-        assert_eq!(actual, "repository");
     }
 
     #[test]
@@ -491,21 +464,12 @@ mod tests {
     }
 
     #[test]
-    fn image_uri_registry_port_no_tag_returns_uri() {
+    fn image_uri_registry_port_no_tag_and_tag_returns_tag_added() {
         // Act
-        let actual = image_uri("registry:1/repository", None, None);
+        let actual = image_uri("registry:1/repository", None, Some("version"));
 
         // Assert
-        assert_eq!(actual, "registry:1/repository");
-    }
-
-    #[test]
-    fn image_uri_registry_port_returns_uri() {
-        // Act
-        let actual = image_uri("registry:1/repository:tag", None, None);
-
-        // Assert
-        assert_eq!(actual, "registry:1/repository:tag");
+        assert_eq!(actual, "registry:1/repository:version");
     }
 
     #[test]

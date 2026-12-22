@@ -63,8 +63,9 @@ mod tests {
 
         // Act
         backoff.reset();
+        let actual = backoff.next().unwrap();
 
         // Assert
-        assert_jittered(backoff.next().unwrap(), FIRST_DELAY);
+        assert_jittered(actual, FIRST_DELAY);
     }
 }

@@ -1,0 +1,11 @@
+# without spec.service.name, metadata.name names the Service, so it must start with a letter and have no dots
+apiVersion: tor.agabani.co.uk/v1
+kind: TorProxy
+metadata:
+  name: example.proxy
+spec:
+  service:
+    ports:
+      - name: socks
+        port: 9050
+        protocol: SOCKS

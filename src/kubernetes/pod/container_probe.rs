@@ -60,19 +60,15 @@ fn tor_check_args(condition: TorCheckArgsCondition) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use k8s_openapi::{
+        api::core::v1::TCPSocketAction, apimachinery::pkg::util::intstr::IntOrString,
+    };
+
+    use super::*;
     use crate::{
         cli::{InternalCommands, TorCommands, parse_internal},
-        commands::internal::tor_check::{
-            TorCheckArgs, TorCheckArgsCondition, TorCheckArgsTorControlPort,
-        },
+        commands::internal::tor_check::{TorCheckArgs, TorCheckArgsTorControlPort},
         kubernetes::pod::layout::{CONTROL_PORT, CONTROL_SOCKET},
-    };
-    use k8s_openapi::api::core::v1::{ExecAction, Probe, TCPSocketAction};
-    use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
-
-    use super::{
-        onionbalance_container_liveness_probe, tor_container_liveness_probe,
-        tor_container_readiness_probe,
     };
 
     fn tor_check(condition: &str) -> ExecAction {

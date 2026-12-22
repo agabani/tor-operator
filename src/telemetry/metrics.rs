@@ -306,10 +306,11 @@ pub(crate) mod tests {
 
         // Act
         test.metrics.observe_conditions(reader);
+        let actual = test.series("tor_operator.resource.condition");
 
         // Assert
         assert_eq!(
-            test.series("tor_operator.resource.condition"),
+            actual,
             [
                 "tor_operator.condition.reason=Ready tor_operator.condition.status=True tor_operator.condition.type=Ready tor_operator.resource.kind=OnionKey 1",
                 "tor_operator.condition.reason=SecretNotFound tor_operator.condition.status=False tor_operator.condition.type=Ready tor_operator.resource.kind=OnionKey 2",
@@ -358,10 +359,11 @@ pub(crate) mod tests {
         // Act
         test.metrics
             .record_reconcile::<OnionKey>(Duration::ZERO, Some(&error));
+        let actual = test.series("tor_operator.reconcile.duration");
 
         // Assert
         assert_eq!(
-            test.series("tor_operator.reconcile.duration"),
+            actual,
             ["error.type=name_conflict tor_operator.resource.kind=OnionKey 1"]
         );
     }
@@ -401,10 +403,11 @@ pub(crate) mod tests {
         // Act
         test.metrics
             .record_request::<OnionKey>("get", Duration::ZERO, Some(&error));
+        let actual = test.series("tor_operator.kubernetes.request.duration");
 
         // Assert
         assert_eq!(
-            test.series("tor_operator.kubernetes.request.duration"),
+            actual,
             [
                 "error.type=kubernetes_client tor_operator.kubernetes.verb=get tor_operator.object.kind=OnionKey 1"
             ]
@@ -418,11 +421,9 @@ pub(crate) mod tests {
 
         // Act
         test.metrics.record_watch_errors::<OnionKey>(0);
+        let actual = test.series("tor_operator.watch.errors");
 
         // Assert
-        assert_eq!(
-            test.series("tor_operator.watch.errors"),
-            ["tor_operator.resource.kind=OnionKey 0"]
-        );
+        assert_eq!(actual, ["tor_operator.resource.kind=OnionKey 0"]);
     }
 }

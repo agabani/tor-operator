@@ -170,18 +170,6 @@ mod tests {
     }
 
     #[test]
-    fn check_received_at_the_limit_returns_its_age() {
-        // Act
-        let actual = check(Ok(received("2026-12-19 21:11:00")), NOW, FREQUENCY);
-
-        // Assert
-        assert_eq!(
-            actual,
-            Ok("Onion Balance received a descriptor 1200s ago".into())
-        );
-    }
-
-    #[test]
     fn check_received_at_the_limit_of_rare_fetches_returns_its_age() {
         // Act
         let actual = check(Ok(received("2026-12-19 20:31:00")), NOW, 1200);
@@ -190,6 +178,18 @@ mod tests {
         assert_eq!(
             actual,
             Ok("Onion Balance received a descriptor 3600s ago".into())
+        );
+    }
+
+    #[test]
+    fn check_received_at_the_limit_returns_its_age() {
+        // Act
+        let actual = check(Ok(received("2026-12-19 21:11:00")), NOW, FREQUENCY);
+
+        // Assert
+        assert_eq!(
+            actual,
+            Ok("Onion Balance received a descriptor 1200s ago".into())
         );
     }
 

@@ -235,6 +235,21 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn control_condition_circuit_established_without_enough_dir_info_returns_error() {
+        // Arrange
+        let (control, _server) = control("250-status/enough-dir-info=0\r\n250 OK\r\n").await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::CircuitEstablished).await;
+
+        // Assert
+        assert_eq!(
+            "tor does not have enough directory information",
+            actual.unwrap_err().to_string()
+        );
+    }
+
+    #[tokio::test]
     async fn control_condition_circuit_not_established_returns_error() {
         // Arrange
         let (control, _server) = control(concat!(
@@ -249,21 +264,6 @@ pub(crate) mod tests {
         // Assert
         assert_eq!(
             "tor has not built a circuit",
-            actual.unwrap_err().to_string()
-        );
-    }
-
-    #[tokio::test]
-    async fn control_condition_circuit_established_without_enough_dir_info_returns_error() {
-        // Arrange
-        let (control, _server) = control("250-status/enough-dir-info=0\r\n250 OK\r\n").await;
-
-        // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::CircuitEstablished).await;
-
-        // Assert
-        assert_eq!(
-            "tor does not have enough directory information",
             actual.unwrap_err().to_string()
         );
     }

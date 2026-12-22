@@ -60,10 +60,10 @@ impl From<KeyEvent> for Event {
 
 #[cfg(test)]
 mod tests {
+    use kube::core::ObjectMeta;
 
     use super::*;
     use crate::controllers::onion_key::{OnionKeySpec, OnionKeySpecSecret, OnionKeyStatus};
-    use kube::core::ObjectMeta;
 
     #[test]
     fn key_event_new_status_without_hostname_returns_warning_key_replaced() {
