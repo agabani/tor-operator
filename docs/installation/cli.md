@@ -30,7 +30,7 @@ gh attestation verify tor-operator-v<version>-x86_64-linux.tar.gz \
 ### Cargo
 
 ```shell
-cargo install --locked --git https://github.com/agabani/tor-operator --tag v1.1.0
+cargo install --locked --git https://github.com/agabani/tor-operator --tag v2.0.0
 ```
 
 ### Container Image
@@ -38,7 +38,7 @@ cargo install --locked --git https://github.com/agabani/tor-operator --tag v1.1.
 Run it with Docker in place of `tor-operator`:
 
 ```shell
-docker run --rm ghcr.io/agabani/tor-operator:1.1.0 --help
+docker run --rm ghcr.io/agabani/tor-operator:2.0.0 --help
 ```
 
 To generate a key with it, see [Generate a Key](../custom_resource_definitions/onionkey.md#generate-a-key).

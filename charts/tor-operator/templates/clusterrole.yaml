@@ -11,7 +11,10 @@ metadata:
   {{- end }}
 rules:
   - apiGroups: [""]
-    resources: ["configmaps", "secrets", "services"]
+    resources: ["configmaps"]
+    verbs: ["delete", "list"]
+  - apiGroups: [""]
+    resources: ["secrets", "services"]
     verbs: ["create", "delete", "get", "list", "patch", "watch"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
