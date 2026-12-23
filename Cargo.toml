@@ -1,6 +1,6 @@
 [package]
 name = "tor-operator"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
 description = "Tor Operator publishes your Kubernetes services at onion addresses, with a TorIngress, and sends your workloads' traffic through Tor, with a TorProxy."
 documentation = "https://agabani.github.io/tor-operator/docs/"

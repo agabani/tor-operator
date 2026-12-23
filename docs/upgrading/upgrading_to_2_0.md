@@ -4,7 +4,7 @@ You need Kubernetes 1.33 or newer. On 1.0, upgrade to 1.1 first. Then find out w
 
 Two changes affect everyone:
 
-- **Every tor pod restarts**, and is ready only once tor has connected to the Tor network.
+- **Every tor pod restarts**, and is ready only once tor has connected to the Tor network. An onion address can be unreachable for up to about 5 minutes.
 - **Status changed.** If a script, dashboard, alert or Argo CD reads it, see [Status](#status).
 
 ## Check your resources

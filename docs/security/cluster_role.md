@@ -10,7 +10,8 @@ The Helm chart grants the operator a ClusterRole, so it works in every namespace
 
 It can also:
 
-- Create, read, change and delete ConfigMaps, Services, Deployments and HorizontalPodAutoscalers.
+- Create, read, change and delete Services, Deployments and HorizontalPodAutoscalers.
+- List and delete ConfigMaps, to remove those that version 1.1 created.
 - Create, read, change and delete OnionBalances, OnionKeys and OnionServices, and read TorIngresses and TorProxies.
 - Change the status of all five kinds, and create events.
 

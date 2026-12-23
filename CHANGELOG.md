@@ -4,6 +4,8 @@
 
 <!-- ANCHOR: releases -->
 
+## [2.0.0] - 2026-12-23
+
 ### Breaking
 
 [Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) shows which changes affect you, and what to do.
@@ -75,11 +77,12 @@
 - Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.
 - Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.
 - The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.
+- The operator's ClusterRole no longer lets it create or change ConfigMaps, only list and delete them.
 - The operator sends the Kubernetes API fewer requests, and only so many at once, however many resources there are.
 - The operator applies every object it manages each time it reconciles, so a label or annotation you remove from a resource's settings is removed from its objects too.
 - A resource waiting for an OnionKey continues as soon as the OnionKey is ready, instead of checking every 5 seconds.
 - A TorIngress applies its HorizontalPodAutoscaler and OnionServices without waiting for its OnionBalance's OnionKey, and its OnionBalance lists the OnionServices whose OnionKeys are ready, without waiting for the others.
-- An OnionService or OnionBalance pod starts stopping before its replacement starts. Only a TorIngress's OnionService, which keeps serving its visitors for 5 minutes as it stops, overlaps its replacement.
+- An OnionService or OnionBalance pod starts stopping before its replacement starts. Only an OnionService behind an OnionBalance, such as a TorIngress's, overlaps its replacement: it keeps serving its visitors for 5 minutes as it stops.
 - The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.
 - The images run as user 10001 by default, not as root.
 
@@ -604,7 +607,8 @@
 
 <!-- next-url -->
 
-[Unreleased]: https://github.com/agabani/tor-operator/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/agabani/tor-operator/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/agabani/tor-operator/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/agabani/tor-operator/compare/v1.0.22...v1.1.0
 [1.0.22]: https://github.com/agabani/tor-operator/compare/v1.0.21...v1.0.22
 [1.0.21]: https://github.com/agabani/tor-operator/compare/v1.0.20...v1.0.21
