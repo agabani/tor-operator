@@ -1,0 +1,776 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Changelog - Tor Operator</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="theme/custom-04ca5f87.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-a89272e3.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-4f8a797c.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Tor Operator</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/agabani/tor-operator" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/agabani/tor-operator/edit/main/docs/changelog.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                            <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="changelog"><a class="header" href="#changelog">Changelog</a></h1>
+<h2 id="200---2026-12-23"><a class="header" href="#200---2026-12-23">[2.0.0] - 2026-12-23</a></h2>
+<h3 id="breaking"><a class="header" href="#breaking">Breaking</a></h3>
+<p><a href="https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html">Upgrading to 2.0</a> shows which changes affect you, and what to do.</p>
+<ul>
+<li><strong>Kubernetes:</strong> 1.33 or newer. Helm refuses to install the chart on a version older than 1.30, which the definitions need.</li>
+<li><strong>Status:</strong> a <code>Ready</code> condition, with <code>Reconciling</code> or <code>Stalled</code>, replaces <code>status.summary</code>, the <code>Initialized</code> condition and the per-dependency conditions. <code>kubectl get</code> shows <code>Ready</code> and <code>Reason</code> instead of <code>State</code>, and no longer an OnionBalance's number of OnionServices.</li>
+<li><strong>OnionKey reasons:</strong> <code>SecretKeyNotFound</code>, <code>PublicKeyNotFound</code> and <code>HostnameNotFound</code> are now <code>SecretKeyMissing</code>, <code>PublicKeyMissing</code> and <code>HostnameMissing</code>.</li>
+<li><strong>Existing objects:</strong> the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is <code>Stalled</code> with the reason <code>NameConflict</code>.</li>
+<li><strong>Configuration in a Secret:</strong> the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as <code>web-onionservice</code>, instead of a ConfigMap, because a torrc template can hold credentials. <code>spec.configMap</code> is now <code>spec.secret</code>.</li>
+<li><strong>Torrc templates:</strong> the <code>tor</code> container replaces only <code>${NAME}</code> with an environment variable, not <code>$NAME</code>.</li>
+<li><strong>At most 10 OnionServices per address:</strong> tor clients reject an address with more. A resource from before 2.0 that asks for more is <code>Stalled</code> with the reason <code>TooManyOnionServices</code>.</li>
+<li><strong>Private registries:</strong> every tor pod now also pulls the operator's image, so set <code>imagePullSecrets</code> on its resource.</li>
+<li><strong>Probes:</strong> a pod is ready while tor has enough directory information and, except in a TorProxy, has built a circuit. An OnionBalance's <code>onionbalance</code> container restarts after 20 minutes without its OnionServices' descriptors. A <code>livenessProbe</code> or <code>readinessProbe</code> you set on the <code>tor</code> container is now used, not ignored.</li>
+<li><strong>SOCKS port:</strong> tor's default <code>127.0.0.1:9050</code> is closed, unless the torrc template sets <code>SocksPort</code> or a TorProxy has a <code>SOCKS</code> port.</li>
+<li><strong>Control port:</strong> every control listener needs a cookie or a password, and OnionBalance pods no longer open <code>127.0.0.1:6666</code>.</li>
+<li><strong>Pod security:</strong> pods meet the <code>restricted</code> Pod Security Standard by default, and tor and Onion Balance run with a read-only root filesystem. A container's own <code>securityContext</code> is now used, not replaced.</li>
+<li><strong>Service account token:</strong> pods no longer have one, unless <code>spec.deployment.automountServiceAccountToken</code> is <code>true</code>.</li>
+<li><strong>No shell:</strong> the Tor and Onion Balance images are distroless, so <code>kubectl exec</code>, hooks and probes can't run a shell, or tools such as <code>sleep</code>, in them.</li>
+<li><strong>TorProxy ports:</strong> <code>protocol</code> must be <code>HTTP_TUNNEL</code> or <code>SOCKS</code>. Correct any other value before you upgrade.</li>
+<li><strong>Values that can't work:</strong> <code>kubectl apply</code> refuses ports outside 1 to 65535, an empty list of ports, TorProxy ports with the same name or number, names that Kubernetes would refuse for the objects named after them, a <code>maxReplicas</code> of 0, a <code>minReplicas</code> above <code>maxReplicas</code>, a <code>SingleStack</code> Service with two IP versions, and Secret labels or annotations on an OnionKey without <code>autoGenerate</code>. It also refuses an empty <code>target</code>: write <code>127.0.0.1:&lt;virtport&gt;</code> instead.</li>
+<li><strong>Between 1 and 10 OnionServices:</strong> a TorIngress needs at least one replica, and an OnionBalance at least one OnionService.</li>
+<li><strong>Onion addresses:</strong> <code>kubectl apply</code> refuses an address in <code>onionKey.hostname</code> that isn't lowercase or doesn't end in <code>.onion</code>. A resource with an address whose checksum is wrong is not ready, with the reason <code>HostnameMalformed</code>.</li>
+<li><strong>Removed fields:</strong> a TorIngress's <code>spec.onionBalance.onionKey.annotations</code> and <code>labels</code>, which were never applied.</li>
+<li><strong>Pod labels:</strong> <code>spec.deployment.labels</code> and <code>annotations</code> go on the Deployment only. <code>spec.deployment.podLabels</code> and <code>podAnnotations</code> go on the pods.</li>
+<li><strong>Helm values:</strong> <code>onionBalance.image</code> and <code>tor.image</code> are removed. Use <code>env.ONION_BALANCE_IMAGE_*</code> and <code>env.TOR_IMAGE_*</code>. <code>clusterRole</code> and <code>clusterRoleBinding</code> are now <code>rbac.create</code> and <code>rbac.annotations</code>. <code>service.port</code> is now <code>port</code>, and the chart creates the Service only for <code>helm test</code>. Helm refuses a removed value, and one that the operator can't start with.</li>
+<li><strong><code>--otel-*</code> options:</strong> removed. Set the <code>OTEL_*</code> environment variables, which they read already.</li>
+<li><strong>Image pull policies:</strong> the operator does not start if one is empty or unknown.</li>
+<li><strong>Metrics:</strong> their names and attributes follow the OpenTelemetry conventions, such as <code>tor_operator.reconcile.duration</code>, which also replaces the metrics that counted reconciles and their errors.</li>
+<li><strong><code>onion-key generate</code>:</strong> stops instead of overwriting a key.</li>
+<li><strong><code>FORMAT</code> and <code>OUTPUT</code> environment variables:</strong> <code>crd generate</code> and <code>onion-key generate</code> no longer read them. Use <code>--format</code> and <code>--output</code>.</li>
+<li><strong><code>controller run --host</code>:</strong> removed. The web server for the operator's probes listens on every address of its pod, and runs only with <code>--port</code>, as the Helm chart sets it.</li>
+</ul>
+<h3 id="added"><a class="header" href="#added">Added</a></h3>
+<ul>
+<li>Clusters with only IPv6, and clusters with both IPv4 and IPv6: set the Helm value <code>podNetwork.ipFamilies</code>. On a TorProxy, <code>spec.service.ipFamilies</code> and <code>spec.service.ipFamilyPolicy</code> choose the IP versions of the Service.</li>
+<li>Control socket, for your own containers to control tor.</li>
+<li><code>scope.namespaces</code> Helm value, to keep the operator out of every other namespace, and of the Secrets there.</li>
+<li>Events when a resource becomes ready or stops being ready, and when an OnionKey's key is generated or replaced. A cluster role you manage yourself needs a rule for them.</li>
+<li><code>tor_operator.resource.condition</code> metric, to alert on resources that are not ready.</li>
+<li><code>tor_operator.watch.errors</code> metric, to alert when the operator misses changes.</li>
+<li><code>LOG_FORMAT</code>, for logs as JSON.</li>
+<li><code>--tor-operator-image-uri</code> and <code>--tor-operator-image-pull-policy</code>, for the operator's image in the tor pods. The Helm chart sets them from <code>image</code>.</li>
+<li>Flags on a TorProxy's ports, such as <code>IsolateDestAddr</code>: a <code>SocksPort</code> or <code>HTTPTunnelPort</code> line in the torrc template replaces the operator's for the same address.</li>
+<li><code>spec.metrics</code>, to send tor's own metrics, and those of Onion Balance, to an OpenTelemetry collector. (OnionBalance, OnionService, TorIngress, TorProxy)</li>
+<li><code>service.version</code>, <code>service.instance.id</code>, <code>k8s.pod.name</code> and <code>k8s.namespace.name</code> on the operator's logs, metrics and traces.</li>
+<li><code>status.observedGeneration</code>, and <code>status.availableReplicas</code> on TorIngress and TorProxy.</li>
+<li><code>status.keyId</code> on OnionKey, which changes with the key without revealing it.</li>
+<li><code>progressDeadlineSeconds</code>, <code>podAnnotations</code>, <code>podLabels</code>, <code>dnsConfig</code>, <code>dnsPolicy</code>, <code>enableServiceLinks</code>, <code>hostAliases</code>, <code>hostUsers</code>, <code>os</code>, <code>priorityClassName</code>, <code>readinessGates</code>, <code>resourceClaims</code>, <code>resources</code>, <code>runtimeClassName</code>, <code>schedulerName</code>, <code>serviceAccountName</code>, <code>shareProcessNamespace</code> and <code>terminationGracePeriodSeconds</code> in <code>spec.deployment</code>.</li>
+<li><code>tests</code> Helm values, to place, size and time <code>helm test</code>, which no longer pulls images from Docker Hub.</li>
+<li>Signed attestations, to <a href="https://agabani.github.io/tor-operator/docs/installation/container_images.html#verifying-an-image">verify</a> where the images and CLI binaries were built, and what the images contain.</li>
+<li>CLI binary for Linux arm64. The Linux binaries are now static.</li>
+<li><code>ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY</code> and <code>ONIONBALANCE_PUBLISH_DESCRIPTOR_CHECK_FREQUENCY</code>, to set how often the Onion Balance image looks for changes.</li>
+<li>The licenses of everything the operator's image and the CLI archives contain, in both.</li>
+</ul>
+<h3 id="changed"><a class="header" href="#changed">Changed</a></h3>
+<ul>
+<li>Scaling or restarting a TorIngress disrupts less: a removed OnionService serves for 5 more minutes, and changes are published within 5 minutes instead of up to 15.</li>
+<li>Scaling or restarting a TorProxy disrupts less: a removed pod serves for 30 more seconds, so requests in progress can finish.</li>
+<li>Your own Tor or Onion Balance image needs only <code>tor</code> or <code>onionbalance</code> on its <code>PATH</code>.</li>
+<li><code>status.hostname</code> keeps the address still being served when a resource stops being ready. (all kinds except OnionKey)</li>
+<li><code>status.replicas</code> is the number that exist, not the number requested. (TorIngress, TorProxy)</li>
+<li>An <code>image</code> or <code>imagePullPolicy</code> on the operator's own containers in <code>spec.deployment</code> is used, not ignored.</li>
+<li>The pods' <code>emptyDir</code> volumes have a size limit, which <code>spec.deployment.volumes</code> can change.</li>
+<li>Onion service keys stay in memory, never on a node's disk, and an OnionBalance pod's <code>tor</code> container no longer has the key.</li>
+<li>Pods restart when their configuration or key changes, and carry one <code>tor.agabani.co.uk/config-hash</code> annotation, which reveals neither, instead of one per file on the pod, its Deployment and its ConfigMap.</li>
+<li>An OnionKey's <code>Ready</code> message and events no longer name its onion address.</li>
+<li>Without an OTLP endpoint and protocol, telemetry goes to <code>http://localhost:4318</code> with <code>http/protobuf</code>, as OpenTelemetry specifies, instead of the operator not starting. A <code>tor-metrics</code> container with a setting it can't use logs why, and keeps running.</li>
+<li><code>kubectl explain</code> describes the Kubernetes types in <code>spec.deployment</code> and <code>spec.horizontalPodAutoscaler</code> only at their top level, which keeps the chart small enough for Helm.</li>
+<li>Traces name the kind each step applies and the resource being reconciled, mark failed requests as errors, and no longer hold copies of the logs.</li>
+<li>Logs name the resource each line is about, and say what was created, updated or deleted, and why a resource is not ready. They have color codes only in a terminal.</li>
+<li>The operator no longer caches every ConfigMap, Service and Deployment in the cluster, so it needs less memory.</li>
+<li>The operator's ClusterRole no longer lets it create or change ConfigMaps, only list and delete them.</li>
+<li>The operator sends the Kubernetes API fewer requests, and only so many at once, however many resources there are.</li>
+<li>The operator applies every object it manages each time it reconciles, so a label or annotation you remove from a resource's settings is removed from its objects too.</li>
+<li>A resource waiting for an OnionKey continues as soon as the OnionKey is ready, instead of checking every 5 seconds.</li>
+<li>A TorIngress applies its HorizontalPodAutoscaler and OnionServices without waiting for its OnionBalance's OnionKey, and its OnionBalance lists the OnionServices whose OnionKeys are ready, without waiting for the others.</li>
+<li>An OnionService or OnionBalance pod starts stopping before its replacement starts. Only an OnionService behind an OnionBalance, such as a TorIngress's, overlaps its replacement: it keeps serving its visitors for 5 minutes as it stops.</li>
+<li>The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.</li>
+<li>The images run as user 10001 by default, not as root.</li>
+</ul>
+<h3 id="fixed"><a class="header" href="#fixed">Fixed</a></h3>
+<ul>
+<li>Operator crashing when a resource names an existing ConfigMap or Secret without <code>data</code>.</li>
+<li>The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.</li>
+<li>Resources no longer being managed, until the operator restarts, after the Kubernetes API never answered a request.</li>
+<li>Changes going unnoticed for minutes after an outage of the Kubernetes API.</li>
+<li><code>onionbalance</code> restarting until tor is connected.</li>
+<li>Onion Balance logging onion addresses.</li>
+<li>Pods staying ready after tor lost the directory information it needs to build circuits.</li>
+<li>An Onion Balance that stopped publishing going unnoticed.</li>
+<li>Reconciles failing when an object that the operator was deleting was already gone.</li>
+<li>A resource's pods joining another resource's through a <code>tor.agabani.co.uk/part-of</code> label set on it.</li>
+<li>A resource deleted in the foreground getting its Deployment and other objects back while they were being deleted.</li>
+<li>Deleting a resource being logged, and counted in the metrics, as a failed reconcile.</li>
+<li>Changes to an OnionKey, or to a Secret you imported its key from, going unnoticed for up to an hour.</li>
+<li><code>onion-key generate</code> writing a secret key that other users can read.</li>
+<li><code>--help</code> printing the values of the <code>OTEL_EXPORTER_OTLP_*HEADERS</code> environment variables, which can hold credentials.</li>
+<li><code>crd generate | kubectl apply -f -</code> applying only the last definition.</li>
+<li>A response of the Kubernetes API being logged whole, with any keys in it, when it can't be parsed.</li>
+<li>Image options mishandling registry ports and digests.</li>
+<li><code>--otel-resource-attributes</code>, and the OTLP compression options over HTTP, being ignored.</li>
+</ul>
+<h2 id="110---2026-12-10"><a class="header" href="#110---2026-12-10">[1.1.0] - 2026-12-10</a></h2>
+<h3 id="added-1"><a class="header" href="#added-1">Added</a></h3>
+<ul>
+<li>Torrc template engine configuration: <code>Prepend</code> (default), <code>Placeholder</code>.</li>
+<li><code>Torrc</code> condition. (OnionBalance, OnionService, TorProxy)</li>
+</ul>
+<h3 id="changed-1"><a class="header" href="#changed-1">Changed</a></h3>
+<ul>
+<li><code>Initialized</code> condition reports <code>False</code> with the cause as its reason. (OnionBalance, OnionService, TorIngress, TorProxy)</li>
+<li>TorProxy <code>Service</code> condition renamed to <code>Port</code>, and its <code>PortsNotFound</code> reason to <code>NotFound</code>.</li>
+<li>TorIngress <code>OnionKey</code> condition split into <code>OnionBalanceOnionKey</code> and <code>OnionServiceOnionKey</code>.</li>
+<li>TorIngress status hostname is populated once the OnionBalance OnionKey is ready.</li>
+<li>Third party Tor v0.4.9.18 container image with OpenSSL 4.1.1, built with <code>--enable-gpl</code>. (linux/amd64, linux/arm64)</li>
+</ul>
+<h3 id="fixed-1"><a class="header" href="#fixed-1">Fixed</a></h3>
+<ul>
+<li>Condition <code>lastTransitionTime</code> changing without a status change and <code>observedGeneration</code> not advancing.</li>
+<li>Conditions that are no longer reported not being removed.</li>
+</ul>
+<h2 id="1022---2026-11-22"><a class="header" href="#1022---2026-11-22">[1.0.22] - 2026-11-22</a></h2>
+<h3 id="changed-2"><a class="header" href="#changed-2">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.17 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1021---2026-11-07"><a class="header" href="#1021---2026-11-07">[1.0.21] - 2026-11-07</a></h2>
+<h3 id="changed-3"><a class="header" href="#changed-3">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.16 container image with zlib 1.4. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1020---2026-11-04"><a class="header" href="#1020---2026-11-04">[1.0.20] - 2026-11-04</a></h2>
+<h3 id="changed-4"><a class="header" href="#changed-4">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.15 container image with OpenSSL 4.1.0. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1019---2026-10-22"><a class="header" href="#1019---2026-10-22">[1.0.19] - 2026-10-22</a></h2>
+<h3 id="changed-5"><a class="header" href="#changed-5">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="1018---2026-10-08"><a class="header" href="#1018---2026-10-08">[1.0.18] - 2026-10-08</a></h2>
+<h3 id="changed-6"><a class="header" href="#changed-6">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.14 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1017---2026-09-29"><a class="header" href="#1017---2026-09-29">[1.0.17] - 2026-09-29</a></h2>
+<h3 id="changed-7"><a class="header" href="#changed-7">Changed</a></h3>
+<ul>
+<li>OTLP exporters trust the platform's certificate store instead of bundled Mozilla roots.</li>
+<li>Third party Tor v0.4.9.13 container image with OpenSSL 4.0.3. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1016---2026-09-19"><a class="header" href="#1016---2026-09-19">[1.0.16] - 2026-09-19</a></h2>
+<h3 id="changed-8"><a class="header" href="#changed-8">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="1015---2026-09-11"><a class="header" href="#1015---2026-09-11">[1.0.15] - 2026-09-11</a></h2>
+<h3 id="changed-9"><a class="header" href="#changed-9">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.12 container image with OpenSSL 4.0.2 and Libevent 2.1.13. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1014---2026-07-07"><a class="header" href="#1014---2026-07-07">[1.0.14] - 2026-07-07</a></h2>
+<h3 id="added-2"><a class="header" href="#added-2">Added</a></h3>
+<ul>
+<li>CLI option ONION_BALANCE_IMAGE_REPOSITORY.</li>
+<li>CLI option ONION_BALANCE_IMAGE_TAG.</li>
+<li>CLI option TOR_IMAGE_REPOSITORY.</li>
+<li>CLI option TOR_IMAGE_TAG.</li>
+</ul>
+<h2 id="1013---2026-07-01"><a class="header" href="#1013---2026-07-01">[1.0.13] - 2026-07-01</a></h2>
+<h3 id="added-3"><a class="header" href="#added-3">Added</a></h3>
+<ul>
+<li>CLI options full environment variable support.</li>
+</ul>
+<h3 id="changed-10"><a class="header" href="#changed-10">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.11 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h3 id="deprecated"><a class="header" href="#deprecated">Deprecated</a></h3>
+<ul>
+<li>Helm .Values.onionBalance. (Replaced by <code>.Values.env.ONION_BALANCE_*</code>)</li>
+<li>Helm .Values.tor. (Replaced by env: .Values.env.TOR_*)</li>
+</ul>
+<h2 id="1012---2026-06-23"><a class="header" href="#1012---2026-06-23">[1.0.12] - 2026-06-23</a></h2>
+<h3 id="changed-11"><a class="header" href="#changed-11">Changed</a></h3>
+<ul>
+<li>Third party Onion Balance container image with Ubuntu 26.04. (linux/amd64, linux/arm64)</li>
+<li>Third party Tor v0.4.9.10 container image with OpenSSL 3.6.3 and Ubuntu 26.04. (linux/amd64, linux/arm64)</li>
+<li>Minimum Supported Kubernetes Version: 1.32.</li>
+</ul>
+<h2 id="1011---2026-06-03"><a class="header" href="#1011---2026-06-03">[1.0.11] - 2026-06-03</a></h2>
+<h3 id="changed-12"><a class="header" href="#changed-12">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.9 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="1010---2026-05-08"><a class="header" href="#1010---2026-05-08">[1.0.10] - 2026-05-08</a></h2>
+<h3 id="fixed-2"><a class="header" href="#fixed-2">Fixed</a></h3>
+<ul>
+<li>Error Policy exponential backoff eviction.</li>
+</ul>
+<h3 id="changed-13"><a class="header" href="#changed-13">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.8 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="109---2026-05-06"><a class="header" href="#109---2026-05-06">[1.0.9] - 2026-05-06</a></h2>
+<h3 id="fixed-3"><a class="header" href="#fixed-3">Fixed</a></h3>
+<ul>
+<li>Conditions Observed Generation support.</li>
+<li>Error Policy exponential backoff support.</li>
+<li>OpenTelemetry OTLP HTTP compression support.</li>
+</ul>
+<h3 id="changed-14"><a class="header" href="#changed-14">Changed</a></h3>
+<ul>
+<li>Replace panics with error propagation.</li>
+</ul>
+<h2 id="108---2026-04-12"><a class="header" href="#108---2026-04-12">[1.0.8] - 2026-04-12</a></h2>
+<h3 id="changed-15"><a class="header" href="#changed-15">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.6 container image with OpenSSL 3.6.2. (linux/amd64, linux/arm64)</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="107---2026-04-01"><a class="header" href="#107---2026-04-01">[1.0.7] - 2026-04-01</a></h2>
+<h3 id="changed-16"><a class="header" href="#changed-16">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.6 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="106---2026-03-22"><a class="header" href="#106---2026-03-22">[1.0.6] - 2026-03-22</a></h2>
+<h3 id="changed-17"><a class="header" href="#changed-17">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.5 container image with zlib 1.3.2. (linux/amd64, linux/arm64)</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="105---2026-02-14"><a class="header" href="#105---2026-02-14">[1.0.5] - 2026-02-14</a></h2>
+<h3 id="changed-18"><a class="header" href="#changed-18">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.9.5 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="104---2026-01-28"><a class="header" href="#104---2026-01-28">[1.0.4] - 2026-01-28</a></h2>
+<h3 id="changed-19"><a class="header" href="#changed-19">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.22 container image with OpenSSL 3.6.1. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="103---2025-12-07"><a class="header" href="#103---2025-12-07">[1.0.3] - 2025-12-07</a></h2>
+<h3 id="changed-20"><a class="header" href="#changed-20">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.21 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="102---2025-11-11"><a class="header" href="#102---2025-11-11">[1.0.2] - 2025-11-11</a></h2>
+<h3 id="changed-21"><a class="header" href="#changed-21">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.20 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="101---2025-10-11"><a class="header" href="#101---2025-10-11">[1.0.1] - 2025-10-11</a></h2>
+<h3 id="changed-22"><a class="header" href="#changed-22">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.19 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="100---2025-10-03"><a class="header" href="#100---2025-10-03">[1.0.0] - 2025-10-03</a></h2>
+<h3 id="changed-23"><a class="header" href="#changed-23">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.18 container image with OpenSSL 3.6.0 and Ubuntu 24.04. (linux/amd64, linux/arm64)</li>
+<li>Target earliest supported Kubernetes API server version (1.30.0).</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0039---2025-08-16"><a class="header" href="#0039---2025-08-16">[0.0.39] - 2025-08-16</a></h2>
+<h3 id="changed-24"><a class="header" href="#changed-24">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.17 container image with OpenSSL 3.5.2 and Ubuntu 24.04. (linux/amd64, linux/arm64)</li>
+<li>Third party Onion Balance v0.2.4 container image with Ubuntu 24.04. (linux/amd64, linux/arm64)</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0038---2025-06-20"><a class="header" href="#0038---2025-06-20">[0.0.38] - 2025-06-20</a></h2>
+<h3 id="added-4"><a class="header" href="#added-4">Added</a></h3>
+<ul>
+<li>OpenTelemetry logs.</li>
+<li>OpenTelemetry metrics.</li>
+<li>OpenTelemetry console exporter.</li>
+<li>OpenTelemetry OTLP compression support.</li>
+<li>OpenTelemetry OTLP header support.</li>
+<li>OpenTelemetry OTLP SSL support.</li>
+</ul>
+<h3 id="removed"><a class="header" href="#removed">Removed</a></h3>
+<ul>
+<li><code>/metrics</code> endpoint.</li>
+</ul>
+<h2 id="0037---2025-04-14"><a class="header" href="#0037---2025-04-14">[0.0.37] - 2025-04-14</a></h2>
+<h3 id="changed-25"><a class="header" href="#changed-25">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.16 container image with OpenSSL 3.5.0 and Ubuntu 24.10. (linux/amd64, linux/arm64)</li>
+<li>Third party Onion Balance v0.2.3 container image with Ubuntu 24.10. (linux/amd64, linux/arm64)</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0036---2025-03-22"><a class="header" href="#0036---2025-03-22">[0.0.36] - 2025-03-22</a></h2>
+<h3 id="changed-26"><a class="header" href="#changed-26">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.15 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0035---2025-03-06"><a class="header" href="#0035---2025-03-06">[0.0.35] - 2025-03-06</a></h2>
+<h3 id="changed-27"><a class="header" href="#changed-27">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0034---2025-03-04"><a class="header" href="#0034---2025-03-04">[0.0.34] - 2025-03-04</a></h2>
+<h3 id="changed-28"><a class="header" href="#changed-28">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.14 container image with OpenSSL 3.4.1. (linux/amd64, linux/arm64)</li>
+<li>Third party Onion Balance v0.2.3 container image. (linux/amd64, linux/arm64)</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0033---2024-10-29"><a class="header" href="#0033---2024-10-29">[0.0.33] - 2024-10-29</a></h2>
+<h3 id="changed-29"><a class="header" href="#changed-29">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.13 container image with OpenSSL 3.4.0. (linux/amd64, linux/arm64)</li>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0032---2024-06-16"><a class="header" href="#0032---2024-06-16">[0.0.32] - 2024-06-16</a></h2>
+<h3 id="changed-30"><a class="header" href="#changed-30">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.12 container image with OpenSSL 3.3.1. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0031---2024-04-20"><a class="header" href="#0031---2024-04-20">[0.0.31] - 2024-04-20</a></h2>
+<h3 id="changed-31"><a class="header" href="#changed-31">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.11 container image with OpenSSL 3.3.0. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0030---2024-04-15"><a class="header" href="#0030---2024-04-15">[0.0.30] - 2024-04-15</a></h2>
+<h3 id="changed-32"><a class="header" href="#changed-32">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.11 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0029---2024-04-08"><a class="header" href="#0029---2024-04-08">[0.0.29] - 2024-04-08</a></h2>
+<h3 id="added-5"><a class="header" href="#added-5">Added</a></h3>
+<ul>
+<li>Exposed partial init container configuration.</li>
+</ul>
+<h3 id="changed-33"><a class="header" href="#changed-33">Changed</a></h3>
+<ul>
+<li><code>*.spec.**.deployment.containers</code> configuration from map to array.</li>
+<li><code>*.spec.**.deployment.containers.*.env</code> configuration from map to array.</li>
+<li><code>*.spec.**.deployment.containers.*.ports</code> configuration from map to array.</li>
+<li><code>*.spec.**.deployment.containers.*.volumeMounts</code> configuration from map to array.</li>
+</ul>
+<h2 id="0028---2024-04-06"><a class="header" href="#0028---2024-04-06">[0.0.28] - 2024-04-06</a></h2>
+<h3 id="changed-34"><a class="header" href="#changed-34">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.10 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0027---2024-04-01"><a class="header" href="#0027---2024-04-01">[0.0.27] - 2024-04-01</a></h2>
+<h3 id="added-6"><a class="header" href="#added-6">Added</a></h3>
+<ul>
+<li>Exposed partial volume configuration.</li>
+</ul>
+<h3 id="changed-35"><a class="header" href="#changed-35">Changed</a></h3>
+<ul>
+<li><code>*.spec.**.deployment.containers.*.env</code> configuration from array to map.</li>
+<li><code>*.spec.**.deployment.containers.*.ports</code> configuration from array to map.</li>
+<li><code>*.spec.**.deployment.containers.*.volumeMounts</code> configuration from array to map.</li>
+</ul>
+<h3 id="removed-1"><a class="header" href="#removed-1">Removed</a></h3>
+<ul>
+<li><code>*.spec.**.deployment.containers.*.envFrom</code>.</li>
+</ul>
+<h2 id="0026---2024-03-29"><a class="header" href="#0026---2024-03-29">[0.0.26] - 2024-03-29</a></h2>
+<h3 id="added-7"><a class="header" href="#added-7">Added</a></h3>
+<ul>
+<li>Exposed partial container configuration.</li>
+<li>Exposed torrc configuration.</li>
+<li>Distributed gettext in third party Onion Balance v0.2.2 container image. (linux/amd64, linux/arm64)</li>
+<li>Distributed gettext in third party Tor v0.4.8.9 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h3 id="changed-36"><a class="header" href="#changed-36">Changed</a></h3>
+<ul>
+<li><code>*.spec.**.deployment.containers.onionBalance</code> renamed to <code>*.spec.**.deployment.containers.onionbalance</code>.</li>
+</ul>
+<h2 id="0025---2024-03-05"><a class="header" href="#0025---2024-03-05">[0.0.25] - 2024-03-05</a></h2>
+<h3 id="changed-37"><a class="header" href="#changed-37">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0024---2024-01-27"><a class="header" href="#0024---2024-01-27">[0.0.24] - 2024-01-27</a></h2>
+<h3 id="changed-38"><a class="header" href="#changed-38">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0023---2024-01-18"><a class="header" href="#0023---2024-01-18">[0.0.23] - 2024-01-18</a></h2>
+<h3 id="changed-39"><a class="header" href="#changed-39">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0022---2024-01-01"><a class="header" href="#0022---2024-01-01">[0.0.22] - 2024-01-01</a></h2>
+<h3 id="added-8"><a class="header" href="#added-8">Added</a></h3>
+<ul>
+<li>Drop all Linux capabilities.</li>
+<li>Expose pod security context configuration.</li>
+<li>Run as non-root UID by default.</li>
+</ul>
+<h2 id="0021---2023-12-31"><a class="header" href="#0021---2023-12-31">[0.0.21] - 2023-12-31</a></h2>
+<h3 id="changed-40"><a class="header" href="#changed-40">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0020---2023-11-20"><a class="header" href="#0020---2023-11-20">[0.0.20] - 2023-11-20</a></h2>
+<h3 id="changed-41"><a class="header" href="#changed-41">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.9 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0019---2023-09-29"><a class="header" href="#0019---2023-09-29">[0.0.19] - 2023-09-29</a></h2>
+<h3 id="changed-42"><a class="header" href="#changed-42">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.7 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0018---2023-09-21"><a class="header" href="#0018---2023-09-21">[0.0.18] - 2023-09-21</a></h2>
+<h3 id="changed-43"><a class="header" href="#changed-43">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.6 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0017---2023-09-02"><a class="header" href="#0017---2023-09-02">[0.0.17] - 2023-09-02</a></h2>
+<h3 id="changed-44"><a class="header" href="#changed-44">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.5 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0016---2023-08-27"><a class="header" href="#0016---2023-08-27">[0.0.16] - 2023-08-27</a></h2>
+<h3 id="added-9"><a class="header" href="#added-9">Added</a></h3>
+<ul>
+<li>Tor Operator observability. (tracing)</li>
+</ul>
+<h2 id="0015---2023-08-25"><a class="header" href="#0015---2023-08-25">[0.0.15] - 2023-08-25</a></h2>
+<h3 id="changed-45"><a class="header" href="#changed-45">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.8.4 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0014---2023-08-22"><a class="header" href="#0014---2023-08-22">[0.0.14] - 2023-08-22</a></h2>
+<h3 id="fixed-4"><a class="header" href="#fixed-4">Fixed</a></h3>
+<ul>
+<li>TorProxy controller watch services.</li>
+</ul>
+<h2 id="0013---2023-08-21"><a class="header" href="#0013---2023-08-21">[0.0.13] - 2023-08-21</a></h2>
+<h3 id="added-10"><a class="header" href="#added-10">Added</a></h3>
+<ul>
+<li>Helm test support.</li>
+<li>TorProxy Custom Resource Definition.</li>
+<li>TorProxy controller.</li>
+</ul>
+<h3 id="changed-46"><a class="header" href="#changed-46">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0012---2023-08-08"><a class="header" href="#0012---2023-08-08">[0.0.12] - 2023-08-08</a></h2>
+<h3 id="changed-47"><a class="header" href="#changed-47">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="0011---2023-08-04"><a class="header" href="#0011---2023-08-04">[0.0.11] - 2023-08-04</a></h2>
+<h3 id="changed-48"><a class="header" href="#changed-48">Changed</a></h3>
+<ul>
+<li>Third party Tor v0.4.7.14 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+<h2 id="0010---2023-07-26"><a class="header" href="#0010---2023-07-26">[0.0.10] - 2023-07-26</a></h2>
+<h3 id="changed-49"><a class="header" href="#changed-49">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="009---2023-07-15"><a class="header" href="#009---2023-07-15">[0.0.9] - 2023-07-15</a></h2>
+<h3 id="added-11"><a class="header" href="#added-11">Added</a></h3>
+<ul>
+<li>Expose affinity, image pull secrets, node selector, tolerations and topology spread constraints configuration.</li>
+<li>Expose output parameter for CLI onion-key generate.</li>
+</ul>
+<h3 id="fixed-5"><a class="header" href="#fixed-5">Fixed</a></h3>
+<ul>
+<li>TorIngress ownership references for OnionBalance, OnionService and HorizontalPodAutoscaler.</li>
+<li>OnionBalance, OnionKey, OnionService and TorIngress Custom Resource Definition additional printer columns.</li>
+</ul>
+<h2 id="008---2023-07-13"><a class="header" href="#008---2023-07-13">[0.0.8] - 2023-07-13</a></h2>
+<h3 id="changed-50"><a class="header" href="#changed-50">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="007---2023-07-10"><a class="header" href="#007---2023-07-10">[0.0.7] - 2023-07-10</a></h2>
+<h3 id="changed-51"><a class="header" href="#changed-51">Changed</a></h3>
+<ul>
+<li>Upgrade dependencies.</li>
+</ul>
+<h2 id="006---2023-07-09"><a class="header" href="#006---2023-07-09">[0.0.6] - 2023-07-09</a></h2>
+<h3 id="added-12"><a class="header" href="#added-12">Added</a></h3>
+<ul>
+<li>Exposed full annotation and label configuration.</li>
+</ul>
+<h2 id="005---2023-07-08"><a class="header" href="#005---2023-07-08">[0.0.5] - 2023-07-08</a></h2>
+<h3 id="added-13"><a class="header" href="#added-13">Added</a></h3>
+<ul>
+<li>Exposed full container resource management configuration.</li>
+</ul>
+<h2 id="004---2023-07-07"><a class="header" href="#004---2023-07-07">[0.0.4] - 2023-07-07</a></h2>
+<h3 id="added-14"><a class="header" href="#added-14">Added</a></h3>
+<ul>
+<li>TorIngress HorizontalPodAutoscaler spec.</li>
+<li>OnionBalance, OnionKey, OnionService and TorIngress status conditions.</li>
+<li>Recreate Pods when ConfigYaml, Hostname, OBConfig or Torrc changes.</li>
+</ul>
+<h3 id="removed-2"><a class="header" href="#removed-2">Removed</a></h3>
+<ul>
+<li>OnionBalance, OnionKey, OnionService and TorIngress status state.</li>
+</ul>
+<h2 id="003---2023-07-06"><a class="header" href="#003---2023-07-06">[0.0.3] - 2023-07-06</a></h2>
+<h3 id="added-15"><a class="header" href="#added-15">Added</a></h3>
+<ul>
+<li>OnionBalance, OnionService and TorIngress configurable resources.</li>
+<li>TorIngress Custom Resource Definition scale subresource.</li>
+<li>TorIngress HorizontalPodAutoscaler support.</li>
+</ul>
+<h3 id="changed-52"><a class="header" href="#changed-52">Changed</a></h3>
+<ul>
+<li>Use camel case for Custom Resource Definition schema.</li>
+<li>Use upper camel case for Custom Resource Definition.</li>
+</ul>
+<h2 id="002---2023-07-05"><a class="header" href="#002---2023-07-05">[0.0.2] - 2023-07-05</a></h2>
+<h3 id="added-16"><a class="header" href="#added-16">Added</a></h3>
+<ul>
+<li>OnionBalance, OnionKey, OnionService and TorIngress Custom Resource Definition additional printer columns.</li>
+</ul>
+<h2 id="001---2023-07-04"><a class="header" href="#001---2023-07-04">[0.0.1] - 2023-07-04</a></h2>
+<h3 id="added-17"><a class="header" href="#added-17">Added</a></h3>
+<ul>
+<li>OnionBalance, OnionKey, OnionService and TorIngress Custom Resource Definition.</li>
+<li>OnionBalance, OnionKey, OnionService and TorIngress controller.</li>
+<li>Tor Operator binary. (aarch64-macos, x86_64-linux, x86_64-macos, x86_64-windows)</li>
+<li>Tor Operator container image. (linux/amd64, linux/arm64)</li>
+<li>Tor Operator helm chart.</li>
+<li>Tor Operator observability. (logs, metrics)</li>
+<li>Third party Onion Balance v0.2.2 container image. (linux/amd64, linux/arm64)</li>
+<li>Third party Tor v0.4.7.13 container image. (linux/amd64, linux/arm64)</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="upgrading/upgrading_to_2_0.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="licenses/first_party.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="upgrading/upgrading_to_2_0.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="licenses/first_party.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>
