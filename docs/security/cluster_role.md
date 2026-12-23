@@ -35,7 +35,7 @@ Add the operator's own namespace to the list to use [`helm test`](../installatio
 
 ### Your own ClusterRole
 
-With `rbac.create: false`, the chart creates no ClusterRole or binding. Create a ClusterRole with the same rules yourself, and bind it to the operator's service account, which `serviceAccount.name` can set. The chart's template:
+With `rbac.create: false`, the chart creates no ClusterRole or binding. Create a ClusterRole with the same rules yourself, and bind it to the operator's service account, `tor-operator` unless you set `serviceAccount.name`. The chart's template:
 
 ```yaml
 {{#include ../../charts/tor-operator/templates/clusterrole.yaml}}

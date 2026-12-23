@@ -9,7 +9,7 @@ Two changes affect everyone:
 
 ## Check your resources
 
-This lists your resources that another change affects, and the section to read. It needs [jq](https://jqlang.org).
+This lists your resources that another change can affect, and the section to read. Some stay listed after you change them. It needs [jq](https://jqlang.org).
 
 ```shell
 kubectl get onionbalances,onionkeys,onionservices,toringresses,torproxies -A -o json | jq -r '

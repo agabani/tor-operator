@@ -21,7 +21,7 @@ Put the values you change in a file, and pass it to `helm upgrade` with `-f valu
 | `podNetwork.ipFamilies`                               | [IPv6](#ipv6)                                                             |
 | `tests.*`                                             | [Testing the installation](#test)                                         |
 
-Every other option of the operator can be set in `env` too, as in the [command-line help](cli_help.md#tor-operator-controller-run).
+Every other option of the operator can be set in `env` too, by the name in angle brackets in the [command-line help](cli_help.md#tor-operator-controller-run), such as `TOR_IMAGE_URI`.
 
 ## IPv6
 
@@ -67,6 +67,8 @@ customResourceDefinition:
   annotations:
     helm.sh/resource-policy: keep
 ```
+
+Keep the value when you install again: without it, the next uninstall deletes them.
 
 ## Values
 

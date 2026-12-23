@@ -20,11 +20,13 @@ Pass the same values, with `-f` or `--set`, as when you installed it, or `--rese
 This is only for installs with `customResourceDefinition.create: false`, or without the chart. Apply the new version's custom resource definitions before you upgrade the operator:
 
 ```shell
-docker run --rm ghcr.io/agabani/tor-operator:<version> crd generate \
-  | kubectl apply --server-side -f -
+mkdir -p crds
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/crds:/crds" \
+    ghcr.io/agabani/tor-operator:<version> crd generate --output /crds
+kubectl apply --server-side -f crds/
 ```
 
-If you created them without `--server-side`, kubectl reports a conflict the first time: add `--force-conflicts` once.
+If Helm created them, or you did without `--server-side`, kubectl reports a conflict the first time: add `--force-conflicts` once.
 
 > **Setting `customResourceDefinition.create: false` on an existing install deletes every resource**, and the keys that the operator generated, because Helm removes the definitions. [Set `helm.sh/resource-policy: keep`](../installation/helm.md#uninstall) with a `helm upgrade` of its own first.
 
@@ -46,4 +48,4 @@ helm rollback tor-operator <revision> --namespace tor-operator
 
 Onion addresses stay the same, and every pod restarts again. Settings that only one of the two versions has are gone from your resources: apply your manifests for the older version.
 
-With custom resource definitions you manage yourself, apply the older version's after you stop the operator, and before `helm rollback`: the 1.1 operator can't manage a TorIngress with the 2.0 ones.
+With custom resource definitions you manage yourself, apply the older version's [the same way](#custom-resource-definitions-you-manage-yourself), after you stop the operator, and before `helm rollback`: the 1.1 operator can't manage a TorIngress with the 2.0 ones.

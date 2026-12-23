@@ -2,13 +2,9 @@
 
 Your own containers can control tor through its control socket, `/run/tor/control/socket`, with cookie authentication. The socket and its cookie, `/run/tor/control/cookie`, are on the pod's `run-tor` volume, in a directory only tor's user can open.
 
-Mount the `run-tor` volume at `/run/tor` in your container. Tor reports the cookie's path, so it must be mounted there. On a TorIngress, add the container under `spec.onionBalance.deployment` or `spec.onionService.deployment`.
+Mount the `run-tor` volume at `/run/tor` in your container. Tor reports the cookie's path, so it must be mounted there. On an OnionBalance, OnionService or TorProxy, add the container under `spec.deployment`, and on a TorIngress under `spec.onionBalance.deployment` or `spec.onionService.deployment`.
 
 ```yaml
-apiVersion: tor.agabani.co.uk/v1
-kind: OnionService
-metadata:
-  name: example
 spec:
   deployment:
     containers:

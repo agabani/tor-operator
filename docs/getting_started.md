@@ -124,6 +124,8 @@ A [TorIngress](custom_resource_definitions/toringress.md) publishes your service
 
     If it does not become ready, see [Troubleshooting](operations/troubleshooting.md).
 
+1.  Open the address in [Tor Browser](https://www.torproject.org/download/). A new address can take [a few minutes](operations/troubleshooting.md#ready-but-the-address-does-not-load) to become reachable.
+
 ## Sending Traffic Through Tor
 
 A [TorProxy](custom_resource_definitions/torproxy.md) sends your workloads' traffic through Tor.

@@ -8,7 +8,7 @@
 
 [Upgrading to 2.0](https://agabani.github.io/tor-operator/docs/upgrading/upgrading_to_2_0.html) shows which changes affect you, and what to do.
 
-- **Kubernetes:** 1.33 or newer. Helm refuses to install the chart on an older version.
+- **Kubernetes:** 1.33 or newer. Helm refuses to install the chart on a version older than 1.30, which the definitions need.
 - **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`, and no longer an OnionBalance's number of OnionServices.
 - **OnionKey reasons:** `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` are now `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`.
 - **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.

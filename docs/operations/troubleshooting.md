@@ -70,7 +70,7 @@ These only occur with `autoGenerate: false`. Fix the Secret from your copy of th
 | ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `TorrcTemplateInvalid` | Stalled | Correct the template, as in [Invalid templates](../templating/torrc.md#invalid-templates).                                              |
 | `NoPortsConfigured`    | Stalled | TorProxy from before 2.0 only. Add a port to `spec.service.ports`.                                                                      |
-| `TooManyOnionServices` | Stalled | OnionBalance only. List at most 10 OnionServices in `spec.onionServices`.                                                               |
+| `TooManyOnionServices` | Stalled | OnionBalance from before 2.0 only. List at most 10 OnionServices in `spec.onionServices`.                                               |
 | `HostnameMalformed`    | Stalled | An onion address in the spec is not one, or has a typo; the message names the field. Copy it again from the `hostname` of its OnionKey. |
 
 ### OnionService, OnionBalance and TorProxy: the Deployment
@@ -99,7 +99,7 @@ A TorIngress reports the state of the OnionBalance, OnionServices and OnionKeys 
 | `WaitingForReplicas`                                                         | Progressing | Nothing: some OnionServices are ready but not all. If it persists, the message names those that are not.                                                                      |
 | `OnionServicesNotReady`                                                      | Blocked     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.                                                                    |
 | `OnionServicesStalled`                                                       | Stalled     | Fix the OnionServices through `spec.onionService`. The message names up to three, with their own messages.                                                                    |
-| `TooManyOnionServices`                                                       | Stalled     | Lower `spec.onionService.replicas` to 10 or less.                                                                                                                             |
+| `TooManyOnionServices`                                                       | Stalled     | From before 2.0 only. Lower `spec.onionService.replicas` to 10 or less.                                                                                                       |
 
 The OnionKeys a TorIngress generates for its OnionServices repair themselves, so a problem with one is usually a rejected Secret write, `ApplyRejected`.
 

@@ -16,11 +16,11 @@ Each one needs an OnionKey with the name it refers to, as in [Minimal](#minimal)
 
 Most users want a [TorIngress](toringress.md), which sets this up for you. To set it up yourself, the OnionBalance and each OnionService name each other by onion address:
 
-1.  Create the OnionBalance, and read its address from the `HOSTNAME` column of `kubectl get onionbalance`.
+1.  Create the OnionBalance's OnionKey, and read its address from the `HOSTNAME` column of `kubectl get onionkey`.
 1.  Create each OnionService with that address in `spec.onionBalance.onionKey.hostname`, as in [OnionService](onionservice.md#onionbalance).
-1.  List each OnionService's address, from the `HOSTNAME` column of `kubectl get onionservice`, in the OnionBalance's `spec.onionServices`.
+1.  Create the OnionBalance with each OnionService's address, from the `HOSTNAME` column of `kubectl get onionservice`, in `spec.onionServices`.
 
-This one balances one OnionService under a test address, from an OnionKey with `autoGenerate: true`. For an address you share, use [your own key](onionkey.md#generate-a-key).
+This one balances one OnionService, whose address you replace with your own's, under a test address, from an OnionKey with `autoGenerate: true`. For an address you share, use [your own key](onionkey.md#generate-a-key).
 
 ```yaml
 # onionkey.yaml
