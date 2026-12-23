@@ -18,10 +18,6 @@ A failed check says why, for example `tor does not have enough directory informa
 A `livenessProbe` or `readinessProbe` set on the `tor` or `onionbalance` container in `spec.deployment.containers` changes the operator's: the operator fills in its check, and any timing you leave unset. For example, to restart tor only after about 2 minutes of failed checks:
 
 ```yaml
-apiVersion: tor.agabani.co.uk/v1
-kind: OnionService
-metadata:
-  name: example
 spec:
   deployment:
     containers:

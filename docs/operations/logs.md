@@ -6,7 +6,7 @@ The operator writes its logs to standard output:
 kubectl logs -n tor-operator deployment/tor-operator
 ```
 
-Each line about a resource names it:
+Each line about a resource names it. Without the time and the module:
 
 ```text
 INFO reconcile{tor_operator.resource.kind=TorProxy tor_operator.resource.namespace="demo" tor_operator.resource.name="web"}:apply{tor_operator.object.kind=Deployment}: created tor_operator.object.kind=Deployment tor_operator.object.name="web"

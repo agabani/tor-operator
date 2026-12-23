@@ -10,6 +10,8 @@ web-key   example.onion   false            True    Ready    5m
 
 **The key is the address.** Whoever has the key can publish at the address, and nobody can publish at it without the key. For an address you share with others, generate the key yourself, keep a copy outside the cluster, and import it.
 
+**Publish at an address from one place only.** Two OnionBalances or OnionServices with the same key, even in different clusters, replace each other's entry in the Tor network. After you delete one, the address can still fail for more than an hour.
+
 ## Examples
 
 ### Generate a Key
