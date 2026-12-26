@@ -14,7 +14,7 @@
 - **Status:** a `Ready` condition, with `Reconciling` or `Stalled`, replaces `status.summary`, the `Initialized` condition and the per-dependency conditions. `kubectl get` shows `Ready` and `Reason` instead of `State`, and no longer an OnionBalance's number of OnionServices.
 - **OnionKey reasons:** `SecretKeyNotFound`, `PublicKeyNotFound` and `HostnameNotFound` are now `SecretKeyMissing`, `PublicKeyMissing` and `HostnameMissing`.
 - **Existing objects:** the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is `Stalled` with the reason `NameConflict`.
-- **Configuration in a Secret:** the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as `web-onionservice`, instead of a ConfigMap, because a torrc template can hold credentials. `spec.configMap` is now `spec.secret`.
+- **Configuration in a Secret:** the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as `web-onionservice`, instead of a ConfigMap, because it can hold onion addresses, which anyone who can read ConfigMaps could see. `spec.configMap` is now `spec.secret`.
 - **Torrc templates:** the `tor` container replaces only `${NAME}` with an environment variable, not `$NAME`.
 - **At most 10 OnionServices per address:** tor clients reject an address with more. A resource from before 2.0 that asks for more is `Stalled` with the reason `TooManyOnionServices`.
 - **Private registries:** every tor pod now also pulls the operator's image, so set `imagePullSecrets` on its resource.
