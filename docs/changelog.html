@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-a89272e3.js";
+            window.path_to_searchindex_js = "searchindex-4ef96ddd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-4f8a797c.js"></script>
@@ -190,7 +190,7 @@
 <li><strong>Status:</strong> a <code>Ready</code> condition, with <code>Reconciling</code> or <code>Stalled</code>, replaces <code>status.summary</code>, the <code>Initialized</code> condition and the per-dependency conditions. <code>kubectl get</code> shows <code>Ready</code> and <code>Reason</code> instead of <code>State</code>, and no longer an OnionBalance's number of OnionServices.</li>
 <li><strong>OnionKey reasons:</strong> <code>SecretKeyNotFound</code>, <code>PublicKeyNotFound</code> and <code>HostnameNotFound</code> are now <code>SecretKeyMissing</code>, <code>PublicKeyMissing</code> and <code>HostnameMissing</code>.</li>
 <li><strong>Existing objects:</strong> the operator no longer overwrites, and later deletes, an object that it didn't create. The resource that needs the name is <code>Stalled</code> with the reason <code>NameConflict</code>.</li>
-<li><strong>Configuration in a Secret:</strong> the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as <code>web-onionservice</code>, instead of a ConfigMap, because a torrc template can hold credentials. <code>spec.configMap</code> is now <code>spec.secret</code>.</li>
+<li><strong>Configuration in a Secret:</strong> the configuration that the operator generates for tor and Onion Balance is in a Secret named after the resource and its kind, such as <code>web-onionservice</code>, instead of a ConfigMap, because it can hold onion addresses, which anyone who can read ConfigMaps could see. <code>spec.configMap</code> is now <code>spec.secret</code>.</li>
 <li><strong>Torrc templates:</strong> the <code>tor</code> container replaces only <code>${NAME}</code> with an environment variable, not <code>$NAME</code>.</li>
 <li><strong>At most 10 OnionServices per address:</strong> tor clients reject an address with more. A resource from before 2.0 that asks for more is <code>Stalled</code> with the reason <code>TooManyOnionServices</code>.</li>
 <li><strong>Private registries:</strong> every tor pod now also pulls the operator's image, so set <code>imagePullSecrets</code> on its resource.</li>

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a89272e3.js";
+            window.path_to_searchindex_js = "../searchindex-4ef96ddd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-4f8a797c.js"></script>
@@ -228,6 +228,21 @@ HiddenServicePort 80 example:80
     template: |
       MetricsPort ${METRICS_PORT}
       MetricsPortPolicy accept 127.0.0.1
+</code></pre>
+<p>Take a credential from a Secret, so that it is not in the resource:</p>
+<pre><code class="language-yaml">spec:
+  deployment:
+    containers:
+      - name: tor
+        env:
+          - name: CONTROL_PASSWORD_HASH
+            valueFrom:
+              secretKeyRef:
+                name: control-password
+                key: hash
+  torrc:
+    template: |
+      HashedControlPassword ${CONTROL_PASSWORD_HASH}
 </code></pre>
 <h2 id="keep-the-generated-lines"><a class="header" href="#keep-the-generated-lines">Keep the generated lines</a></h2>
 <p>The operator relies on them: the <code>tor</code> container's <a href="../operations/health_checks.html">health checks</a> and the <code>onionbalance</code> container use the control socket they open.</p>

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a89272e3.js";
+            window.path_to_searchindex_js = "../searchindex-4ef96ddd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-4f8a797c.js"></script>
@@ -336,7 +336,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <p><strong>On 1.1:</strong> write <code>127.0.0.1:&lt;virtport&gt;</code>, which means the same.</p>
 <p>It also refuses values that never worked, such as a port above 65535. A resource that already has one can still be changed, and reports what is wrong as before.</p>
 <h2 id="configuration-secret"><a class="header" href="#configuration-secret">Configuration Secret</a></h2>
-<p>The configuration that the operator generates for tor and Onion Balance is now in a Secret instead of a ConfigMap, because a torrc template can hold credentials, such as a bridge's. Its name ends in the kind, such as <code>web-onionservice</code> for the OnionService <code>web</code>, so that it no longer clashes with the Secret of an OnionKey with the same name. The operator deletes the ConfigMaps.</p>
+<p>The configuration that the operator generates for tor and Onion Balance is now in a Secret instead of a ConfigMap, because it can hold onion addresses, which anyone who can read ConfigMaps could see. Its name ends in the kind, such as <code>web-onionservice</code> for the OnionService <code>web</code>, so that it no longer clashes with the Secret of an OnionKey with the same name. The operator deletes the ConfigMaps.</p>
 <div class="table-wrapper">
 <table>
 <thead>
