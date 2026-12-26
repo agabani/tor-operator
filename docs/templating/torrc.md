@@ -69,6 +69,24 @@ spec:
       MetricsPortPolicy accept 127.0.0.1
 ```
 
+Take a credential from a Secret, so that it is not in the resource:
+
+```yaml
+spec:
+  deployment:
+    containers:
+      - name: tor
+        env:
+          - name: CONTROL_PASSWORD_HASH
+            valueFrom:
+              secretKeyRef:
+                name: control-password
+                key: hash
+  torrc:
+    template: |
+      HashedControlPassword ${CONTROL_PASSWORD_HASH}
+```
+
 ## Keep the generated lines
 
 The operator relies on them: the `tor` container's [health checks](../operations/health_checks.md) and the `onionbalance` container use the control socket they open.

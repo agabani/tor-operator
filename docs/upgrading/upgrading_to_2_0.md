@@ -175,7 +175,7 @@ It also refuses values that never worked, such as a port above 65535. A resource
 
 ## Configuration Secret
 
-The configuration that the operator generates for tor and Onion Balance is now in a Secret instead of a ConfigMap, because a torrc template can hold credentials, such as a bridge's. Its name ends in the kind, such as `web-onionservice` for the OnionService `web`, so that it no longer clashes with the Secret of an OnionKey with the same name. The operator deletes the ConfigMaps.
+The configuration that the operator generates for tor and Onion Balance is now in a Secret instead of a ConfigMap, because it can hold onion addresses, which anyone who can read ConfigMaps could see. Its name ends in the kind, such as `web-onionservice` for the OnionService `web`, so that it no longer clashes with the Secret of an OnionKey with the same name. The operator deletes the ConfigMaps.
 
 | 1.1                                           | 2.0                        |
 | --------------------------------------------- | -------------------------- |
