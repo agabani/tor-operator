@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-4ef96ddd.js";
+            window.path_to_searchindex_js = "../searchindex-3f2629bd.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-4f8a797c.js"></script>
@@ -189,12 +189,12 @@
 <tr><th>Probe</th><th>Checks</th><th>Fails after</th><th>Then</th></tr>
 </thead>
 <tbody>
-<tr><td>Readiness</td><td>tor has enough directory information and has built a circuit. For a TorProxy, whose idle tor builds none, only the directory information.</td><td>3 failed checks, about 30 s</td><td>The pod is not ready until tor can build circuits again.</td></tr>
+<tr><td>Readiness</td><td>tor has enough directory information and has built a circuit. For a TorProxy: tor has connected to the Tor network since it started, or is idle.</td><td>3 failed checks, about 30 s</td><td>The pod is not ready until the check passes.</td></tr>
 <tr><td>Liveness</td><td>tor answers on its control socket</td><td>6 failed checks, about 60 s</td><td>The <code>tor</code> container is restarted.</td></tr>
 </tbody>
 </table>
 </div>
-<p>A TorProxy's pod whose tor loses the directory information it needs, as in a long Tor network outage, therefore leaves the Service without restarting.</p>
+<p>A TorProxy's pod therefore stays in the Service in a Tor network outage. Its tor is idle when no client has used it for 30 to 60 minutes. The next request wakes it, and can take longer.</p>
 <p>An OnionBalance's <code>onionbalance</code> container has a liveness probe too. It fails once Onion Balance has received no OnionService's descriptor for 20 minutes, or for three times its <a href="../installation/container_images.html#using-your-own-tor-or-onion-balance-image"><code>ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY</code></a> if that is longer. After 3 failed checks, about 30 s, the <code>onionbalance</code> container is restarted. Until Onion Balance receives its first descriptor, the probe passes.</p>
 <p>A failed check says why, for example <code>tor does not have enough directory information</code>, <code>tor did not answer GETINFO in time</code> or <code>Onion Balance last received a descriptor 1250s ago</code>. <code>kubectl describe pod</code> shows it in the pod's events.</p>
 <h2 id="your-own-probes"><a class="header" href="#your-own-probes">Your own probes</a></h2>
