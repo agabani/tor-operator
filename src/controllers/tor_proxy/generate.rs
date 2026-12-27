@@ -131,7 +131,8 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             &mut containers,
             &config.tor_image,
             tor_run::container_args(None, None),
-            TorCheckArgsCondition::ReadyForClients,
+            TorCheckArgsCondition::ControlPortResponsive,
+            TorCheckArgsCondition::BootstrappedOrIdle,
         );
 
         let ports = container.ports.get_or_insert_with(Default::default);
@@ -347,6 +348,23 @@ mod tests {
     }
 
     #[test]
+    fn generate_deployment_containers_returns_alive_while_control_port_responsive() {
+        // Arrange
+        let object = TorProxy::default();
+
+        // Act
+        let containers = generate_deployment_containers(&object, &config());
+        let tor = containers.iter().find(|f| f.name == "tor").unwrap();
+        let actual = tor.liveness_probe.as_ref().unwrap().exec.as_ref();
+
+        // Assert
+        assert_eq!(
+            actual.unwrap().command.as_ref().unwrap().last().unwrap(),
+            "control-port-responsive"
+        );
+    }
+
+    #[test]
     fn generate_deployment_containers_returns_drain() {
         // Arrange
         let object = TorProxy::default();
@@ -360,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_deployment_containers_returns_ready_for_clients() {
+    fn generate_deployment_containers_returns_ready_while_bootstrapped_or_idle() {
         // Arrange
         let object = TorProxy::default();
 
@@ -371,7 +389,7 @@ mod tests {
         let command = actual[0].readiness_probe.as_ref().unwrap().exec.as_ref();
         assert_eq!(
             command.unwrap().command.as_ref().unwrap().last().unwrap(),
-            "ready-for-clients"
+            "bootstrapped-or-idle"
         );
     }
 

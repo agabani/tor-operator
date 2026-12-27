@@ -125,6 +125,7 @@ fn generate_deployment_containers(object: &OnionService, config: &Config) -> Vec
             &mut containers,
             &config.tor_image,
             args,
+            TorCheckArgsCondition::ConnectedOrConnecting,
             TorCheckArgsCondition::CircuitEstablished,
         );
 
@@ -461,6 +462,23 @@ mod tests {
                 sleep: Some(SleepAction { seconds: 300 }),
                 ..Default::default()
             })
+        );
+    }
+
+    #[test]
+    fn generate_deployment_containers_returns_alive_while_connected_or_connecting() {
+        // Arrange
+        let object = OnionService::default();
+
+        // Act
+        let containers = generate_deployment_containers(&object, &config());
+        let tor = containers.iter().find(|f| f.name == "tor").unwrap();
+        let actual = tor.liveness_probe.as_ref().unwrap().exec.as_ref();
+
+        // Assert
+        assert_eq!(
+            actual.unwrap().command.as_ref().unwrap().last().unwrap(),
+            "connected-or-connecting"
         );
     }
 

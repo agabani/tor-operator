@@ -21,17 +21,20 @@ pub struct TorCheckArgs {
 
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TorCheckArgsCondition {
+    /// Tor has connected to the Tor network since it started, or is idle until a client needs it
+    BootstrappedOrIdle,
+
     /// Tor has enough directory information and has built a circuit
     CircuitEstablished,
 
-    /// Tor has enough directory information to build circuits
-    EnoughDirInfo,
-
-    /// Tor has connected to the Tor network since it started, or is idle until a client needs it
-    ReadyForClients,
+    /// Tor has enough directory information to build circuits, or is still trying to get it
+    ConnectedOrConnecting,
 
     /// Tor answers on its control port
-    Responsive,
+    ControlPortResponsive,
+
+    /// Tor has enough directory information to build circuits
+    EnoughDirInfo,
 }
 
 impl From<TorCheckArgsCondition> for String {
@@ -106,18 +109,7 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
     control.authenticate().await?;
 
     match condition {
-        TorCheckArgsCondition::CircuitEstablished => {
-            enough_dir_info(&mut control).await?;
-            if !control.circuit_established().await? {
-                return Err("tor has not built a circuit".to_string().into());
-            }
-            Ok("tor has built a circuit".to_string())
-        }
-        TorCheckArgsCondition::EnoughDirInfo => {
-            enough_dir_info(&mut control).await?;
-            Ok("tor has enough directory information".to_string())
-        }
-        TorCheckArgsCondition::ReadyForClients => {
+        TorCheckArgsCondition::BootstrappedOrIdle => {
             if control.bootstrapped().await? {
                 return Ok("tor has connected to the Tor network".to_string());
             }
@@ -128,9 +120,31 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
                 .to_string()
                 .into())
         }
-        TorCheckArgsCondition::Responsive => {
+        TorCheckArgsCondition::CircuitEstablished => {
+            enough_dir_info(&mut control).await?;
+            if !control.circuit_established().await? {
+                return Err("tor has not built a circuit".to_string().into());
+            }
+            Ok("tor has built a circuit".to_string())
+        }
+        TorCheckArgsCondition::ConnectedOrConnecting => {
+            if control.enough_dir_info().await? {
+                return Ok("tor has enough directory information".to_string());
+            }
+            if control.idle().await? {
+                return Err("tor is idle without enough directory information"
+                    .to_string()
+                    .into());
+            }
+            Ok("tor is trying to get enough directory information".to_string())
+        }
+        TorCheckArgsCondition::ControlPortResponsive => {
             let version = control.version().await?;
-            Ok(format!("tor is responsive: {version}"))
+            Ok(format!("tor answers on its control port: {version}"))
+        }
+        TorCheckArgsCondition::EnoughDirInfo => {
+            enough_dir_info(&mut control).await?;
+            Ok("tor has enough directory information".to_string())
         }
     }
 }
@@ -193,7 +207,7 @@ pub(crate) mod tests {
             .unwrap()
             .to_string();
         let args = TorCheckArgs {
-            condition: TorCheckArgsCondition::Responsive,
+            condition: TorCheckArgsCondition::ControlPortResponsive,
             tor_control_port: TorCheckArgsTorControlPort::Tcp(address.clone()),
         };
 
@@ -215,7 +229,7 @@ pub(crate) mod tests {
         let dir = TempDir::new("tor-check-unix-missing");
         let path = dir.0.join("control.sock");
         let args = TorCheckArgs {
-            condition: TorCheckArgsCondition::Responsive,
+            condition: TorCheckArgsCondition::ControlPortResponsive,
             tor_control_port: TorCheckArgsTorControlPort::Unix(path.clone()),
         };
 
@@ -229,6 +243,56 @@ pub(crate) mod tests {
                 path.display()
             )),
             "{actual}"
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_bootstrapped_or_idle_bootstrapped_returns_message() {
+        // Arrange
+        let (control, _server) = control(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n250 OK\r\n",
+        )
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::BootstrappedOrIdle).await;
+
+        // Assert
+        assert_eq!("tor has connected to the Tor network", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_bootstrapped_or_idle_not_bootstrapped_idle_returns_message() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=0 TAG=starting SUMMARY=\"Starting\"\r\n250 OK\r\n",
+            "250-dormant=1\r\n250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::BootstrappedOrIdle).await;
+
+        // Assert
+        assert_eq!("tor is idle until a client needs it", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_bootstrapped_or_idle_not_bootstrapped_returns_error() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=0 TAG=starting SUMMARY=\"Starting\"\r\n250 OK\r\n",
+            "250-dormant=0\r\n250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::BootstrappedOrIdle).await;
+
+        // Assert
+        assert_eq!(
+            "tor has not connected to the Tor network yet",
+            actual.unwrap_err().to_string()
         );
     }
 
@@ -283,6 +347,72 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn control_condition_connected_or_connecting_enough_dir_info_returns_message() {
+        // Arrange
+        let (control, _server) = control("250-status/enough-dir-info=1\r\n250 OK\r\n").await;
+
+        // Act
+        let actual =
+            control_condition(control, &TorCheckArgsCondition::ConnectedOrConnecting).await;
+
+        // Assert
+        assert_eq!("tor has enough directory information", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_connected_or_connecting_not_enough_dir_info_idle_returns_error() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/enough-dir-info=0\r\n250 OK\r\n",
+            "250-dormant=1\r\n250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual =
+            control_condition(control, &TorCheckArgsCondition::ConnectedOrConnecting).await;
+
+        // Assert
+        assert_eq!(
+            "tor is idle without enough directory information",
+            actual.unwrap_err().to_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_connected_or_connecting_not_enough_dir_info_returns_message() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/enough-dir-info=0\r\n250 OK\r\n",
+            "250-dormant=0\r\n250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual =
+            control_condition(control, &TorCheckArgsCondition::ConnectedOrConnecting).await;
+
+        // Assert
+        assert_eq!(
+            "tor is trying to get enough directory information",
+            actual.unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_control_port_responsive_returns_version() {
+        // Arrange
+        let (control, _server) = control("250-version=0.4.9.18\r\n250 OK\r\n").await;
+
+        // Act
+        let actual =
+            control_condition(control, &TorCheckArgsCondition::ControlPortResponsive).await;
+
+        // Assert
+        assert_eq!("tor answers on its control port: 0.4.9.18", actual.unwrap());
+    }
+
+    #[tokio::test]
     async fn control_condition_enough_dir_info_returns_message() {
         // Arrange
         let (control, _server) = control("250-status/enough-dir-info=1\r\n250 OK\r\n").await;
@@ -310,73 +440,11 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn control_condition_ready_for_clients_bootstrapped_returns_message() {
-        // Arrange
-        let (control, _server) = control(
-            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n250 OK\r\n",
-        )
-        .await;
-
-        // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::ReadyForClients).await;
-
-        // Assert
-        assert_eq!("tor has connected to the Tor network", actual.unwrap());
-    }
-
-    #[tokio::test]
-    async fn control_condition_ready_for_clients_not_bootstrapped_idle_returns_message() {
-        // Arrange
-        let (control, _server) = control(concat!(
-            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=0 TAG=starting SUMMARY=\"Starting\"\r\n250 OK\r\n",
-            "250-dormant=1\r\n250 OK\r\n",
-        ))
-        .await;
-
-        // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::ReadyForClients).await;
-
-        // Assert
-        assert_eq!("tor is idle until a client needs it", actual.unwrap());
-    }
-
-    #[tokio::test]
-    async fn control_condition_ready_for_clients_not_bootstrapped_returns_error() {
-        // Arrange
-        let (control, _server) = control(concat!(
-            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=0 TAG=starting SUMMARY=\"Starting\"\r\n250 OK\r\n",
-            "250-dormant=0\r\n250 OK\r\n",
-        ))
-        .await;
-
-        // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::ReadyForClients).await;
-
-        // Assert
-        assert_eq!(
-            "tor has not connected to the Tor network yet",
-            actual.unwrap_err().to_string()
-        );
-    }
-
-    #[tokio::test]
-    async fn control_condition_responsive_returns_version() {
-        // Arrange
-        let (control, _server) = control("250-version=0.4.9.18\r\n250 OK\r\n").await;
-
-        // Act
-        let actual = control_condition(control, &TorCheckArgsCondition::Responsive).await;
-
-        // Assert
-        assert_eq!("tor is responsive: 0.4.9.18", actual.unwrap());
-    }
-
-    #[tokio::test]
-    async fn run_responsive_returns_success() {
+    async fn run_control_port_responsive_returns_success() {
         // Arrange
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let args = TorCheckArgs {
-            condition: TorCheckArgsCondition::Responsive,
+            condition: TorCheckArgsCondition::ControlPortResponsive,
             tor_control_port: TorCheckArgsTorControlPort::Tcp(
                 listener.local_addr().unwrap().to_string(),
             ),
@@ -403,7 +471,7 @@ pub(crate) mod tests {
     async fn run_unreachable_returns_failure() {
         // Arrange
         let args = TorCheckArgs {
-            condition: TorCheckArgsCondition::Responsive,
+            condition: TorCheckArgsCondition::ControlPortResponsive,
             tor_control_port: TorCheckArgsTorControlPort::Tcp(
                 TcpListener::bind("127.0.0.1:0")
                     .await

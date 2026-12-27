@@ -141,6 +141,7 @@ fn generate_deployment_containers(object: &OnionBalance, config: &Config) -> Vec
             &mut containers,
             &config.tor_image,
             tor_run::container_args(None, None),
+            TorCheckArgsCondition::ConnectedOrConnecting,
             TorCheckArgsCondition::CircuitEstablished,
         );
         volume_mount(container, TOR_CONFIGS_VOLUME, CONFIGS_MOUNT, true);
@@ -345,6 +346,23 @@ status-socket-location: /run/onionbalance/status
 
         // Assert
         assert_eq!(actual, Some(true));
+    }
+
+    #[test]
+    fn generate_deployment_containers_returns_alive_while_connected_or_connecting() {
+        // Arrange
+        let object = OnionBalance::default();
+
+        // Act
+        let containers = generate_deployment_containers(&object, &config());
+        let tor = containers.iter().find(|f| f.name == "tor").unwrap();
+        let actual = tor.liveness_probe.as_ref().unwrap().exec.as_ref();
+
+        // Assert
+        assert_eq!(
+            actual.unwrap().command.as_ref().unwrap().last().unwrap(),
+            "connected-or-connecting"
+        );
     }
 
     #[test]

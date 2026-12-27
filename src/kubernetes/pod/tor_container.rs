@@ -13,11 +13,12 @@ use crate::{commands::internal::tor_check::TorCheckArgsCondition, kubernetes::De
 
 /// Sets up the `tor` container, which runs `tor-operator internal tor run` with
 /// `args`, from [`crate::commands::internal::tor_run::container_args`], to set up tor's files and start tor.
-/// It is ready while `readiness` holds.
+/// It is alive while `liveness` holds, and ready while `readiness` holds.
 pub(crate) fn tor_container<'a>(
     containers: &'a mut Vec<Container>,
     image: &ImageConfig,
     args: Vec<String>,
+    liveness: TorCheckArgsCondition,
     readiness: TorCheckArgsCondition,
 ) -> &'a mut Container {
     let container = vec_get_or_insert(containers, |f| f.name == TOR_CONTAINER);
@@ -28,6 +29,7 @@ pub(crate) fn tor_container<'a>(
     default_image(container, image);
     container.liveness_probe = Some(tor_container_liveness_probe(
         container.liveness_probe.take(),
+        liveness,
     ));
     container.readiness_probe = Some(tor_container_readiness_probe(
         container.readiness_probe.take(),
@@ -97,6 +99,7 @@ mod tests {
             &mut containers,
             &image(),
             vec!["a".to_string()],
+            TorCheckArgsCondition::ControlPortResponsive,
             TorCheckArgsCondition::CircuitEstablished,
         );
         let actual = (container.command.clone(), container.args.clone());
@@ -131,6 +134,7 @@ mod tests {
             &mut containers,
             &image(),
             vec![],
+            TorCheckArgsCondition::ControlPortResponsive,
             TorCheckArgsCondition::CircuitEstablished,
         )
         .readiness_probe
@@ -164,6 +168,7 @@ mod tests {
             &mut containers,
             &image(),
             vec![],
+            TorCheckArgsCondition::ControlPortResponsive,
             TorCheckArgsCondition::CircuitEstablished,
         )
         .env
@@ -205,6 +210,7 @@ mod tests {
             &mut containers,
             &image(),
             vec![],
+            TorCheckArgsCondition::ControlPortResponsive,
             TorCheckArgsCondition::CircuitEstablished,
         );
         let actual = (
@@ -240,6 +246,7 @@ mod tests {
             &mut containers,
             &image(),
             vec![],
+            TorCheckArgsCondition::ControlPortResponsive,
             TorCheckArgsCondition::CircuitEstablished,
         );
         let actual = (
@@ -251,7 +258,10 @@ mod tests {
         assert_eq!(
             actual,
             (
-                Some(tor_container_liveness_probe(None)),
+                Some(tor_container_liveness_probe(
+                    None,
+                    TorCheckArgsCondition::ControlPortResponsive
+                )),
                 Some(tor_container_readiness_probe(
                     None,
                     TorCheckArgsCondition::CircuitEstablished
