@@ -4,6 +4,14 @@
 
 <!-- ANCHOR: releases -->
 
+### Changed
+
+- A TorProxy's pod stays ready once tor has connected to the Tor network, even if tor later loses the connection.
+
+### Fixed
+
+- A TorProxy that no client had used for days staying not ready until its pods were restarted.
+
 ## [2.0.0] - 2026-12-23
 
 ### Breaking

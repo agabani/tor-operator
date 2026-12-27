@@ -27,6 +27,9 @@ pub enum TorCheckArgsCondition {
     /// Tor has enough directory information to build circuits
     EnoughDirInfo,
 
+    /// Tor has connected to the Tor network since it started, or is idle until a client needs it
+    ReadyForClients,
+
     /// Tor answers on its control port
     Responsive,
 }
@@ -113,6 +116,17 @@ async fn control_condition<S: AsyncRead + AsyncWrite + Unpin>(
         TorCheckArgsCondition::EnoughDirInfo => {
             enough_dir_info(&mut control).await?;
             Ok("tor has enough directory information".to_string())
+        }
+        TorCheckArgsCondition::ReadyForClients => {
+            if control.bootstrapped().await? {
+                return Ok("tor has connected to the Tor network".to_string());
+            }
+            if control.idle().await? {
+                return Ok("tor is idle until a client needs it".to_string());
+            }
+            Err("tor has not connected to the Tor network yet"
+                .to_string()
+                .into())
         }
         TorCheckArgsCondition::Responsive => {
             let version = control.version().await?;
@@ -291,6 +305,56 @@ pub(crate) mod tests {
         // Assert
         assert_eq!(
             "tor does not have enough directory information",
+            actual.unwrap_err().to_string()
+        );
+    }
+
+    #[tokio::test]
+    async fn control_condition_ready_for_clients_bootstrapped_returns_message() {
+        // Arrange
+        let (control, _server) = control(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n250 OK\r\n",
+        )
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::ReadyForClients).await;
+
+        // Assert
+        assert_eq!("tor has connected to the Tor network", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_ready_for_clients_not_bootstrapped_idle_returns_message() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=0 TAG=starting SUMMARY=\"Starting\"\r\n250 OK\r\n",
+            "250-dormant=1\r\n250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::ReadyForClients).await;
+
+        // Assert
+        assert_eq!("tor is idle until a client needs it", actual.unwrap());
+    }
+
+    #[tokio::test]
+    async fn control_condition_ready_for_clients_not_bootstrapped_returns_error() {
+        // Arrange
+        let (control, _server) = control(concat!(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=0 TAG=starting SUMMARY=\"Starting\"\r\n250 OK\r\n",
+            "250-dormant=0\r\n250 OK\r\n",
+        ))
+        .await;
+
+        // Act
+        let actual = control_condition(control, &TorCheckArgsCondition::ReadyForClients).await;
+
+        // Assert
+        assert_eq!(
+            "tor has not connected to the Tor network yet",
             actual.unwrap_err().to_string()
         );
     }

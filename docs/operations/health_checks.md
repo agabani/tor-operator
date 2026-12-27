@@ -2,12 +2,12 @@
 
 The `tor` container's probes ask tor whether it is healthy over its [control socket](../templating/control_socket.md):
 
-| Probe     | Checks                                                                                                                                    | Fails after                 | Then                                                     |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------- |
-| Readiness | tor has enough directory information and has built a circuit. For a TorProxy, whose idle tor builds none, only the directory information. | 3 failed checks, about 30 s | The pod is not ready until tor can build circuits again. |
-| Liveness  | tor answers on its control socket                                                                                                         | 6 failed checks, about 60 s | The `tor` container is restarted.                        |
+| Probe     | Checks                                                                                                                                           | Fails after                 | Then                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------- |
+| Readiness | tor has enough directory information and has built a circuit. For a TorProxy: tor has connected to the Tor network since it started, or is idle. | 3 failed checks, about 30 s | The pod is not ready until the check passes. |
+| Liveness  | tor answers on its control socket                                                                                                                | 6 failed checks, about 60 s | The `tor` container is restarted.            |
 
-A TorProxy's pod whose tor loses the directory information it needs, as in a long Tor network outage, therefore leaves the Service without restarting.
+A TorProxy's pod therefore stays in the Service in a Tor network outage. Its tor is idle when no client has used it for 30 to 60 minutes. The next request wakes it, and can take longer.
 
 An OnionBalance's `onionbalance` container has a liveness probe too. It fails once Onion Balance has received no OnionService's descriptor for 20 minutes, or for three times its [`ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY`](../installation/container_images.md#using-your-own-tor-or-onion-balance-image) if that is longer. After 3 failed checks, about 30 s, the `onionbalance` container is restarted. Until Onion Balance receives its first descriptor, the probe passes.
 
