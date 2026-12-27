@@ -2,6 +2,21 @@ apiVersion: v1
 entries:
   tor-operator:
   - apiVersion: v2
+    appVersion: 2.0.1
+    created: "2026-12-27T23:00:41.034912306Z"
+    description: Tor Operator publishes your Kubernetes services at onion addresses,
+      with a TorIngress, and sends your workloads' traffic through Tor, with a TorProxy.
+    digest: ea6650ba836c41e8d0bfc82b6968ab913c43994a111db405b702e2164c424125
+    home: https://agabani.github.io/tor-operator/docs/
+    kubeVersion: '>=1.30.0-0'
+    name: tor-operator
+    sources:
+    - https://github.com/agabani/tor-operator
+    type: application
+    urls:
+    - https://github.com/agabani/tor-operator/releases/download/v2.0.1/tor-operator-2.0.1.tgz
+    version: 2.0.1
+  - apiVersion: v2
     appVersion: 2.0.0
     created: "2026-12-23T22:03:02.659741731Z"
     description: Tor Operator publishes your Kubernetes services at onion addresses,
@@ -724,4 +739,4 @@ entries:
     urls:
     - https://github.com/agabani/tor-operator/releases/download/tor-operator-0.0.1/tor-operator-0.0.1.tgz
     version: 0.0.1
-generated: "2026-12-23T22:03:02.656729829Z"
+generated: "2026-12-27T23:00:41.03315092Z"
