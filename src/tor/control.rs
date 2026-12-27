@@ -101,6 +101,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
         self.authenticate_with(&client_nonce).await
     }
 
+    /// Stays true if tor later loses its connection to the Tor network.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if tor does not answer.
+    pub(crate) async fn bootstrapped(&mut self) -> Result<bool> {
+        let phase = self.get_info("status/bootstrap-phase").await?;
+        Ok(argument(&arguments(&phase), "PROGRESS") == Some("100"))
+    }
+
     /// # Errors
     ///
     /// Returns an error if tor does not answer.
@@ -113,6 +123,13 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Control<S> {
     /// Returns an error if tor does not answer.
     pub(crate) async fn enough_dir_info(&mut self) -> Result<bool> {
         Ok(self.get_info("status/enough-dir-info").await? == "1")
+    }
+
+    /// # Errors
+    ///
+    /// Returns an error if tor does not answer.
+    pub(crate) async fn idle(&mut self) -> Result<bool> {
+        Ok(self.get_info("dormant").await? == "1")
     }
 
     /// # Errors
@@ -682,6 +699,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bootstrapped_done_returns_true() {
+        // Arrange
+        let mut control = control(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\"\r\n250 OK\r\n",
+        );
+
+        // Act
+        let actual = control.bootstrapped().await.unwrap();
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[tokio::test]
+    async fn bootstrapped_not_done_returns_false() {
+        // Arrange
+        let mut control = control(
+            "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=10 TAG=conn_done SUMMARY=\"Connected to a relay\"\r\n250 OK\r\n",
+        );
+
+        // Act
+        let actual = control.bootstrapped().await.unwrap();
+
+        // Assert
+        assert!(!actual);
+    }
+
+    #[tokio::test]
     async fn connect_tcp_version_returns_version() {
         // Arrange
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -709,6 +754,30 @@ mod tests {
         // Assert
         assert_eq!("a version", actual);
         assert_eq!("GETINFO version\r\n", server.await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn idle_dormant_returns_true() {
+        // Arrange
+        let mut control = control("250-dormant=1\r\n250 OK\r\n");
+
+        // Act
+        let actual = control.idle().await.unwrap();
+
+        // Assert
+        assert!(actual);
+    }
+
+    #[tokio::test]
+    async fn idle_not_dormant_returns_false() {
+        // Arrange
+        let mut control = control("250-dormant=0\r\n250 OK\r\n");
+
+        // Act
+        let actual = control.idle().await.unwrap();
+
+        // Assert
+        assert!(!actual);
     }
 
     #[tokio::test]

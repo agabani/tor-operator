@@ -131,8 +131,7 @@ fn generate_deployment_containers(object: &TorProxy, config: &Config) -> Vec<Con
             &mut containers,
             &config.tor_image,
             tor_run::container_args(None, None),
-            // An idle tor client builds no circuits, so it would never become ready again.
-            TorCheckArgsCondition::EnoughDirInfo,
+            TorCheckArgsCondition::ReadyForClients,
         );
 
         let ports = container.ports.get_or_insert_with(Default::default);
@@ -361,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn generate_deployment_containers_returns_ready_with_enough_dir_info() {
+    fn generate_deployment_containers_returns_ready_for_clients() {
         // Arrange
         let object = TorProxy::default();
 
@@ -372,7 +371,7 @@ mod tests {
         let command = actual[0].readiness_probe.as_ref().unwrap().exec.as_ref();
         assert_eq!(
             command.unwrap().command.as_ref().unwrap().last().unwrap(),
-            "enough-dir-info"
+            "ready-for-clients"
         );
     }
 
