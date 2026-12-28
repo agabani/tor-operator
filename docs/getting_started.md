@@ -53,7 +53,7 @@ A [TorIngress](custom_resource_definitions/toringress.md) publishes your service
     ```shell
     mkdir onion-key
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/onion-key:/keys" \
-        ghcr.io/agabani/tor-operator:2.0.1 onion-key generate --output /keys
+        ghcr.io/agabani/tor-operator:2.0.2 onion-key generate --output /keys
     ```
 
     Already have a key? Put its `hostname`, `hs_ed25519_public_key` and `hs_ed25519_secret_key` files in that directory instead.

@@ -4,8 +4,8 @@ description: Tor Operator publishes your Kubernetes services at onion addresses,
 type: application
 # The oldest version that accepts the custom resource definitions, not the oldest supported one
 kubeVersion: ">=1.30.0-0"
-version: 2.0.1
-appVersion: "2.0.1"
+version: 2.0.2
+appVersion: "2.0.2"
 home: https://agabani.github.io/tor-operator/docs/
 sources:
   - https://github.com/agabani/tor-operator
