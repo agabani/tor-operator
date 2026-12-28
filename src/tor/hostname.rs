@@ -36,12 +36,10 @@ impl Hostname {
         let Some(domain) = self.0.strip_suffix(ONION_TLD) else {
             return false;
         };
-        if domain.len() != ONION_DOMAIN_LENGTH || domain.bytes().any(|b| b.is_ascii_uppercase()) {
+        if domain.len() != ONION_DOMAIN_LENGTH {
             return false;
         }
-        let domain = domain.to_ascii_uppercase();
-        let Some(data) = base32::decode(base32::Alphabet::Rfc4648 { padding: false }, &domain)
-        else {
+        let Ok(data) = base32::RFC4648_LOWER_NOPAD.decode(domain) else {
             return false;
         };
         let Some((public_key, rest)) = data.split_first_chunk::<PUBLIC_KEY_LENGTH>() else {
@@ -77,8 +75,7 @@ impl From<&PublicKey> for Hostname {
         let public_key = value.as_bytes().as_slice();
         let data = [public_key, &checksum(public_key), &[VERSION]].concat();
 
-        let address = base32::encode(base32::Alphabet::Rfc4648 { padding: false }, &data)
-            .to_ascii_lowercase();
+        let address = base32::RFC4648_LOWER_NOPAD.encode(&data);
 
         Self::new(format!("{address}{ONION_TLD}"))
     }
