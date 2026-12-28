@@ -4,6 +4,10 @@
 
 <!-- ANCHOR: releases -->
 
+### Fixed
+
+- An OnionService or OnionBalance staying offline after its tor lost the Tor network for days, until tor was restarted.
+
 ## [2.0.1] - 2026-12-27
 
 ### Changed
@@ -12,7 +16,7 @@
 
 ### Fixed
 
-- A TorProxy that no client had used for days staying not ready until its pods were restarted.
+- A TorProxy that no client had used for days staying not ready until tor was restarted.
 
 ## [2.0.0] - 2026-12-23
 

@@ -8,9 +8,13 @@ pub(crate) fn onionbalance_container_liveness_probe(value: Option<Probe>) -> Pro
     exec_probe(value, onionbalance_check::container_args(), 3)
 }
 
-/// Fills in what the customer's probe leaves unset: a probe with its own handler is kept as it is.
-pub(crate) fn tor_container_liveness_probe(value: Option<Probe>) -> Probe {
-    exec_probe(value, tor_check_args(TorCheckArgsCondition::Responsive), 6)
+/// Fills in what the customer's probe leaves unset, checking `condition`: a probe with its own
+/// handler is kept as it is.
+pub(crate) fn tor_container_liveness_probe(
+    value: Option<Probe>,
+    condition: TorCheckArgsCondition,
+) -> Probe {
+    exec_probe(value, tor_check_args(condition), 6)
 }
 
 /// Fills in what the customer's probe leaves unset, checking `condition`: a probe with its own
@@ -135,7 +139,10 @@ mod tests {
         };
 
         // Act
-        let actual = tor_container_liveness_probe(Some(value.clone()));
+        let actual = tor_container_liveness_probe(
+            Some(value.clone()),
+            TorCheckArgsCondition::ControlPortResponsive,
+        );
 
         // Assert
         assert_eq!(value, actual);
@@ -151,12 +158,13 @@ mod tests {
         };
 
         // Act
-        let actual = tor_container_liveness_probe(Some(value));
+        let actual =
+            tor_container_liveness_probe(Some(value), TorCheckArgsCondition::ControlPortResponsive);
 
         // Assert
         assert_eq!(
             Probe {
-                exec: Some(tor_check("responsive")),
+                exec: Some(tor_check("control-port-responsive")),
                 failure_threshold: Some(10),
                 initial_delay_seconds: Some(30),
                 period_seconds: Some(10),
@@ -169,12 +177,13 @@ mod tests {
     }
 
     #[test]
-    fn tor_container_liveness_probe_none_returns_parsed_responsive_check() {
+    fn tor_container_liveness_probe_none_returns_parsed_control_port_responsive_check() {
         // Arrange
-        let command = tor_container_liveness_probe(None)
-            .exec
-            .and_then(|f| f.command)
-            .unwrap();
+        let command =
+            tor_container_liveness_probe(None, TorCheckArgsCondition::ControlPortResponsive)
+                .exec
+                .and_then(|f| f.command)
+                .unwrap();
 
         // Act
         let actual = parse_tor_check(command);
@@ -183,21 +192,22 @@ mod tests {
         assert_eq!(
             actual,
             TorCheckArgs {
-                condition: TorCheckArgsCondition::Responsive,
+                condition: TorCheckArgsCondition::ControlPortResponsive,
                 tor_control_port: TorCheckArgsTorControlPort::Unix(CONTROL_SOCKET.into()),
             }
         );
     }
 
     #[test]
-    fn tor_container_liveness_probe_none_returns_tor_check_responsive() {
+    fn tor_container_liveness_probe_none_returns_tor_check_control_port_responsive() {
         // Act
-        let actual = tor_container_liveness_probe(None);
+        let actual =
+            tor_container_liveness_probe(None, TorCheckArgsCondition::ControlPortResponsive);
 
         // Assert
         assert_eq!(
             Probe {
-                exec: Some(tor_check("responsive")),
+                exec: Some(tor_check("control-port-responsive")),
                 failure_threshold: Some(6),
                 period_seconds: Some(10),
                 success_threshold: Some(1),
