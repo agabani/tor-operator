@@ -218,3 +218,17 @@ test-unit:
 
 # Builds the images and tests them in the kind cluster
 test-e2e: docker-build kube-load kube-test
+
+# Checks that the pods cope with outages and restarts, in a kind cluster of its own. A failure leaves the cluster running
+test-resilience $KUBECONFIG="target/resilience.kubeconfig": docker-build-tor-operator
+  @kind delete cluster --name tor-operator-resilience
+  @kind create cluster --name tor-operator-resilience --wait 2m
+  @kind load docker-image agabani/tor-operator:{{GIT_COMMIT}} --name tor-operator-resilience
+  @helm install tor-operator ./charts/tor-operator/ \
+    --create-namespace \
+    --namespace tor-operator \
+    --set image.repository=agabani/tor-operator \
+    --set-string image.tag={{GIT_COMMIT}} \
+    --wait
+  @cargo test --locked --test resilience -- --ignored
+  @kind delete cluster --name tor-operator-resilience

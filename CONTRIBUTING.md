@@ -6,16 +6,24 @@ For a question or an idea, start a [discussion](https://github.com/agabani/tor-o
 
 You need [Rust](https://rustup.rs) and [just](https://just.systems). `just` lists every recipe.
 
-| To                                                        | Run                                           |
-| --------------------------------------------------------- | --------------------------------------------- |
-| Run the unit tests                                        | `just test-unit`                              |
-| Format and lint                                           | `just format lint`                            |
-| Update the generated definitions and command-line help    | `just cli-crd-generate cli-markdown-generate` |
-| Read the documentation locally                            | `just mdbook-install mdbook-serve`            |
-| Run everything in a local cluster, and rebuild on changes | `just kube-run`                               |
-| Test the images end to end in a local cluster             | `just test-e2e`                               |
+| To                                                     | Run                                           |
+| ------------------------------------------------------ | --------------------------------------------- |
+| Run the unit tests                                     | `just test-unit`                              |
+| Format and lint                                        | `just format lint`                            |
+| Update the generated definitions and command-line help | `just cli-crd-generate cli-markdown-generate` |
+| Read the documentation locally                         | `just mdbook-install mdbook-serve`            |
 
-The last two need Docker, Helm, kubectl and a [kind](https://kind.sigs.k8s.io) cluster with the default name. `just kube-run` also needs [Tilt](https://tilt.dev). The end-to-end test publishes a real onion service, so it needs the Tor network.
+### In a cluster
+
+These need Docker, Helm, kubectl and [kind](https://kind.sigs.k8s.io):
+
+| To                                                        | Run                    |
+| --------------------------------------------------------- | ---------------------- |
+| Run everything in a local cluster, and rebuild on changes | `just kube-run`        |
+| Test the images end to end in a local cluster             | `just test-e2e`        |
+| Test that the pods cope with outages and restarts         | `just test-resilience` |
+
+`just test-resilience` creates its own cluster. Otherwise, run `kind create cluster` first. `just kube-run` also needs [Tilt](https://tilt.dev), and the tests need the Tor network.
 
 ## Pull requests
 
