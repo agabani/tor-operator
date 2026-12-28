@@ -11,7 +11,7 @@ rust-version = "1.98"
 
 [dependencies]
 axum = "0.8.9"
-base32 = "0.5.1"
+base32 = "1.0.0"
 clap = { version = "4.6.1", features = ["derive", "env"] }
 clap-markdown = "0.1.5"
 curve25519-dalek = { version = "5.0.0", features = ["legacy_compatibility"] }
