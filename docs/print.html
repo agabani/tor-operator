@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3f2629bd.js";
+            window.path_to_searchindex_js = "searchindex-f81f060c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-4f8a797c.js"></script>
@@ -242,7 +242,7 @@
 <p>Generate a key. Its <code>hostname</code> file is your onion address.</p>
 <pre><code class="language-shell">mkdir onion-key
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/onion-key:/keys" \
-    ghcr.io/agabani/tor-operator:2.0.1 onion-key generate --output /keys
+    ghcr.io/agabani/tor-operator:2.0.2 onion-key generate --output /keys
 </code></pre>
 <p>Already have a key? Put its <code>hostname</code>, <code>hs_ed25519_public_key</code> and <code>hs_ed25519_secret_key</code> files in that directory instead.</p>
 </li>
@@ -680,7 +680,7 @@ web-key   example.onion   false            True    Ready    5m
 <p>Generate a key. Its <code>hostname</code> file is your onion address.</p>
 <pre><code class="language-shell">mkdir onion-key
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/onion-key:/keys" \
-    ghcr.io/agabani/tor-operator:2.0.1 onion-key generate --output /keys
+    ghcr.io/agabani/tor-operator:2.0.2 onion-key generate --output /keys
 </code></pre>
 <p>Already have a key? Put its <code>hostname</code>, <code>hs_ed25519_public_key</code> and <code>hs_ed25519_secret_key</code> files in that directory instead.</p>
 </li>
@@ -1762,11 +1762,11 @@ env:
   --repo agabani/tor-operator
 </code></pre>
 <h3 id="cargo"><a class="header" href="#cargo">Cargo</a></h3>
-<pre><code class="language-shell">cargo install --locked --git https://github.com/agabani/tor-operator --tag v2.0.1
+<pre><code class="language-shell">cargo install --locked --git https://github.com/agabani/tor-operator --tag v2.0.2
 </code></pre>
 <h3 id="container-image"><a class="header" href="#container-image">Container Image</a></h3>
 <p>Run it with Docker in place of <code>tor-operator</code>:</p>
-<pre><code class="language-shell">docker run --rm ghcr.io/agabani/tor-operator:2.0.1 --help
+<pre><code class="language-shell">docker run --rm ghcr.io/agabani/tor-operator:2.0.2 --help
 </code></pre>
 <p>To generate a key with it, see <a href="#generate-a-key">Generate a Key</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -1859,7 +1859,7 @@ env:
 </li>
 <li>
 <p><code>--tor-operator-image-uri &lt;TOR_OPERATOR_IMAGE_URI&gt;</code> — Tor Operator image uri</p>
-<p>Default value: <code>ghcr.io/agabani/tor-operator:2.0.1</code></p>
+<p>Default value: <code>ghcr.io/agabani/tor-operator:2.0.2</code></p>
 </li>
 </ul>
 <h2 id="tor-operator-crd"><a class="header" href="#tor-operator-crd"><code>tor-operator crd</code></a></h2>
@@ -2227,23 +2227,37 @@ data:
 <p>The operator exports each resource's conditions as a metric, with example alerts, in <a href="#alerts-1">OpenTelemetry</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="health-checks"><a class="header" href="#health-checks">Health Checks</a></h1>
-<p>The <code>tor</code> container's probes ask tor whether it is healthy over its <a href="#control-socket">control socket</a>:</p>
+<p>Kubernetes checks the pods that the operator creates every 10 seconds. It restarts a container that can't recover by itself, and a TorProxy's Service only sends requests to pods that are ready.</p>
+<h2 id="restarts"><a class="header" href="#restarts">Restarts</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Probe</th><th>Checks</th><th>Fails after</th><th>Then</th></tr>
+<tr><th>Container</th><th>Restarted when</th></tr>
 </thead>
 <tbody>
-<tr><td>Readiness</td><td>tor has enough directory information and has built a circuit. For a TorProxy: tor has connected to the Tor network since it started, or is idle.</td><td>3 failed checks, about 30 s</td><td>The pod is not ready until the check passes.</td></tr>
-<tr><td>Liveness</td><td>tor answers on its control socket</td><td>6 failed checks, about 60 s</td><td>The <code>tor</code> container is restarted.</td></tr>
+<tr><td><code>tor</code></td><td>It doesn't answer for about 60 seconds. In an OnionService or OnionBalance, also when it has stopped trying to connect, which can happen after days without the Tor network.</td></tr>
+<tr><td><code>onionbalance</code></td><td>It has heard from none of its OnionServices for about 20 minutes, or for longer if you raise <a href="#using-your-own-tor-or-onion-balance-image"><code>ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY</code></a> above 400.</td></tr>
 </tbody>
 </table>
 </div>
-<p>A TorProxy's pod therefore stays in the Service in a Tor network outage. Its tor is idle when no client has used it for 30 to 60 minutes. The next request wakes it, and can take longer.</p>
-<p>An OnionBalance's <code>onionbalance</code> container has a liveness probe too. It fails once Onion Balance has received no OnionService's descriptor for 20 minutes, or for three times its <a href="#using-your-own-tor-or-onion-balance-image"><code>ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY</code></a> if that is longer. After 3 failed checks, about 30 s, the <code>onionbalance</code> container is restarted. Until Onion Balance receives its first descriptor, the probe passes.</p>
-<p>A failed check says why, for example <code>tor does not have enough directory information</code>, <code>tor did not answer GETINFO in time</code> or <code>Onion Balance last received a descriptor 1250s ago</code>. <code>kubectl describe pod</code> shows it in the pod's events.</p>
+<h2 id="readiness"><a class="header" href="#readiness">Readiness</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Pod</th><th>Ready when</th></tr>
+</thead>
+<tbody>
+<tr><td>OnionService and OnionBalance</td><td>tor has connected to the Tor network. The pod can stop being ready after a day or more without it.</td></tr>
+<tr><td>TorProxy</td><td>tor has connected to the Tor network. The pod stays ready if tor loses the connection, but requests fail until it connects again.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A pod also stops being ready when tor doesn't answer for about 30 seconds.</p>
+<p>A TorProxy that no client has used for a while can take longer to answer the next request.</p>
+<h2 id="why-a-check-failed"><a class="header" href="#why-a-check-failed">Why a check failed</a></h2>
+<p><code>kubectl describe pod</code> shows the reason in the pod's events, for example <code>tor has not built a circuit</code>.</p>
 <h2 id="your-own-probes"><a class="header" href="#your-own-probes">Your own probes</a></h2>
-<p>A <code>livenessProbe</code> or <code>readinessProbe</code> set on the <code>tor</code> or <code>onionbalance</code> container in <code>spec.deployment.containers</code> changes the operator's: the operator fills in its check, and any timing you leave unset. For example, to restart tor only after about 2 minutes of failed checks:</p>
+<p>A <code>livenessProbe</code> set on the <code>tor</code> or <code>onionbalance</code> container in <code>spec.deployment.containers</code>, or a <code>readinessProbe</code> on <code>tor</code>, changes the operator's: the operator fills in its check, and any timing you leave unset. For example, to restart tor only after about 2 minutes of failed checks:</p>
 <pre><code class="language-yaml">spec:
   deployment:
     containers:
@@ -2457,7 +2471,7 @@ kubectl apply --server-side -f crds/
 <p><strong>Setting <code>customResourceDefinition.create: false</code> on an existing install deletes every resource</strong>, and the keys that the operator generated, because Helm removes the definitions. <a href="#uninstall">Set <code>helm.sh/resource-policy: keep</code></a> with a <code>helm upgrade</code> of its own first.</p>
 </blockquote>
 <p>Upgrade the operator straight after. Until then, the 1.1 operator can't change what a TorIngress runs, though its pods keep serving. In the other order, Kubernetes drops the new operator's fields that the old definitions don't have.</p>
-<h2 id="restarts"><a class="header" href="#restarts">Restarts</a></h2>
+<h2 id="restarts-1"><a class="header" href="#restarts-1">Restarts</a></h2>
 <p>Every upgrade restarts the pods of every OnionBalance, OnionService and TorProxy, because their <code>tor-operator</code> init container uses the operator's image. An OnionService or OnionBalance pod starts stopping before its replacement starts. Only an OnionService behind an OnionBalance, such as a TorIngress's, overlaps its replacement: it keeps serving for 5 minutes as it stops, so that visitors' connections can finish.</p>
 <h2 id="rolling-back"><a class="header" href="#rolling-back">Rolling back</a></h2>
 <p>With Helm, stop the operator, so that the two versions don't undo each other's changes, and go back to the revision before the upgrade, which <code>helm history</code> lists:</p>
@@ -2733,14 +2747,19 @@ HashedControlPassword 16:&lt;hash&gt;
 <p><strong>After upgrading:</strong> choose another name, or delete the object. To use a Secret with your own key, set <code>autoGenerate: false</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="changelog"><a class="header" href="#changelog">Changelog</a></h1>
+<h2 id="202---2026-12-28"><a class="header" href="#202---2026-12-28">[2.0.2] - 2026-12-28</a></h2>
+<h3 id="fixed"><a class="header" href="#fixed">Fixed</a></h3>
+<ul>
+<li>An OnionService or OnionBalance staying offline after its tor lost the Tor network for days, until tor was restarted.</li>
+</ul>
 <h2 id="201---2026-12-27"><a class="header" href="#201---2026-12-27">[2.0.1] - 2026-12-27</a></h2>
 <h3 id="changed"><a class="header" href="#changed">Changed</a></h3>
 <ul>
 <li>A TorProxy's pod stays ready once tor has connected to the Tor network, even if tor later loses the connection.</li>
 </ul>
-<h3 id="fixed"><a class="header" href="#fixed">Fixed</a></h3>
+<h3 id="fixed-1"><a class="header" href="#fixed-1">Fixed</a></h3>
 <ul>
-<li>A TorProxy that no client had used for days staying not ready until its pods were restarted.</li>
+<li>A TorProxy that no client had used for days staying not ready until tor was restarted.</li>
 </ul>
 <h2 id="200---2026-12-23"><a class="header" href="#200---2026-12-23">[2.0.0] - 2026-12-23</a></h2>
 <h3 id="breaking"><a class="header" href="#breaking">Breaking</a></h3>
@@ -2822,7 +2841,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <li>The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.</li>
 <li>The images run as user 10001 by default, not as root.</li>
 </ul>
-<h3 id="fixed-1"><a class="header" href="#fixed-1">Fixed</a></h3>
+<h3 id="fixed-2"><a class="header" href="#fixed-2">Fixed</a></h3>
 <ul>
 <li>Operator crashing when a resource names an existing ConfigMap or Secret without <code>data</code>.</li>
 <li>The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.</li>
@@ -2858,7 +2877,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <li>TorIngress status hostname is populated once the OnionBalance OnionKey is ready.</li>
 <li>Third party Tor v0.4.9.18 container image with OpenSSL 4.1.1, built with <code>--enable-gpl</code>. (linux/amd64, linux/arm64)</li>
 </ul>
-<h3 id="fixed-2"><a class="header" href="#fixed-2">Fixed</a></h3>
+<h3 id="fixed-3"><a class="header" href="#fixed-3">Fixed</a></h3>
 <ul>
 <li>Condition <code>lastTransitionTime</code> changing without a status change and <code>observedGeneration</code> not advancing.</li>
 <li>Conditions that are no longer reported not being removed.</li>
@@ -2939,7 +2958,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <li>Third party Tor v0.4.9.9 container image. (linux/amd64, linux/arm64)</li>
 </ul>
 <h2 id="1010---2026-05-08"><a class="header" href="#1010---2026-05-08">[1.0.10] - 2026-05-08</a></h2>
-<h3 id="fixed-3"><a class="header" href="#fixed-3">Fixed</a></h3>
+<h3 id="fixed-4"><a class="header" href="#fixed-4">Fixed</a></h3>
 <ul>
 <li>Error Policy exponential backoff eviction.</li>
 </ul>
@@ -2948,7 +2967,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <li>Third party Tor v0.4.9.8 container image. (linux/amd64, linux/arm64)</li>
 </ul>
 <h2 id="109---2026-05-06"><a class="header" href="#109---2026-05-06">[1.0.9] - 2026-05-06</a></h2>
-<h3 id="fixed-4"><a class="header" href="#fixed-4">Fixed</a></h3>
+<h3 id="fixed-5"><a class="header" href="#fixed-5">Fixed</a></h3>
 <ul>
 <li>Conditions Observed Generation support.</li>
 <li>Error Policy exponential backoff support.</li>
@@ -3175,7 +3194,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <li>Third party Tor v0.4.8.4 container image. (linux/amd64, linux/arm64)</li>
 </ul>
 <h2 id="0014---2023-08-22"><a class="header" href="#0014---2023-08-22">[0.0.14] - 2023-08-22</a></h2>
-<h3 id="fixed-5"><a class="header" href="#fixed-5">Fixed</a></h3>
+<h3 id="fixed-6"><a class="header" href="#fixed-6">Fixed</a></h3>
 <ul>
 <li>TorProxy controller watch services.</li>
 </ul>
@@ -3211,7 +3230,7 @@ HashedControlPassword 16:&lt;hash&gt;
 <li>Expose affinity, image pull secrets, node selector, tolerations and topology spread constraints configuration.</li>
 <li>Expose output parameter for CLI onion-key generate.</li>
 </ul>
-<h3 id="fixed-6"><a class="header" href="#fixed-6">Fixed</a></h3>
+<h3 id="fixed-7"><a class="header" href="#fixed-7">Fixed</a></h3>
 <ul>
 <li>TorIngress ownership references for OnionBalance, OnionService and HorizontalPodAutoscaler.</li>
 <li>OnionBalance, OnionKey, OnionService and TorIngress Custom Resource Definition additional printer columns.</li>

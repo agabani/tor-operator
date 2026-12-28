@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3f2629bd.js";
+            window.path_to_searchindex_js = "../searchindex-f81f060c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-4f8a797c.js"></script>
@@ -182,23 +182,37 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="health-checks"><a class="header" href="#health-checks">Health Checks</a></h1>
-<p>The <code>tor</code> container's probes ask tor whether it is healthy over its <a href="../templating/control_socket.html">control socket</a>:</p>
+<p>Kubernetes checks the pods that the operator creates every 10 seconds. It restarts a container that can't recover by itself, and a TorProxy's Service only sends requests to pods that are ready.</p>
+<h2 id="restarts"><a class="header" href="#restarts">Restarts</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Probe</th><th>Checks</th><th>Fails after</th><th>Then</th></tr>
+<tr><th>Container</th><th>Restarted when</th></tr>
 </thead>
 <tbody>
-<tr><td>Readiness</td><td>tor has enough directory information and has built a circuit. For a TorProxy: tor has connected to the Tor network since it started, or is idle.</td><td>3 failed checks, about 30 s</td><td>The pod is not ready until the check passes.</td></tr>
-<tr><td>Liveness</td><td>tor answers on its control socket</td><td>6 failed checks, about 60 s</td><td>The <code>tor</code> container is restarted.</td></tr>
+<tr><td><code>tor</code></td><td>It doesn't answer for about 60 seconds. In an OnionService or OnionBalance, also when it has stopped trying to connect, which can happen after days without the Tor network.</td></tr>
+<tr><td><code>onionbalance</code></td><td>It has heard from none of its OnionServices for about 20 minutes, or for longer if you raise <a href="../installation/container_images.html#using-your-own-tor-or-onion-balance-image"><code>ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY</code></a> above 400.</td></tr>
 </tbody>
 </table>
 </div>
-<p>A TorProxy's pod therefore stays in the Service in a Tor network outage. Its tor is idle when no client has used it for 30 to 60 minutes. The next request wakes it, and can take longer.</p>
-<p>An OnionBalance's <code>onionbalance</code> container has a liveness probe too. It fails once Onion Balance has received no OnionService's descriptor for 20 minutes, or for three times its <a href="../installation/container_images.html#using-your-own-tor-or-onion-balance-image"><code>ONIONBALANCE_FETCH_DESCRIPTOR_FREQUENCY</code></a> if that is longer. After 3 failed checks, about 30 s, the <code>onionbalance</code> container is restarted. Until Onion Balance receives its first descriptor, the probe passes.</p>
-<p>A failed check says why, for example <code>tor does not have enough directory information</code>, <code>tor did not answer GETINFO in time</code> or <code>Onion Balance last received a descriptor 1250s ago</code>. <code>kubectl describe pod</code> shows it in the pod's events.</p>
+<h2 id="readiness"><a class="header" href="#readiness">Readiness</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Pod</th><th>Ready when</th></tr>
+</thead>
+<tbody>
+<tr><td>OnionService and OnionBalance</td><td>tor has connected to the Tor network. The pod can stop being ready after a day or more without it.</td></tr>
+<tr><td>TorProxy</td><td>tor has connected to the Tor network. The pod stays ready if tor loses the connection, but requests fail until it connects again.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A pod also stops being ready when tor doesn't answer for about 30 seconds.</p>
+<p>A TorProxy that no client has used for a while can take longer to answer the next request.</p>
+<h2 id="why-a-check-failed"><a class="header" href="#why-a-check-failed">Why a check failed</a></h2>
+<p><code>kubectl describe pod</code> shows the reason in the pod's events, for example <code>tor has not built a circuit</code>.</p>
 <h2 id="your-own-probes"><a class="header" href="#your-own-probes">Your own probes</a></h2>
-<p>A <code>livenessProbe</code> or <code>readinessProbe</code> set on the <code>tor</code> or <code>onionbalance</code> container in <code>spec.deployment.containers</code> changes the operator's: the operator fills in its check, and any timing you leave unset. For example, to restart tor only after about 2 minutes of failed checks:</p>
+<p>A <code>livenessProbe</code> set on the <code>tor</code> or <code>onionbalance</code> container in <code>spec.deployment.containers</code>, or a <code>readinessProbe</code> on <code>tor</code>, changes the operator's: the operator fills in its check, and any timing you leave unset. For example, to restart tor only after about 2 minutes of failed checks:</p>
 <pre><code class="language-yaml">spec:
   deployment:
     containers:

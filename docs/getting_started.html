@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3f2629bd.js";
+            window.path_to_searchindex_js = "searchindex-f81f060c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-4f8a797c.js"></script>
@@ -225,7 +225,7 @@
 <p>Generate a key. Its <code>hostname</code> file is your onion address.</p>
 <pre><code class="language-shell">mkdir onion-key
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/onion-key:/keys" \
-    ghcr.io/agabani/tor-operator:2.0.1 onion-key generate --output /keys
+    ghcr.io/agabani/tor-operator:2.0.2 onion-key generate --output /keys
 </code></pre>
 <p>Already have a key? Put its <code>hostname</code>, <code>hs_ed25519_public_key</code> and <code>hs_ed25519_secret_key</code> files in that directory instead.</p>
 </li>

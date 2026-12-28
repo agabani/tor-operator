@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3f2629bd.js";
+            window.path_to_searchindex_js = "searchindex-f81f060c.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-4f8a797c.js"></script>
@@ -182,14 +182,19 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="changelog"><a class="header" href="#changelog">Changelog</a></h1>
+<h2 id="202---2026-12-28"><a class="header" href="#202---2026-12-28">[2.0.2] - 2026-12-28</a></h2>
+<h3 id="fixed"><a class="header" href="#fixed">Fixed</a></h3>
+<ul>
+<li>An OnionService or OnionBalance staying offline after its tor lost the Tor network for days, until tor was restarted.</li>
+</ul>
 <h2 id="201---2026-12-27"><a class="header" href="#201---2026-12-27">[2.0.1] - 2026-12-27</a></h2>
 <h3 id="changed"><a class="header" href="#changed">Changed</a></h3>
 <ul>
 <li>A TorProxy's pod stays ready once tor has connected to the Tor network, even if tor later loses the connection.</li>
 </ul>
-<h3 id="fixed"><a class="header" href="#fixed">Fixed</a></h3>
+<h3 id="fixed-1"><a class="header" href="#fixed-1">Fixed</a></h3>
 <ul>
-<li>A TorProxy that no client had used for days staying not ready until its pods were restarted.</li>
+<li>A TorProxy that no client had used for days staying not ready until tor was restarted.</li>
 </ul>
 <h2 id="200---2026-12-23"><a class="header" href="#200---2026-12-23">[2.0.0] - 2026-12-23</a></h2>
 <h3 id="breaking"><a class="header" href="#breaking">Breaking</a></h3>
@@ -271,7 +276,7 @@
 <li>The operator's pod is ready once it has seen every resource, and not while it keeps failing to watch them.</li>
 <li>The images run as user 10001 by default, not as root.</li>
 </ul>
-<h3 id="fixed-1"><a class="header" href="#fixed-1">Fixed</a></h3>
+<h3 id="fixed-2"><a class="header" href="#fixed-2">Fixed</a></h3>
 <ul>
 <li>Operator crashing when a resource names an existing ConfigMap or Secret without <code>data</code>.</li>
 <li>The old and the new operator working at the same time during an upgrade, when they could undo each other's changes.</li>
@@ -307,7 +312,7 @@
 <li>TorIngress status hostname is populated once the OnionBalance OnionKey is ready.</li>
 <li>Third party Tor v0.4.9.18 container image with OpenSSL 4.1.1, built with <code>--enable-gpl</code>. (linux/amd64, linux/arm64)</li>
 </ul>
-<h3 id="fixed-2"><a class="header" href="#fixed-2">Fixed</a></h3>
+<h3 id="fixed-3"><a class="header" href="#fixed-3">Fixed</a></h3>
 <ul>
 <li>Condition <code>lastTransitionTime</code> changing without a status change and <code>observedGeneration</code> not advancing.</li>
 <li>Conditions that are no longer reported not being removed.</li>
@@ -388,7 +393,7 @@
 <li>Third party Tor v0.4.9.9 container image. (linux/amd64, linux/arm64)</li>
 </ul>
 <h2 id="1010---2026-05-08"><a class="header" href="#1010---2026-05-08">[1.0.10] - 2026-05-08</a></h2>
-<h3 id="fixed-3"><a class="header" href="#fixed-3">Fixed</a></h3>
+<h3 id="fixed-4"><a class="header" href="#fixed-4">Fixed</a></h3>
 <ul>
 <li>Error Policy exponential backoff eviction.</li>
 </ul>
@@ -397,7 +402,7 @@
 <li>Third party Tor v0.4.9.8 container image. (linux/amd64, linux/arm64)</li>
 </ul>
 <h2 id="109---2026-05-06"><a class="header" href="#109---2026-05-06">[1.0.9] - 2026-05-06</a></h2>
-<h3 id="fixed-4"><a class="header" href="#fixed-4">Fixed</a></h3>
+<h3 id="fixed-5"><a class="header" href="#fixed-5">Fixed</a></h3>
 <ul>
 <li>Conditions Observed Generation support.</li>
 <li>Error Policy exponential backoff support.</li>
@@ -624,7 +629,7 @@
 <li>Third party Tor v0.4.8.4 container image. (linux/amd64, linux/arm64)</li>
 </ul>
 <h2 id="0014---2023-08-22"><a class="header" href="#0014---2023-08-22">[0.0.14] - 2023-08-22</a></h2>
-<h3 id="fixed-5"><a class="header" href="#fixed-5">Fixed</a></h3>
+<h3 id="fixed-6"><a class="header" href="#fixed-6">Fixed</a></h3>
 <ul>
 <li>TorProxy controller watch services.</li>
 </ul>
@@ -660,7 +665,7 @@
 <li>Expose affinity, image pull secrets, node selector, tolerations and topology spread constraints configuration.</li>
 <li>Expose output parameter for CLI onion-key generate.</li>
 </ul>
-<h3 id="fixed-6"><a class="header" href="#fixed-6">Fixed</a></h3>
+<h3 id="fixed-7"><a class="header" href="#fixed-7">Fixed</a></h3>
 <ul>
 <li>TorIngress ownership references for OnionBalance, OnionService and HorizontalPodAutoscaler.</li>
 <li>OnionBalance, OnionKey, OnionService and TorIngress Custom Resource Definition additional printer columns.</li>
