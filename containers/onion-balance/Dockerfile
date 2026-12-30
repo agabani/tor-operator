@@ -1,6 +1,6 @@
 # The build matches the runtime image's Python, and links /usr/bin/python, its path there, so
 # the virtualenv works in it: https://github.com/GoogleContainerTools/distroless/blob/main/python3/README.md
-FROM python:3.13-slim-trixie@sha256:8babce8949bb000dab731bfbba037feafc24364b72a509d4d7ef925dd4ac8fac AS build
+FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS build
 
 ARG ONIONBALANCE_COMMIT=36938bf60cc71745fc9ac7b44a79ec9c06ac620e
 ARG ONIONBALANCE_VERSION=0.2.4
